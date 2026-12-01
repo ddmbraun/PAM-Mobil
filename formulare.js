@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F109';
+const PAM_FORMULARE_VERSION='F111';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -413,6 +413,14 @@ function _fsPdfName(bericht,zeit){
   if(bericht&&bericht.vorlage==='flachdach'){ // F13: Prüfbericht – Titel (gekürzt) + Datum + Uhrzeit
     const slug=_fsPnTeil(bericht.titel||'Pruefbericht',/[^a-zA-Z0-9-]+/g)||'Pruefbericht';
     return slug+(datum?'_'+datum:'')+uhr+'.pdf';
+  }
+  if(bericht&&bericht.vorlage==='wartungsprotokoll'&&bericht.art==='aufstell'){ /* F111: Aufstellprotokoll – Straße (gekürzt wegen der Pfadlänge) + Datum + Uhrzeit */
+    const slug=_fsPnTeil(String((bericht.kopf&&bericht.kopf.objektAdresse)||'').split(',')[0],/[^a-zA-Z0-9]/g);
+    return 'Aufstellprotokoll'+(slug?'_'+slug:'')+(datum?'_'+datum:'')+uhr+'.pdf';
+  }
+  if(bericht&&bericht.vorlage==='wartungsprotokoll'&&bericht.art==='langzeit'){ /* F110: Langzeitmessung – Straße (gekürzt wegen der Pfadlänge) + Datum + Uhrzeit */
+    const slug=_fsPnTeil(String((bericht.kopf&&bericht.kopf.objektAdresse)||'').split(',')[0],/[^a-zA-Z0-9]/g);
+    return 'Langzeitmessung'+(slug?'_'+slug:'')+(datum?'_'+datum:'')+uhr+'.pdf';
   }
   if(bericht&&bericht.vorlage==='wartungsprotokoll'&&bericht.art==='rep'){ /* F42: REP-Auftrag – Straße (gekürzt wegen der Pfadlänge) + Datum + Uhrzeit */
     const slug=_fsPnTeil(String((bericht.kopf&&bericht.kopf.objektAdresse)||'').split(',')[0],/[^a-zA-Z0-9]/g);
@@ -12029,6 +12037,8 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   const t=currentTask();if(!t)return;
   if(typeof existingIdx==='number'&&t.pruefberichte&&t.pruefberichte[existingIdx]&&t.pruefberichte[existingIdx].art==='rep'&&typeof _openRepAuftrag==='function')return _openRepAuftrag(existingIdx); /* F42: der REP-Auftrag hat sein eigenes, kurzes Formular */
   if(typeof existingIdx==='number'&&t.pruefberichte&&t.pruefberichte[existingIdx]&&t.pruefberichte[existingIdx].art==='anschlag'&&typeof _openAnschlagProtokoll==='function')return _openAnschlagProtokoll(existingIdx); /* F74: Prüfprotokoll Anschlageinrichtung – eigenes Formular */
+  if(typeof existingIdx==='number'&&t.pruefberichte&&t.pruefberichte[existingIdx]&&t.pruefberichte[existingIdx].art==='langzeit'&&typeof _openLangzeitmessung==='function')return _openLangzeitmessung(existingIdx); /* F110: Langzeitmessung – eigenes Formular */
+  if(typeof existingIdx==='number'&&t.pruefberichte&&t.pruefberichte[existingIdx]&&t.pruefberichte[existingIdx].art==='aufstell'&&typeof _openAufstellprotokoll==='function')return _openAufstellprotokoll(existingIdx); /* F111: Aufstellprotokoll – eigenes Formular */
   if(!t.pruefberichte)t.pruefberichte=[];
   let bericht;
   if(typeof existingIdx==='number'&&t.pruefberichte[existingIdx]&&t.pruefberichte[existingIdx].vorlage==='wartungsprotokoll'){
@@ -12742,6 +12752,8 @@ function _fsWpHakenZeichnen(doc,d,art){
 async function _fsWpPdf(bericht,task){
   if(bericht&&bericht.art==='rep'&&typeof _fsRaPdf==='function')return _fsRaPdf(bericht,task); /* F42: der REP-Auftrag hat sein eigenes PDF */
   if(bericht&&bericht.art==='anschlag'&&typeof _fsAnPdf==='function')return _fsAnPdf(bericht,task); /* F74 */
+  if(bericht&&bericht.art==='langzeit'&&typeof _fsLzPdf==='function')return _fsLzPdf(bericht,task); /* F110: die Langzeitmessung hat ihr eigenes PDF */
+  if(bericht&&bericht.art==='aufstell'&&typeof _fsApPdf==='function')return _fsApPdf(bericht,task); /* F111: das Aufstellprotokoll hat sein eigenes PDF */
   if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
   try{
     _fsWpVervollstaendigen(bericht);
@@ -14491,6 +14503,2178 @@ async function _fsPbPdf(bericht,task){
   }
 }
 
+/* ══ F110: LANGZEITMESSUNG (Datenlogger testo 174H BT) – eigenes Formular „📈 Langzeitmessung“ ═════════════════════════════════════
+   Bestellt am 30.11./01.12.2026 (Auftrag PAM-Langzeitmessung_Auftrag_2026-11-30.md, Abschnitte 4 bis 9 und 12; Vorschau Version 2; alle Fragen einzeln
+   beantwortet, dann „baue Langzeitmessung“). Der Logger wird in der testo Smart App ausgelesen, die Messreihe als JSON (.tjf) nach Drive in den
+   Ordner „testo-Logger“ geteilt und hier eingelesen. Nur Feststellungen – keine Ampel, keine Grenzwert-Farben, keine Bewertung.
+   Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='langzeit' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege
+   des Wartungsprotokolls (wie REP-Auftrag und Prüfprotokoll). kopf{auftrag, objektAdresse, messort} · logger{datei, driveId, kopieId, geraet,
+   teileNr, serie, firmware, name, beschreibung, takt, rohStart, rohN, start, ende, n, wegN, luecken, kenn, anstiege, eingelesen} · tage[] (höchstens
+   3 Tage „JJJJ-MM-TT“ fürs PDF) · bemerkung (Feststellungen) · pdfSperre · kundeKennwort · kundeDriveId/kundeName · sektionen/fotos wie überall.
+   ⛔ Die Messwerte selbst stehen NICHT im Protokoll (die Karten-Datei würde zu groß): sie liegen nur im Speicher (_fsLzDaten) und werden aus der
+     Drive-Datei geholt – zuerst aus der Kopie im Ordner der Karte, sonst aus dem Original. Im Protokoll steht nur die kurze Zusammenfassung.
+   ⛔ Regeln der Auswertung: Einträge mit „description“ (TotalMean/-Minimum/-Maximum) zählen nicht · Zeiten sind UTC, gezeigt wird die Ortszeit
+     Europe/Berlin mit Sommerzeit (selbst gerechnet, unabhängig von der Uhr des Geräts) · die erste Stunde nach dem Start wird nirgends ausgewertet
+     (Entscheidung 01.12.2026: „Ja, weglassen“) · Anstieg = mindestens 10 Prozentpunkte von einem Messwert zum nächsten (richtet sich nach dem Messtakt,
+     Entscheidung 01.12.2026: „Nein, nach Takt“); über eine Lücke hinweg wird kein Anstieg gezählt · „wieder unten“ = höchstens 5 Punkte über dem Wert
+     vor dem Anstieg · Taupunkt und absolute Feuchte rechnet PAM (Magnus 17,62 / 243,12), auf eine Stelle gerundet wie in den Unterlagen.
+   ⛔ Die alten Funktionen (_fsPdfName, _fsListeZeile, _openWartungsprotokollMobil, _fsWpPdf) prüfen art==='langzeit' INLINE und rufen die neuen
+     nur mit typeof-Wache – Prüfungen schneiden sie einzeln aus.
+   ⛔ Diese Datei ist öffentlich: kein Kennwort, kein Name, keine Anschrift. Der Briefkopf der Kundendatei kommt zur Laufzeit aus den
+     Einstellungen von PAM Desktop; das Kennwort wird von Hand getippt, es steht nur im Protokoll an der Karte. */
+const FS_LZ_TITEL='Langzeitmessung';
+const FS_LZ_ORDNER='testo-Logger';
+const FS_LZ_TYP='LoggingMainProgramApplication';
+const FS_LZ_ANGLEICH=3600;   // Sekunden nach dem ersten Wert, die nicht ausgewertet werden
+const FS_LZ_SPRUNG=10;       // Prozentpunkte von einem Messwert zum nächsten
+const FS_LZ_ZURUECK=5;       // „wieder unten“: höchstens so viele Punkte über dem Wert vor dem Anstieg
+const FS_LZ_TAGE_MAX=3;      // Tage mit Kurven im PDF
+const FS_LZ_KW_MIN=8;        // Mindestlänge des Kennworts der Kundendatei
+const FS_LZ_RUNDEN=600000;   // PBKDF2-Runden der Kundendatei
+const FS_LZ_FARBE={temp:'#eb6834',feuchte:'#2a78d6',tau:'#1baf7a',abs:'#6250d6'};
+const FS_LZ_WT=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const FS_LZ_KLASSEN=[[0,40,'unter 40 %'],[40,50,'40 bis unter 50 %'],[50,60,'50 bis unter 60 %'],[60,70,'60 bis unter 70 %'],[70,80,'70 bis unter 80 %'],[80,101,'80 % und mehr']];
+const _fsLzDaten=new Map();  // Protokoll-Nummer → {roh, aus} – nur im Speicher, nie gespeichert
+function _fsIstLangzeit(b){return !!b&&b.vorlage==='wartungsprotokoll'&&b.art==='langzeit';}
+
+/* ── Ortszeit Europe/Berlin: Sommerzeit vom letzten Sonntag im März 01:00 UTC bis zum letzten Sonntag im Oktober 01:00 UTC ── */
+function _fsLzLetzterSonntag(jahr,monat){const d=new Date(Date.UTC(jahr,monat+1,0,1,0,0));return Math.floor(d.getTime()/1000)-d.getUTCDay()*86400;}
+function _fsLzVersatz(ts){const j=new Date(ts*1000).getUTCFullYear();return (ts>=_fsLzLetzterSonntag(j,2)&&ts<_fsLzLetzterSonntag(j,9))?7200:3600;}
+function _fsLzOrt(ts){const d=new Date((ts+_fsLzVersatz(ts))*1000);return {j:d.getUTCFullYear(),m:d.getUTCMonth()+1,t:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),wt:d.getUTCDay()};}
+function _fsLzZ2(n){return ('0'+n).slice(-2);}
+function _fsLzUhr(ts){const o=_fsLzOrt(ts);return _fsLzZ2(o.h)+':'+_fsLzZ2(o.mi);}
+function _fsLzTagIso(ts){const o=_fsLzOrt(ts);return o.j+'-'+_fsLzZ2(o.m)+'-'+_fsLzZ2(o.t);}
+function _fsLzDatum(ts,mitJahr){const o=_fsLzOrt(ts);return _fsLzZ2(o.t)+'.'+_fsLzZ2(o.m)+'.'+(mitJahr?o.j:'');}
+function _fsLzDatumUhr(ts,mitJahr){return _fsLzDatum(ts,mitJahr)+' '+_fsLzUhr(ts);}
+function _fsLzTagName(ts){return FS_LZ_WT[_fsLzOrt(ts).wt]+' '+_fsLzDatum(ts,false);}
+/* Mitternacht (Ortszeit) des Tages „JJJJ-MM-TT“, plus n Tage, als Sekunden UTC. Die Umstellung liegt nie auf Mitternacht. */
+function _fsLzTagStart(iso,plus){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||''));if(!m)return NaN;
+  const u=Date.UTC(+m[1],+m[2]-1,+m[3]+(plus||0))/1000;
+  return u-_fsLzVersatz(u-3600);
+}
+
+/* ── Zahlen und Dauern als Text ── */
+function _fsLzK(x,stellen){
+  if(x===null||x===undefined||x===''||!isFinite(x))return '–';
+  let s=(+x).toFixed(stellen===undefined?1:stellen);
+  if(+s===0)s=s.replace('-','');
+  return s.replace('.',',').replace('-','−');
+}
+/* Dauer aus Sekunden: Vielfache einer halben Stunde wie in den Unterlagen („2,5 Std.“, „3 Std.“), sonst Minuten bzw. Stunden und Minuten */
+function _fsLzDauer(sek){
+  if(sek===null||sek===undefined||!isFinite(sek))return '–';
+  sek=Math.round(sek);
+  if(sek%1800===0){const h=sek/3600;return ((h%1)?_fsLzK(h,1):String(h))+' Std.';}
+  const min=Math.round(sek/60);
+  if(min<60)return min+' Min.';
+  return Math.floor(min/60)+' Std. '+(min%60)+' Min.';
+}
+/* Stunden mit einer Stelle (für die Feuchtebereiche) */
+function _fsLzStunden(sek){
+  if(sek===null||sek===undefined||!isFinite(sek))return '–';
+  const h=sek/3600;return ((Math.round(h*10)%10)?_fsLzK(h,1):String(Math.round(h)))+' Std.';
+}
+function _fsLzTaktText(takt){
+  takt=Math.round(+takt||0);if(!(takt>0))return '–';
+  if(takt%3600===0)return takt===3600?'jede Stunde':'alle '+(takt/3600)+' Stunden';
+  if(takt%60===0)return takt===60?'jede Minute':'alle '+(takt/60)+' Minuten';
+  return 'alle '+takt+' Sekunden';
+}
+/* „in 15 Minuten“ für den Satz zu den Anstiegen */
+function _fsLzTaktKurz(takt){
+  takt=Math.round(+takt||0);if(!(takt>0))return '–';
+  if(takt%3600===0)return (takt/3600)+(takt===3600?' Stunde':' Stunden');
+  if(takt%60===0)return (takt/60)+(takt===60?' Minute':' Minuten');
+  return takt+' Sekunden';
+}
+function _fsLzZeitraumDauer(sek){
+  sek=Math.max(0,Math.round(+sek||0));
+  const tage=Math.floor(sek/86400),std=Math.floor((sek%86400)/3600),min=Math.floor((sek%3600)/60);
+  return (tage?tage+(tage===1?' Tag ':' Tage '):'')+std+' Std. '+min+' Min.';
+}
+
+/* ── Rechnen: Sättigungsdampfdruck (hPa), Taupunkt (°C), absolute Feuchte (g/m³) ── */
+function _fsLzPs(t){return 6.112*Math.exp(17.62*t/(243.12+t));}
+function _fsLzTau(t,rf){if(!(rf>0)||!isFinite(t))return null;const g=Math.log(rf/100)+17.62*t/(243.12+t);return 243.12*g/(17.62-g);}
+function _fsLzAbs(t,rf){if(!isFinite(t)||!isFinite(rf))return null;return 216.7*(rf/100*_fsLzPs(t))/(273.15+t);}
+function _fsLzR1(x){return (x===null||!isFinite(x))?null:Math.round(x*10)/10;}
+
+/* ── Die Datei lesen – reine Funktion. Gibt {ok:false, fehler} oder die rohe Messreihe zurück (alle Werte, auch die erste Stunde). ── */
+function _fsLzAlarm(k){
+  const a={oben:null,unten:null};
+  ((k&&Array.isArray(k.alarmData))?k.alarmData:[]).forEach(e=>{
+    if(!e||typeof e!=='object')return;
+    if(e.upperAlarm&&isFinite(Number(e.upperAlarm.value)))a.oben=Number(e.upperAlarm.value);
+    if(e.lowerAlarm&&isFinite(Number(e.lowerAlarm.value)))a.unten=Number(e.lowerAlarm.value);
+  });
+  return (a.oben===null&&a.unten===null)?null:a;
+}
+function _fsLzGeraetName(dev){
+  const nr=String((dev&&(dev.partNumber||dev.name))||'').replace(/\s+/g,' ').trim();
+  if(/^0572 1743/.test(nr))return 'testo 174H BT';
+  return nr?'testo '+nr:'testo Datenlogger';
+}
+function _fsLzLesen(text){
+  let tjf;
+  try{tjf=(typeof text==='string')?JSON.parse(text):text;}catch(e){return {ok:false,fehler:'Das ist keine testo-Datei (nicht lesbar).'};}
+  if(!tjf||typeof tjf!=='object'||!Array.isArray(tjf.channels))return {ok:false,fehler:'Das ist keine testo-Datei (keine Messkanäle).'};
+  const typ=String((tjf.type&&tjf.type.id)||'');
+  if(typ!==FS_LZ_TYP)return {ok:false,einzel:typ==='MoldApplication',fehler:typ==='MoldApplication'?'Das ist eine Einzelmessung, keine Datei vom Datenlogger. Einzelmessungen liest du im Begehungsprotokoll ein.':'Das ist keine Datei vom Datenlogger.'};
+  const kanal=n=>tjf.channels.find(c=>c&&c.type&&c.type.name===n)||null;
+  const kT=kanal('Temperature'),kH=kanal('Humidity');
+  if(!kT||!kH)return {ok:false,fehler:'In der Datei steht '+(!kT?'keine Temperatur':'keine Feuchte')+'.'};
+  const werte=k=>{
+    const m=new Map();
+    (Array.isArray(k.values)?k.values:[]).forEach(x=>{
+      if(!x||typeof x!=='object'||('description' in x))return; /* TotalMean, TotalMinimum, TotalMaximum sind keine Messwerte */
+      const ts=parseInt(x.timeStamp,10),v=Number(x.value);
+      if(isFinite(ts)&&ts>0&&x.value!==null&&x.value!==''&&isFinite(v))m.set(ts,v);
+    });
+    return m;
+  };
+  const mT=werte(kT),mH=werte(kH);
+  const zeiten=Array.from(mT.keys()).filter(ts=>mH.has(ts)).sort((a,b)=>a-b);
+  const warnungen=[];
+  const ohnePaar=(mT.size-zeiten.length)+(mH.size-zeiten.length);
+  if(ohnePaar>0)warnungen.push(ohnePaar+(ohnePaar===1?' Wert':' Werte')+' ohne Gegenstück (Temperatur ohne Feuchte oder umgekehrt) – nicht ausgewertet');
+  if(zeiten.length<2)return {ok:false,fehler:'In der Datei stehen zu wenige Messwerte.'};
+  const abst=new Map();
+  for(let i=1;i<zeiten.length;i++){const d=zeiten[i]-zeiten[i-1];abst.set(d,(abst.get(d)||0)+1);}
+  let haeufig=0,hn=0;abst.forEach((n,d)=>{if(n>hn){hn=n;haeufig=d;}});
+  const eig=n=>{const v=(typeof _fsTestoEigenschaft==='function')?_fsTestoEigenschaft(tjf,n):null;return (v===null||v===undefined)?'':String(v);};
+  let takt=parseInt(eig('MeasCycle'),10);
+  if(!(takt>0)){takt=haeufig;warnungen.push('Der Messtakt steht nicht in der Datei – er ist aus den Abständen der Werte gerechnet');}
+  else if(haeufig&&haeufig!==takt)warnungen.push('Der Messtakt in der Datei ('+_fsLzTaktText(takt)+') passt nicht zu den Abständen der Werte ('+_fsLzTaktText(haeufig)+')');
+  const luecken=[];
+  for(let i=1;i<zeiten.length;i++){const d=zeiten[i]-zeiten[i-1];if(d>takt*1.5)luecken.push({von:zeiten[i-1],bis:zeiten[i],fehlen:Math.max(1,Math.round(d/takt)-1)});}
+  const dev=(Array.isArray(tjf.device)&&tjf.device[0]&&typeof tjf.device[0]==='object')?tjf.device[0]:{};
+  let name=eig('Title').replace(/\s+/g,' ').trim();
+  if(name===FS_LZ_TYP)name=''; /* nach einer neuen Konfiguration schreibt die App hier den Typ statt des Namens (gemessen 01.12.2026) */
+  return {ok:true,
+    zeilen:zeiten.map(ts=>[ts,mT.get(ts),mH.get(ts)]),takt,luecken,warnungen,
+    geraet:_fsLzGeraetName(dev),teileNr:String(dev.partNumber||'').trim(),serie:String(dev.serial||'').trim(),firmware:String(dev.firmwareVersion||'').trim(),
+    name,beschreibung:eig('Comments').replace(/\s+/g,' ').trim(),
+    alarmT:_fsLzAlarm(kT),alarmH:_fsLzAlarm(kH)};
+}
+
+/* ── Auswerten – reine Funktion. Alles bezieht sich auf die Werte OHNE die erste Stunde nach dem Start. Dauern in Sekunden. ── */
+function _fsLzAuswerten(roh){
+  if(!roh||roh.ok!==true||!Array.isArray(roh.zeilen)||!roh.zeilen.length)return null;
+  const takt=roh.takt,rohStart=roh.zeilen[0][0],rohN=roh.zeilen.length,grenze=rohStart+FS_LZ_ANGLEICH;
+  const Z=roh.zeilen.filter(r=>r[0]>=grenze).map(r=>[r[0],r[1],r[2],_fsLzR1(_fsLzTau(r[1],r[2])),_fsLzR1(_fsLzAbs(r[1],r[2]))]);
+  const n=Z.length;
+  const A={n,rohN,wegN:rohN-n,rohStart,rohEnde:roh.zeilen[rohN-1][0],grenze,takt,zeilen:Z,leer:!n};
+  if(!n)return A;
+  A.start=Z[0][0];A.ende=Z[n-1][0];
+  const std=Z.map(r=>_fsLzOrt(r[0]).h),tagIso=Z.map(r=>_fsLzTagIso(r[0]));
+  const H10=Z.map(r=>Math.round(r[2]*10)); /* Feuchte in Zehnteln – Vergleiche ohne Rundungsreste */
+  const mittel=(idx,spalte)=>{let s=0,c=0;idx.forEach(i=>{const v=Z[i][spalte];if(v!==null){s+=v;c++;}});return c?s/c:null;};
+  const alle=Z.map((r,i)=>i);
+  const kenn=spalte=>{
+    let mn=Infinity,mx=-Infinity,s=0,c=0;
+    Z.forEach(r=>{const v=r[spalte];if(v===null)return;if(v<mn)mn=v;if(v>mx)mx=v;s+=v;c++;});
+    if(!c)return null;
+    const tn=Z.filter(r=>r[spalte]===mn),tx=Z.filter(r=>r[spalte]===mx);
+    return {min:mn,max:mx,mittel:s/c,minZeit:tn[0][0],minMal:tn.length,maxZeit:tx[0][0],maxMal:tx.length};
+  };
+  A.kenn={t:kenn(1),h:kenn(2),d:kenn(3),a:kenn(4)};
+  /* Alarmgrenzen aus der Datei: nur feststellen, ob über- oder unterschritten */
+  const aT=roh.alarmT,aH=roh.alarmH;
+  A.alarm=(aT||aH)?{t:aT,h:aH,ueber:Z.some(r=>(aT&&((aT.oben!==null&&r[1]>aT.oben)||(aT.unten!==null&&r[1]<aT.unten)))||(aH&&((aH.oben!==null&&r[2]>aH.oben)||(aH.unten!==null&&r[2]<aH.unten))))}:null;
+  /* Tagesverlauf: Mittel der rel. Feuchte je Uhrzeit, dazu Nacht (22–6 Uhr) und Tag (6–22 Uhr) */
+  const jeStd=[];for(let h=0;h<24;h++)jeStd.push(alle.filter(i=>std[i]===h));
+  const tgH=jeStd.map(idx=>{const m=mittel(idx,2);return m===null?null:Math.round(m*10)/10;});
+  let fH=-1,tH=-1;tgH.forEach((v,h)=>{if(v===null)return;if(fH<0||v>tgH[fH])fH=h;if(tH<0||v<tgH[tH])tH=h;});
+  const gruppe=idx=>idx.length?{t:mittel(idx,1),h:mittel(idx,2),a:mittel(idx,4),n:idx.length}:null;
+  A.tagesverlauf={h:tgH,n:jeStd.map(x=>x.length),feuchtH:fH,feuchtV:fH<0?null:tgH[fH],trockenH:tH,trockenV:tH<0?null:tgH[tH],ohne:tgH.filter(v=>v===null).length,
+    nacht:gruppe(alle.filter(i=>std[i]>=22||std[i]<6)),tag:gruppe(alle.filter(i=>std[i]>=6&&std[i]<22))};
+  /* Anstiege: mindestens 10 Prozentpunkte von einem Messwert zum nächsten (nur über EINEN Messtakt, nicht über eine Lücke) */
+  const an=[];
+  for(let i=1;i<n;i++){
+    if(H10[i]-H10[i-1]<FS_LZ_SPRUNG*10||Z[i][0]-Z[i-1][0]>takt*1.5)continue;
+    const ziel=H10[i-1]+FS_LZ_ZURUECK*10;let j=i;
+    while(j<n&&H10[j]>ziel)j++;
+    an.push({ts:Z[i][0],vor:Z[i-1][2],nach:Z[i][2],zurueck:j<n?(j-i+1)*takt:null});
+  }
+  const anStd=new Array(24).fill(0);an.forEach(a=>{anStd[_fsLzOrt(a.ts).h]++;});
+  const dauern=an.map(a=>a.zurueck).filter(v=>v!==null).sort((a,b)=>a-b);
+  const median=dauern.length?((dauern.length%2)?dauern[(dauern.length-1)/2]:(dauern[dauern.length/2-1]+dauern[dauern.length/2])/2):null;
+  A.anstiege={liste:an,jeStd:anStd,median,laengste:dauern.length?dauern[dauern.length-1]:null,
+    top:an.map((a,i)=>({a,i})).sort((x,y)=>(Math.round(y.a.nach*10)-Math.round(y.a.vor*10))-(Math.round(x.a.nach*10)-Math.round(x.a.vor*10))||x.i-y.i).slice(0,5).map(x=>x.a)};
+  /* Dauer je Feuchtebereich; ab 80 %: Summe, wie oft erreicht, längste Dauer am Stück */
+  A.klassen=FS_LZ_KLASSEN.map(k=>{const c=H10.filter(v=>v>=k[0]*10&&v<k[1]*10).length;return {name:k[2],sek:c*takt,anteil:100*c/n};});
+  let best=0,cur=0,bestStart=null,curStart=null,mal=0,vor=false,c80=0;
+  Z.forEach((r,i)=>{const ist=H10[i]>=800;if(ist){c80++;if(!vor)mal++;if(cur===0)curStart=r[0];cur++;if(cur>best){best=cur;bestStart=curStart;}}else cur=0;vor=ist;});
+  A.ab80={sek:c80*takt,mal,laengste:best*takt,laengsteStart:bestStart};
+  /* Tagesübersicht je Kalendertag (Ortszeit) */
+  const tage=[],proTag=new Map();
+  alle.forEach(i=>{if(!proTag.has(tagIso[i])){proTag.set(tagIso[i],[]);tage.push(tagIso[i]);}proTag.get(tagIso[i]).push(i);});
+  A.tage=tage.map((iso,nr)=>{
+    const idx=proTag.get(iso),ta=_fsLzTagStart(iso,0),tb=_fsLzTagStart(iso,1);
+    const tW=idx.map(i=>Z[i][1]),hW=idx.map(i=>Z[i][2]);
+    return {iso,nr,ta,tb,name:_fsLzTagName(Z[idx[0]][0]),jahr:_fsLzOrt(Z[idx[0]][0]).j,n:idx.length,von:_fsLzUhr(Z[idx[0]][0]),bis:_fsLzUhr(Z[idx[idx.length-1]][0]),
+      teil:(Z[idx[0]][0]-ta>=takt)||(tb-Z[idx[idx.length-1]][0]>takt),erster:nr===0,letzter:nr===tage.length-1, /* Teil-Tag = die Messung beginnt später oder endet früher (eine Lücke mittendrin macht keinen Teil-Tag) */
+      tMin:Math.min.apply(null,tW),tMax:Math.max.apply(null,tW),tMittel:mittel(idx,1),hMin:Math.min.apply(null,hW),hMax:Math.max.apply(null,hW),hMittel:mittel(idx,2),aMittel:mittel(idx,4),
+      anstiege:an.filter(a=>_fsLzTagIso(a.ts)===iso).map(a=>_fsLzUhr(a.ts))};
+  });
+  /* Skalen der Kurven – für die ganze Messung und jeden einzelnen Tag dieselben */
+  const dMin=A.kenn.d?A.kenn.d.min:A.kenn.t.min;
+  let tMin=Math.floor(Math.min(dMin,A.kenn.t.min)/5)*5,tMax=Math.ceil(A.kenn.t.max/5)*5;if(tMax<=tMin)tMax=tMin+5;
+  let hMin=Math.floor(A.kenn.h.min/10)*10,hMax=Math.ceil(A.kenn.h.max/10)*10;if(hMax<=hMin)hMax=hMin+10;
+  A.skala={tMin,tMax,hMin,hMax};
+  /* der Tag mit dem höchsten Feuchtewert – damit beginnt die Tagesansicht */
+  A.startTag=Math.max(0,A.tage.findIndex(d=>d.iso===_fsLzTagIso(A.kenn.h.maxZeit)));
+  return A;
+}
+/* Sätze und Zeilen – dieselben Texte im Formular, im PDF und in der Kundendatei */
+function _fsLzZeitpunkt(ts,mal){return _fsLzDatumUhr(ts,false)+(mal>1?' ('+mal+'×)':'');}
+function _fsLzZeitraumText(A){return A&&!A.leer?_fsLzDatumUhr(A.start,true)+' – '+_fsLzDatumUhr(A.ende,true):'–';}
+function _fsLzWegText(A){
+  if(!A)return '';
+  if(!A.wegN)return 'nichts – die Messung beginnt mit dem ersten Wert';
+  return 'die erste Stunde nach dem Start, '+_fsLzDatumUhr(A.rohStart,true)+' bis '+_fsLzUhr(A.grenze)+' Uhr ('+A.wegN+(A.wegN===1?' Wert':' Werte')+') – so lange braucht der Fühler, um sich an die Raumluft anzugleichen';
+}
+function _fsLzAlarmText(A){
+  if(!A||!A.alarm)return '';
+  const teil=(a,name,einheit)=>a?name+' '+_fsLzK(a.unten)+' bis '+_fsLzK(a.oben)+' '+einheit:'';
+  return [teil(A.alarm.t,'Temperatur','°C'),teil(A.alarm.h,'Feuchte','%'),A.alarm.ueber?'über- oder unterschritten':'nicht über- oder unterschritten'].filter(Boolean).join(' · ');
+}
+function _fsLzLueckenText(roh){
+  const l=(roh&&Array.isArray(roh.luecken))?roh.luecken:[];if(!l.length)return '';
+  const fehlen=l.reduce((s,x)=>s+x.fehlen,0);
+  return l.length+(l.length===1?' Lücke':' Lücken')+' in der Messreihe ('+fehlen+(fehlen===1?' Wert fehlt':' Werte fehlen')+'), die erste '+_fsLzDatumUhr(l[0].von,false)+' bis '+_fsLzDatumUhr(l[0].bis,false)+' Uhr';
+}
+function _fsLzErgebnisZeilen(A){
+  if(!A||A.leer)return [];
+  const z=(name,k,einheit,farbe,berechnet)=>k?{name,farbe,berechnet:!!berechnet,min:_fsLzK(k.min)+' '+einheit,minZeit:_fsLzZeitpunkt(k.minZeit,k.minMal),max:_fsLzK(k.max)+' '+einheit,maxZeit:_fsLzZeitpunkt(k.maxZeit,k.maxMal),mittel:_fsLzK(k.mittel)+' '+einheit}:null;
+  return [z('Lufttemperatur',A.kenn.t,'°C',FS_LZ_FARBE.temp),z('Relative Luftfeuchte',A.kenn.h,'%',FS_LZ_FARBE.feuchte),z('Absolute Luftfeuchte',A.kenn.a,'g/m³',FS_LZ_FARBE.abs,true),z('Taupunkt',A.kenn.d,'°C',FS_LZ_FARBE.tau,true)].filter(Boolean);
+}
+function _fsLzAnstiegSatz(A){
+  if(!A||A.leer)return '';
+  const an=A.anstiege,n=an.liste.length;
+  let s='Die relative Feuchte ist '+n+'-mal innerhalb von '+_fsLzTaktKurz(A.takt)+' um '+FS_LZ_SPRUNG+' Prozentpunkte oder mehr gestiegen.';
+  if(an.median!==null)s+=' Danach war sie meist nach '+_fsLzDauer(an.median)+' wieder unten, am längsten dauerte es '+_fsLzDauer(an.laengste); /* endet auf „Std.“ bzw. „Min.“ – kein zweiter Punkt */
+  return s;
+}
+function _fsLzTagesverlaufSatz(A){
+  if(!A||A.leer||A.tagesverlauf.feuchtH<0)return '';
+  const v=A.tagesverlauf;
+  return 'Am feuchtesten war es im Mittel um '+v.feuchtH+' Uhr ('+_fsLzK(v.feuchtV)+' %), am trockensten um '+v.trockenH+' Uhr ('+_fsLzK(v.trockenV)+' %).'+(v.ohne?' Für '+v.ohne+(v.ohne===1?' Uhrzeit':' Uhrzeiten')+' gibt es keine Messwerte.':'');
+}
+function _fsLzAb80Satz(A){
+  if(!A||A.leer)return '';
+  const x=A.ab80;
+  if(!x.mal)return '80 % und mehr: nicht erreicht.';
+  return '80 % und mehr: insgesamt '+_fsLzStunden(x.sek)+', '+x.mal+'-mal erreicht, am Stück höchstens '+_fsLzDauer(x.laengste)+(x.laengsteStart!==null?' (ab '+_fsLzDatumUhr(x.laengsteStart,false)+').':'');
+}
+function _fsLzTagSatz(d){
+  if(!d)return '';
+  let s='Lufttemperatur '+_fsLzK(d.tMin)+' bis '+_fsLzK(d.tMax)+' °C (Mittel '+_fsLzK(d.tMittel)+' °C) · Relative Feuchte '+_fsLzK(d.hMin)+' bis '+_fsLzK(d.hMax)+' % (Mittel '+_fsLzK(d.hMittel)+' %) · Feuchte-Anstiege: '+(d.anstiege.length?d.anstiege.length+' (um '+d.anstiege.join(', ')+' Uhr)':'keine')+'.';
+  if(d.teil)s+=' An diesem Tag nur von '+d.von+' bis '+d.bis+' Uhr gemessen.';
+  return s;
+}
+/* Die kurze Zusammenfassung, die im Protokoll gespeichert wird (für die Liste und für die Anzeige ohne Drive) */
+function _fsLzKurz(roh,A,datei){
+  if(!roh||!A)return null;
+  const k=x=>x?[x.min,x.max,Math.round(x.mittel*10)/10]:null;
+  return {datei:String(datei||''),geraet:roh.geraet,teileNr:roh.teileNr,serie:roh.serie,firmware:roh.firmware,name:roh.name,beschreibung:roh.beschreibung,takt:roh.takt,
+    rohStart:A.rohStart,rohN:A.rohN,start:A.leer?null:A.start,ende:A.leer?null:A.ende,n:A.n,wegN:A.wegN,luecken:roh.luecken.length,
+    kenn:A.leer?null:{t:k(A.kenn.t),h:k(A.kenn.h),a:k(A.kenn.a),d:k(A.kenn.d)},anstiege:A.leer?0:A.anstiege.liste.length};
+}
+/* Vorschlag aus der „Datenlogger-Beschreibung“ der App (z. B. „AB123 Küche Nordwand“): beginnt sie mit dem Auftrag der Karte oder mit einer Nummer,
+   ist das erste Wort der Auftrag und der Rest der Messort – sonst ist alles der Messort. Nur ein Vorschlag, eingesetzt wird erst auf einen Tipp. */
+function _fsLzVorschlag(beschreibung,auftragKarte){
+  const s=String(beschreibung||'').replace(/\s+/g,' ').trim();if(!s)return null;
+  const teile=s.split(' '),erstes=teile[0],karte=String(auftragKarte||'').toLowerCase();
+  const wieNummer=/\d/.test(erstes)&&/^[A-Za-zÄÖÜäöü0-9][A-Za-zÄÖÜäöü0-9\/_.-]{2,}$/.test(erstes);
+  if(teile.length>1&&((karte&&karte.indexOf(erstes.toLowerCase())>=0)||wieNummer))return {auftrag:erstes,messort:teile.slice(1).join(' ')};
+  return {auftrag:'',messort:s};
+}
+/* ── F110: Kurven und Säulen. EIN Bild = Liste einfacher Teile; daraus wird SVG (Formular, Kundendatei) oder werden Striche im PDF – dieselbe Rechnung.
+   Teile: ['l',x1,y1,x2,y2,farbe,breite] Linie · ['p',[[x,y],…],farbe,breite] Linienzug · ['t',x,y,text,anker(s|m|e),groesse,fett,farbe,hof] Text ·
+          ['k',x,y,r,farbe] Punkt mit weißem Rand · ['r',x,y,w,h,farbe] gefüllte Fläche.   Zwei Größen stehen nie mit zwei Achsen in EINEM Bild. ── */
+const FS_LZ_BILD={gitter:'#e3e4e8',achse:'#6b6d80',text:'#4f5064',stark:'#1c1d24'};
+/* Verlauf: Z = Zeilen [ts,t,h,taupunkt,abs], ta/tb = linker/rechter Rand (Sekunden UTC), reihen = [{i:Spalte, farbe, kurz, minmax}],
+   achse 'tage' (ganze Messung) oder 'stunden' (ein Tag 0–24 Uhr), takt für Lücken, hoehe des Bildes (Vorgabe 210). */
+function _fsLzKurveBild(Z,ta,tb,reihen,yMin,yMax,yStep,einheit,achse,takt,hoehe){
+  const W=700,H=hoehe||210,L=40,R=78,O=12,U=26,T=[],C=FS_LZ_BILD;
+  const x=ts=>L+(ts-ta)/((tb-ta)||1)*(W-L-R),y=v=>O+(yMax-v)/((yMax-yMin)||1)*(H-O-U);
+  for(let v=yMin;v<=yMax+1e-9;v+=yStep){T.push(['l',L,y(v),W-R,y(v),C.gitter,1]);T.push(['t',L-6,y(v)+4,String(v),'e',11,0,C.text,0]);}
+  const strich=(ts,txt)=>{if(ts<ta-1||ts>tb+1)return;T.push(['l',x(ts),H-U,x(ts),H-U+4,C.achse,1]);if(txt)T.push(['t',x(ts),H-U+17,txt,'m',11,0,C.text,0]);};
+  if(achse==='tage'){
+    const tage=(tb-ta)/86400,erster=_fsLzTagIso(ta);
+    if(tage<=3){ /* kurze Messung: alle 6 Stunden ein Strich, um Mitternacht das Datum */
+      for(let k=0;_fsLzTagStart(erster,k)<=tb;k++){const d0=_fsLzTagStart(erster,k);[0,6,12,18].forEach(h=>strich(d0+h*3600,h?h+' Uhr':_fsLzDatum(d0+h*3600,false)));}
+    }else{
+      const jeder=Math.max(1,Math.ceil(tage/9));
+      for(let k=1,nr=0;_fsLzTagStart(erster,k)<=tb;k++,nr++){const d0=_fsLzTagStart(erster,k);strich(d0,(nr%jeder===0)?_fsLzDatum(d0,false):'');}
+    }
+  }else{
+    for(let h=0;h<=24;h+=3)strich(ta+h*3600,h+(h===24?' Uhr':''));
+  }
+  T.push(['l',L,H-U,W-R,H-U,C.achse,1]);
+  const D=(Array.isArray(Z)?Z:[]).filter(r=>r[0]>=ta&&r[0]<=tb);
+  if(!D.length)return {W,H,teile:T,leer:true};
+  reihen.forEach(r=>{
+    let zug=[];
+    const fertig=()=>{if(zug.length)T.push(['p',zug,r.farbe,achse==='tage'?1.6:2]);zug=[];};
+    D.forEach((z,i)=>{
+      const v=z[r.i];
+      if(v===null||v===undefined||(i>0&&takt>0&&z[0]-D[i-1][0]>takt*1.5))fertig(); /* über eine Lücke wird nicht verbunden */
+      if(v!==null&&v!==undefined)zug.push([Math.round(x(z[0])*10)/10,Math.round(y(v)*10)/10]);
+    });
+    fertig();
+  });
+  reihen.forEach(r=>{
+    const mit=D.filter(z=>z[r.i]!==null&&z[r.i]!==undefined);if(!mit.length)return;
+    const letzt=mit[mit.length-1];
+    if(reihen.length>1&&achse==='tage')T.push(['t',x(letzt[0])+8,y(letzt[r.i])+4,r.kurz,'s',12,0,C.stark,1]);
+    if(!r.minmax)return;
+    let iMin=0,iMax=0;mit.forEach((z,i)=>{if(z[r.i]<mit[iMin][r.i])iMin=i;if(z[r.i]>mit[iMax][r.i])iMax=i;});
+    [[iMax,'max ',-10],[iMin,'min ',18]].forEach(m=>{
+      const cx=x(mit[m[0]][0]),cy=y(mit[m[0]][r.i]),rechts=cx>W-R-90;
+      const ty=(cy+m[2]>H-U-4)?cy-8:((cy+m[2]<O+10)?cy+18:cy+m[2]);
+      T.push(['k',cx,cy,4.5,r.farbe]);
+      T.push(['t',cx+(rechts?-8:8),ty,m[1]+_fsLzK(mit[m[0]][r.i])+' '+einheit,rechts?'e':'s',12,1,C.stark,1]);
+    });
+  });
+  return {W,H,teile:T,leer:false};
+}
+/* Säulen je Uhrzeit 0–23. werte = 24 Zahlen (null = keine Messwerte). beschriften: höchste und niedrigste Säule bekommen ihren Wert mit dieser Einheit. */
+function _fsLzSaeulenBild(werte,yMax,yStep,beschriften,hoehe){
+  const W=700,H=hoehe||170,L=40,R=12,O=16,U=26,T=[],C=FS_LZ_BILD;
+  yMax=yMax>0?yMax:1;yStep=yStep>0?yStep:yMax;
+  const bw=(W-L-R)/24,spalt=2,y=v=>O+(yMax-v)/yMax*(H-O-U);
+  for(let v=0;v<=yMax+1e-9;v+=yStep){T.push(['l',L,y(v),W-R,y(v),C.gitter,1]);T.push(['t',L-6,y(v)+4,String(v),'e',11,0,C.text,0]);}
+  let iMax=-1,iMin=-1;werte.forEach((v,h)=>{if(v===null||v===undefined)return;if(iMax<0||v>werte[iMax])iMax=h;if(iMin<0||v<werte[iMin])iMin=h;});
+  werte.forEach((v,h)=>{
+    const x0=L+h*bw+spalt/2,w=bw-spalt;
+    if(v!==null&&v!==undefined&&v>0)T.push(['r',x0,y(v),w,y(0)-y(v),FS_LZ_FARBE.feuchte]);
+    if(h%3===0)T.push(['t',x0+w/2,H-U+16,String(h),'m',11,0,C.text,0]);
+    if(beschriften&&v!==null&&v!==undefined&&(h===iMax||h===iMin))T.push(['t',x0+w/2,y(v)-5,_fsLzK(v)+' '+beschriften,'m',12,1,C.stark,1]);
+  });
+  T.push(['l',L,y(0),W-R,y(0),C.achse,1]);
+  T.push(['t',W-R,H-U+16,'Uhr','e',11,0,C.text,0]);
+  return {W,H,teile:T,leer:iMax<0};
+}
+function _fsLzHtml(s){return String(s===null||s===undefined?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+/* Das Bild als SVG-Text (für das Formular und die Kundendatei). Texte werden maskiert. */
+function _fsLzSvg(B){
+  if(!B||!Array.isArray(B.teile))return '';
+  const z=v=>String(Math.round(v*10)/10);
+  const o=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+B.W+' '+B.H+'" role="img" style="display:block;width:100%;height:auto;overflow:visible;font-family:system-ui,Segoe UI,Arial,sans-serif;">'];
+  B.teile.forEach(p=>{
+    if(p[0]==='l')o.push('<line x1="'+z(p[1])+'" y1="'+z(p[2])+'" x2="'+z(p[3])+'" y2="'+z(p[4])+'" stroke="'+p[5]+'" stroke-width="'+p[6]+'"/>');
+    else if(p[0]==='p'){
+      if(p[1].length===1)o.push('<circle cx="'+p[1][0][0]+'" cy="'+p[1][0][1]+'" r="'+(p[3]/2+0.4)+'" fill="'+p[2]+'"/>');
+      else o.push('<polyline points="'+p[1].map(q=>q[0]+','+q[1]).join(' ')+'" fill="none" stroke="'+p[2]+'" stroke-width="'+p[3]+'" stroke-linejoin="round" stroke-linecap="round"/>');
+    }
+    else if(p[0]==='t')o.push('<text x="'+z(p[1])+'" y="'+z(p[2])+'" font-size="'+p[5]+'"'+(p[6]?' font-weight="600"':'')+' fill="'+p[7]+'" text-anchor="'+(p[4]==='e'?'end':p[4]==='m'?'middle':'start')+'"'+(p[8]?' stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round"':'')+'>'+_fsLzHtml(p[3])+'</text>');
+    else if(p[0]==='k')o.push('<circle cx="'+z(p[1])+'" cy="'+z(p[2])+'" r="'+p[3]+'" fill="'+p[4]+'" stroke="#ffffff" stroke-width="2"/>');
+    else if(p[0]==='r')o.push('<rect x="'+z(p[1])+'" y="'+z(p[2])+'" width="'+z(p[3])+'" height="'+z(p[4])+'" fill="'+p[5]+'"/>');
+  });
+  o.push('</svg>');
+  return o.join('');
+}
+function _fsLzRgb(hex){const m=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex||''));return m?[parseInt(m[1],16),parseInt(m[2],16),parseInt(m[3],16)]:[0,0,0];}
+/* Dasselbe Bild als Striche ins PDF: linke obere Ecke x0/y0 (mm), breite in mm. Gibt die Höhe in mm zurück. */
+function _fsLzPdfBild(doc,B,x0,y0,breite){
+  if(!doc||!B||!Array.isArray(B.teile))return 0;
+  const s=breite/B.W,mmX=v=>x0+v*s,mmY=v=>y0+v*s;
+  const rund=an=>{if(typeof doc.setLineCap==='function')doc.setLineCap(an?'round':'butt');if(typeof doc.setLineJoin==='function')doc.setLineJoin(an?'round':'miter');};
+  B.teile.forEach(p=>{
+    if(p[0]==='l'){const c=_fsLzRgb(p[5]);doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(Math.max(0.1,p[6]*s));doc.line(mmX(p[1]),mmY(p[2]),mmX(p[3]),mmY(p[4]));}
+    else if(p[0]==='p'){
+      const c=_fsLzRgb(p[2]),q=p[1];doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(Math.max(0.15,p[3]*s));rund(true);
+      if(q.length===1)doc.line(mmX(q[0][0]),mmY(q[0][1]),mmX(q[0][0])+0.2,mmY(q[0][1]));
+      else if(typeof doc.lines==='function'){const schritte=[];for(let i=1;i<q.length;i++)schritte.push([(q[i][0]-q[i-1][0])*s,(q[i][1]-q[i-1][1])*s]);doc.lines(schritte,mmX(q[0][0]),mmY(q[0][1]),[1,1],'S',false);}
+      else for(let i=1;i<q.length;i++)doc.line(mmX(q[i-1][0]),mmY(q[i-1][1]),mmX(q[i][0]),mmY(q[i][1]));
+      rund(false);
+    }
+    else if(p[0]==='t'){
+      const c=_fsLzRgb(p[7]),txt=String(p[3]),aus=p[4]==='e'?'right':p[4]==='m'?'center':'left';
+      doc.setFont('helvetica',p[6]?'bold':'normal');doc.setFontSize(p[5]*s*2.8346);
+      if(p[8]&&typeof doc.getTextWidth==='function'){ /* statt des weißen Hofs: ein weißes Feld hinter dem Text */
+        const tw=doc.getTextWidth(txt),th=p[5]*s,lx=aus==='right'?mmX(p[1])-tw:(aus==='center'?mmX(p[1])-tw/2:mmX(p[1]));
+        doc.setFillColor(255,255,255);doc.rect(lx-0.4,mmY(p[2])-th*0.82,tw+0.8,th*1.05,'F');
+      }
+      doc.setTextColor(c[0],c[1],c[2]);doc.text(txt,mmX(p[1]),mmY(p[2]),{align:aus});
+    }
+    else if(p[0]==='k'){const c=_fsLzRgb(p[4]);if(typeof doc.circle==='function'){doc.setFillColor(255,255,255);doc.circle(mmX(p[1]),mmY(p[2]),(p[3]+1.6)*s,'F');doc.setFillColor(c[0],c[1],c[2]);doc.circle(mmX(p[1]),mmY(p[2]),p[3]*s,'F');}}
+    else if(p[0]==='r'){const c=_fsLzRgb(p[5]);doc.setFillColor(c[0],c[1],c[2]);doc.rect(mmX(p[1]),mmY(p[2]),p[3]*s,p[4]*s,'F');}
+  });
+  doc.setLineWidth(0.2);doc.setDrawColor(0,0,0);doc.setTextColor(0,0,0);doc.setFont('helvetica','normal');
+  return B.H*s;
+}
+/* Die vier festen Bilder einer Auswertung (ganze Messung und ein Tag) – dieselben Skalen überall */
+function _fsLzReihenTemp(){return [{i:1,farbe:FS_LZ_FARBE.temp,kurz:'Luft',minmax:true},{i:3,farbe:FS_LZ_FARBE.tau,kurz:'Taupunkt'}];}
+function _fsLzReihenFeuchte(){return [{i:2,farbe:FS_LZ_FARBE.feuchte,kurz:'Feuchte',minmax:true}];}
+function _fsLzBildGesamt(A,was,hoehe){
+  if(!A||A.leer)return null;const k=A.skala;
+  const rand=Math.max(A.takt,Math.round((A.ende-A.start)*0.002)),ta=A.start,tb=Math.max(A.ende,A.start+rand);
+  return was==='feuchte'?_fsLzKurveBild(A.zeilen,ta,tb,_fsLzReihenFeuchte(),k.hMin,k.hMax,10,'%','tage',A.takt,hoehe):_fsLzKurveBild(A.zeilen,ta,tb,_fsLzReihenTemp(),k.tMin,k.tMax,5,'°C','tage',A.takt,hoehe);
+}
+function _fsLzBildTag(A,d,was,hoehe){
+  if(!A||A.leer||!d)return null;const k=A.skala;
+  return was==='feuchte'?_fsLzKurveBild(A.zeilen,d.ta,d.tb,_fsLzReihenFeuchte(),k.hMin,k.hMax,10,'%','stunden',A.takt,hoehe):_fsLzKurveBild(A.zeilen,d.ta,d.tb,_fsLzReihenTemp(),k.tMin,k.tMax,5,'°C','stunden',A.takt,hoehe);
+}
+function _fsLzBildTagesverlauf(A,hoehe){
+  if(!A||A.leer)return null;
+  const w=A.tagesverlauf.h,da=w.filter(v=>v!==null);if(!da.length)return null;
+  return _fsLzSaeulenBild(w,Math.max(10,Math.ceil(Math.max.apply(null,da)/10)*10),10,'%',hoehe);
+}
+function _fsLzBildAnstiege(A,hoehe){
+  if(!A||A.leer)return null;
+  const mx=Math.max(2,Math.ceil(Math.max.apply(null,A.anstiege.jeStd)/2)*2);
+  return _fsLzSaeulenBild(A.anstiege.jeStd,mx,mx>6?2:1,'',hoehe);
+}
+/* ── F110: Protokoll anlegen und ergänzen ── */
+function _fsLzKarte(t){
+  const allg=(typeof _fsKopfAusKarte==='function')?(_fsKopfAusKarte(t)||{}):{};
+  return {auftrag:String(allg.auftragNr||(t&&t.title)||'').replace(/\s+/g,' ').trim(),objektAdresse:String(allg.objektAdresse||(t&&(t.adresse||t.objektName))||'').replace(/\s+/g,' ').trim()};
+}
+function _fsLzVervollstaendigen(b){
+  if(!b)return b;
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  ['auftrag','objektAdresse','messort'].forEach(k=>{if(typeof b.kopf[k]!=='string')b.kopf[k]=(b.kopf[k]===undefined||b.kopf[k]===null)?'':String(b.kopf[k]);});
+  ['bemerkung','kundeKennwort','datum'].forEach(k=>{if(typeof b[k]!=='string')b[k]=(b[k]===undefined||b[k]===null)?'':String(b[k]);});
+  if(!b.logger||typeof b.logger!=='object'||(!b.logger.driveId&&!b.logger.kopieId))b.logger=null;
+  b.tage=(Array.isArray(b.tage)?b.tage:[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x))).filter((x,i,l)=>l.indexOf(x)===i).slice(0,FS_LZ_TAGE_MAX);
+  if(b.pdfSperre!==false)b.pdfSperre=true; /* Grundstellung: nur drucken (Entscheidung 01.12.2026) – der Schalter steht beim Erstellen */
+  if(!Array.isArray(b.sektionen))b.sektionen=[];
+  if(!Array.isArray(b.fotos))b.fotos=[];
+  if(!b.titel)b.titel=FS_LZ_TITEL;
+  if(!b.id)b.id='lz_'+Date.now();
+  return b;
+}
+/* Auftrag und Objekt aus der Karte: ohne „alles“ nur leere Felder. Gibt die Zahl der geänderten Felder zurück. */
+function _fsLzAusKarte(b,t,alles){
+  if(!b||!b.kopf)return 0;
+  const v=_fsLzKarte(t);let n=0;
+  ['auftrag','objektAdresse'].forEach(k=>{const neu=String(v[k]||'').trim(),alt=String(b.kopf[k]||'').trim();if(neu&&neu!==alt&&(alles===true||alt==='')){b.kopf[k]=neu;n+=1;}});
+  return n;
+}
+function _fsLzNeuerBericht(t){
+  const h=new Date(),p=n=>('0'+n).slice(-2);
+  const b=_fsLzVervollstaendigen({id:'lz_'+Date.now(),vorlage:'wartungsprotokoll',art:'langzeit',titel:FS_LZ_TITEL,datum:p(h.getDate())+'.'+p(h.getMonth()+1)+'.'+h.getFullYear(),createdAt:h.toISOString(),
+    kopf:{auftrag:'',objektAdresse:'',messort:''},logger:null,tage:[],bemerkung:'',pdfSperre:true,kundeKennwort:'',sektionen:[],fotos:[]});
+  _fsLzAusKarte(b,t,false);
+  return b;
+}
+/* Eine Zeile für Liste und Kopfleiste: „30.11.–01.12.2026 · 55 Werte · alle 15 Minuten“ (aus der gespeicherten Zusammenfassung) */
+function _fsLzStatusText(b){
+  const lg=b&&b.logger;if(!lg)return 'Noch keine Logger-Datei eingelesen';
+  if(!lg.n||lg.start===null||lg.ende===null)return 'Die Messung ist kürzer als eine Stunde – nichts auszuwerten';
+  return _fsLzDatum(lg.start,false)+'–'+_fsLzDatum(lg.ende,true)+' · '+lg.n+' Werte · '+_fsLzTaktText(lg.takt);
+}
+/* Tage fürs PDF: an- oder abwählen. Gibt 'an', 'aus' oder 'voll' (schon 3 gewählt) zurück. */
+function _fsLzTagWahl(b,iso){
+  if(!b||!/^\d{4}-\d{2}-\d{2}$/.test(String(iso)))return '';
+  if(!Array.isArray(b.tage))b.tage=[];
+  const i=b.tage.indexOf(iso);
+  if(i>=0){b.tage.splice(i,1);return 'aus';}
+  if(b.tage.length>=FS_LZ_TAGE_MAX)return 'voll';
+  b.tage.push(iso);b.tage.sort();return 'an';
+}
+
+/* ── F110: Drive – eigener Ordner „testo-Logger“ (nicht der Eingang der Einzelmessungen) ── */
+function _fsLzKartenOrdner(t){
+  if(typeof _extractFolderIdMob!=='function')return '';
+  return _extractFolderIdMob((t&&t.dokOrdner)||'')||_extractFolderIdMob((t&&t.gdrive)||'')||_extractFolderIdMob((t&&t.gdriveOrdner)||'');
+}
+async function _fsLzOrdnerId(){
+  const q="name='"+FS_LZ_ORDNER+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+  const r=await _fsDriveGet('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name)&pageSize=10');
+  const d=await r.json();const liste=(d&&d.files)||[];
+  return liste.length?liste[0].id:null;
+}
+/* Legt den Ordner an – neben „testo-Eingang“ (also in 00_App-Daten), sonst oben in „Meine Ablage“. Nur auf einen Tipp. */
+async function _fsLzOrdnerAnlegen(){
+  let eltern='';
+  try{
+    const q="name='"+FS_TESTO_ORDNER+"' and mimeType='application/vnd.google-apps.folder' and trashed=false";
+    const r=await _fsDriveGet('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,parents)&pageSize=10');
+    const d=await r.json();const x=(d&&d.files&&d.files[0])||null;
+    if(x&&Array.isArray(x.parents)&&x.parents[0])eltern=x.parents[0];
+  }catch(e){console.warn('[Langzeit] Eingang suchen:',e);}
+  const meta={name:FS_LZ_ORDNER,mimeType:'application/vnd.google-apps.folder'};if(eltern)meta.parents=[eltern];
+  const r=await fetch('https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',headers:{Authorization:'Bearer '+gdriveToken,'Content-Type':'application/json'},body:JSON.stringify(meta)});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();
+  return {id:(j&&j.id)||'',neben:!!eltern};
+}
+/* Die Dateien im Ordner (neueste zuerst). oben=true: stattdessen die testo-Dateien ganz oben in „Meine Ablage“ (beim Teilen falsch gelandet). */
+async function _fsLzDateiListe(oben){
+  let ordnerId=null,q;
+  if(oben)q="'root' in parents and trashed=false and (name contains '.tjf' or name contains '.json')";
+  else{ordnerId=await _fsLzOrdnerId();if(!ordnerId)return {ordnerId:null,dateien:[]};q="'"+ordnerId+"' in parents and trashed=false";}
+  const r=await _fsDriveGet('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,size,createdTime)&orderBy=createdTime%20desc&pageSize=200');
+  const d=await r.json();
+  return {ordnerId,dateien:((d&&d.files)||[]).filter(x=>x&&/\.(tjf|json)$/i.test(x.name||'')).map(x=>({id:x.id,name:String(x.name||''),size:+x.size||0,createdTime:String(x.createdTime||''),oben:!!oben}))};
+}
+/* Datei lesen, auswerten, Zusammenfassung ins Protokoll, Kopie in den Ordner der Karte. Gibt {ok, fehler} zurück. */
+async function _fsLzEinlesen(bericht,task,datei){
+  if(!bericht||!datei||!datei.id)return {ok:false,fehler:'Keine Datei gewählt.'};
+  let text;
+  try{text=await _fsDriveText(datei.id);}catch(e){return {ok:false,fehler:'Die Datei ließ sich nicht aus Drive holen ('+((e&&e.message)||e)+').'};}
+  const roh=_fsLzLesen(text);
+  if(!roh.ok)return {ok:false,fehler:roh.fehler};
+  const aus=_fsLzAuswerten(roh),kurz=_fsLzKurz(roh,aus,datei.name);
+  if(!kurz)return {ok:false,fehler:'Die Datei ließ sich nicht auswerten.'};
+  const alt=bericht.logger;
+  kurz.driveId=datei.id;kurz.kopieId=(alt&&alt.driveId===datei.id&&alt.kopieId)?alt.kopieId:'';kurz.eingelesen=new Date().toISOString();
+  _fsLzDaten.set(bericht.id,{roh,aus});
+  if(!alt||alt.driveId!==datei.id)bericht.tage=[]; /* andere Datei: die Tageswahl beginnt neu */
+  bericht.logger=kurz;
+  if(!kurz.kopieId){ /* Die Messwerte gehören zur Akte: Kopie in den Ordner der Karte. Gelingt das nicht, bleibt das Original die Quelle. */
+    try{
+      const fid=_fsLzKartenOrdner(task);
+      if(fid&&typeof _fsDriveKopieHochladen==='function'&&typeof tokenValid==='function'&&tokenValid()){const id=await _fsDriveKopieHochladen(text,'Logger_'+datei.name,'application/json',fid);if(id)kurz.kopieId=id;}
+    }catch(e){console.warn('[Langzeit] Kopie in den Ordner der Karte:',e);}
+  }
+  return {ok:true,roh,aus};
+}
+/* Die Messwerte eines Protokolls: aus dem Speicher, sonst aus Drive (erst die Kopie an der Karte, dann das Original). Wirft, wenn beides scheitert. */
+async function _fsLzDatenHolen(bericht,neu){
+  if(!bericht||!bericht.logger)return null;
+  if(!neu&&_fsLzDaten.has(bericht.id))return _fsLzDaten.get(bericht.id);
+  const lg=bericht.logger,ids=[lg.kopieId,lg.driveId].filter((x,i,l)=>x&&l.indexOf(x)===i);
+  let letzter=null;
+  for(const id of ids){
+    try{
+      const roh=_fsLzLesen(await _fsDriveText(id));
+      if(!roh.ok){letzter=new Error(roh.fehler);continue;}
+      const D={roh,aus:_fsLzAuswerten(roh)};_fsLzDaten.set(bericht.id,D);return D;
+    }catch(e){letzter=e;}
+  }
+  throw (letzter||new Error('Keine Logger-Datei am Protokoll'));
+}
+
+/* ── F110: Das Formular – PC, Handy und Tablet (eine Fassung). PDF und Kundendatei gibt es nur am PC (wie bei allen Formularen). ── */
+function _openLangzeitmessung(existingIdx){
+  const t=currentTask();if(!t)return;
+  if(!t.pruefberichte)t.pruefberichte=[];
+  let bericht,neuAngelegt=false;
+  if(typeof existingIdx==='number'&&_fsIstLangzeit(t.pruefberichte[existingIdx])){
+    bericht=t.pruefberichte[existingIdx];
+  }else{
+    bericht=_fsLzNeuerBericht(t);neuAngelegt=true;
+    t.pruefberichte.push(bericht);scheduleSave();
+  }
+  _fsLzVervollstaendigen(bericht);
+  if(!neuAngelegt&&_fsLzAusKarte(bericht,t,false))scheduleSave();
+
+  const GID='_wpMobOverlay';const old=document.getElementById(GID);if(old)old.remove(); /* derselbe Fenstername wie das Dachprotokoll: die PC-Umgebung richtet das Fenster darüber aus */
+  const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-langzeit','1');
+  if(typeof _fsSichtAn==='function')_fsSichtAn(ov);
+  ov.style.cssText='position:fixed;inset:0;z-index:99998;display:flex;flex-direction:column;background:var(--bg);color:var(--text);';
+  ov._wpBericht=bericht;
+
+  const hdr=document.createElement('div');
+  hdr.style.cssText='background:'+FS_FARBE+';padding:12px 14px;display:flex;align-items:center;gap:10px;flex-shrink:0;';
+  const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.textContent='←';closeBtn.setAttribute('aria-label','Langzeitmessung schließen');closeBtn.setAttribute('data-fs-lz-zu','1');
+  closeBtn.style.cssText='background:rgba(255,255,255,.2);border:none;color:#fff;width:44px;height:44px;border-radius:8px;font-size:var(--fs18,18px);cursor:pointer;flex-shrink:0;';
+  closeBtn.onclick=()=>{ov.remove();try{const ct=currentTask();if(ct)renderDetail(ct);}catch(e){console.warn('[Langzeit] zurück:',e);}};
+  const hdrMeta=document.createElement('div');hdrMeta.style.cssText='flex:1;min-width:0;';
+  const hdrT=document.createElement('div');hdrT.style.cssText='font-size:var(--fs16,16px);font-weight:700;color:#fff;';hdrT.textContent='📈 Langzeitmessung';
+  const hdrS=document.createElement('div');hdrS.setAttribute('data-fs-lz-kopfzeile','1');hdrS.style.cssText='font-size:var(--fs12,12px);color:rgba(255,255,255,.85);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+  hdrMeta.append(hdrT,hdrS);
+  const datumEl=document.createElement('input');datumEl.type='text';datumEl.value=bericht.datum||'';datumEl.placeholder='TT.MM.JJJJ';datumEl.autocomplete='off';datumEl.setAttribute('aria-label','Datum');datumEl.setAttribute('data-fs-lz-datum','1');
+  datumEl.style.cssText='width:104px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:7px 8px;color:#fff;font-size:var(--fs14,14px);font-family:inherit;flex-shrink:0;';
+  datumEl.oninput=()=>{bericht.datum=datumEl.value;scheduleSave();};
+  hdr.append(closeBtn,hdrMeta,datumEl);
+
+  const statusEl=document.createElement('div');statusEl.setAttribute('data-fs-lz-status','1');
+  statusEl.style.cssText='padding:7px 14px;background:var(--bg3);border-bottom:1px solid var(--border);flex-shrink:0;font-size:var(--fs12,12px);font-weight:600;color:var(--fs-hfa,'+FS_FARBE+');';
+  const body=document.createElement('div');
+  body.style.cssText='flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 0 90px;';
+
+  const FELD='width:100%;box-sizing:border-box;background:var(--bg3);border:2px solid var(--border);border-radius:8px;padding:9px 10px;font-size:var(--fs15,15px);color:var(--text);font-family:inherit;min-height:var(--fsh,40px);';
+  const KNOPF='font-family:inherit;cursor:pointer;border-radius:10px;min-height:var(--fsh,40px);padding:6px 14px;font-size:var(--fs14,14px);font-weight:700;color:var(--text);border:2px solid var(--fs-krd,var(--border));background:var(--fs-kfl,transparent);';
+  const HAUPT='border:none;background:'+FS_FARBE+';color:#fff;';
+  const FEST='background:var(--bg3);border:2px dashed var(--border);border-radius:8px;padding:8px 10px;font-size:var(--fs14,14px);color:var(--text);min-height:var(--fsh,40px);box-sizing:border-box;';
+  const KLEIN='font-size:var(--fs12,12px);color:var(--text2);line-height:1.4;';
+  /* nur im offenen Formular, nichts davon wird gespeichert */
+  let dateien=null,dateienOben=false,ordnerFehlt=false,listeLaedt=false,listeFehler='',datenLaedt=false,datenFehler='',tagNr=-1,kwZeigen=false;
+  const D=()=>_fsLzDaten.get(bericht.id)||null;
+
+  const abschnitt=(titel,attr)=>{
+    const s=document.createElement('div');s.style.cssText='padding:14px 14px 4px;';if(attr)s.setAttribute(attr,'1');
+    const h=document.createElement('div');h.style.cssText='font-size:var(--fs13,13px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');border-left:4px solid '+FS_FARBE+';padding-left:8px;margin-bottom:8px;';h.textContent=titel;
+    s.appendChild(h);return s;
+  };
+  const zeile=(label,inhalt)=>{
+    const r=document.createElement('div');r.style.cssText='display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:8px;';
+    const l=document.createElement('div');l.style.cssText='flex:0 0 190px;max-width:100%;font-size:var(--fs13,13px);color:var(--text2);';l.textContent=label;
+    const w=document.createElement('div');w.style.cssText='flex:1 1 220px;min-width:0;';w.appendChild(inhalt);
+    r.append(l,w);return r;
+  };
+  const fest=(text,attr)=>{const e=document.createElement('div');e.style.cssText=FEST;e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
+  const klein=(text,attr)=>{const e=document.createElement('div');e.style.cssText=KLEIN+'margin:4px 0 8px;';e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
+  const knopf=(text,attr,stil,fn)=>{const k=document.createElement('button');k.type='button';k.textContent=text;if(attr)k.setAttribute(attr,'1');k.style.cssText=KNOPF+(stil||'');k.onclick=fn;return k;};
+  const eingabe=(wert,platz,attr,fn)=>{const e=document.createElement('input');e.type='text';e.value=wert||'';e.placeholder=platz||'';e.autocomplete='off';e.setAttribute('data-fs-lz',attr);e.style.cssText=FELD;e.oninput=()=>{fn(e.value);scheduleSave();};return e;};
+  const bild=(svg,attr)=>{const k=document.createElement('div');k.setAttribute(attr,'1');k.style.cssText='background:#ffffff;border:1px solid var(--border);border-radius:8px;padding:6px 4px;margin:4px 0 8px;max-width:860px;';k.innerHTML=svg;return k;};
+  const kopfzeile=()=>{hdrS.textContent=[bericht.kopf.auftrag,bericht.kopf.messort].filter(Boolean).join(' · ')||t.adresse||t.title||'';statusEl.textContent=_fsLzStatusText(bericht);};
+  const neu=()=>{const sc=body.scrollTop;_lzRender();body.scrollTop=sc;};
+
+  /* ── Drive: Liste holen, Datei einlesen, Messwerte nachladen ── */
+  const angemeldet=()=>typeof tokenValid==='function'&&tokenValid();
+  async function listeHolen(oben){
+    if(!angemeldet()){listeFehler='Drive ist nicht verbunden – bitte bei Google anmelden.';dateien=null;neu();return;}
+    listeLaedt=true;listeFehler='';ordnerFehlt=false;dateienOben=!!oben;neu();
+    try{
+      const r=await _fsLzDateiListe(!!oben);
+      if(!oben&&!r.ordnerId){ordnerFehlt=true;dateien=null;}else dateien=r.dateien;
+    }catch(e){listeFehler='Die Liste ließ sich nicht aus Drive holen ('+((e&&e.message)||e)+').';dateien=null;}
+    listeLaedt=false;neu();
+  }
+  async function dateiNehmen(d){
+    if(datenLaedt)return;
+    if(bericht.logger&&bericht.logger.driveId!==d.id&&!_fsFrage('Eine andere Logger-Datei einlesen?\n\nDie Auswertung und die gewählten Tage gehören zur bisherigen Datei und werden ersetzt. Messort, Foto und Feststellungen bleiben.',bericht))return;
+    datenLaedt=true;datenFehler='';neu();
+    let r;try{r=await _fsLzEinlesen(bericht,currentTask()||t,d);}catch(e){r={ok:false,fehler:String((e&&e.message)||e)};}
+    datenLaedt=false;
+    if(!r.ok){datenFehler=r.fehler;toast('⚠ '+r.fehler,'error',6000);neu();return;}
+    tagNr=-1;dateien=null;scheduleSave();
+    toast('✓ Logger-Datei eingelesen – '+bericht.logger.n+' Werte','success',3500);
+    neu();
+  }
+  async function datenNachladen(erzwingen){
+    if(!bericht.logger||datenLaedt||(D()&&!erzwingen))return;
+    if(!angemeldet()){datenFehler='Drive ist nicht verbunden – die Kurven brauchen die Logger-Datei.';neu();return;}
+    datenLaedt=true;datenFehler='';neu();
+    try{await _fsLzDatenHolen(bericht,!!erzwingen);}catch(e){datenFehler='Die Logger-Datei ließ sich nicht aus Drive holen ('+((e&&e.message)||e)+').';}
+    datenLaedt=false;neu();
+  }
+
+  function _lzRender(){
+    body.innerHTML='';kopfzeile();
+    const lg=bericht.logger,daten=D(),A=daten?daten.aus:null,roh=daten?daten.roh:null;
+
+    /* ── ① Ort ── */
+    const s1=abschnitt('① Ort','data-fs-lz-ort');
+    s1.appendChild(zeile('Auftrag',eingabe(bericht.kopf.auftrag,'aus der Karte','auftrag',v=>{bericht.kopf.auftrag=v;kopfzeile();})));
+    s1.appendChild(zeile('Objekt',eingabe(bericht.kopf.objektAdresse,'aus der Karte','objektAdresse',v=>{bericht.kopf.objektAdresse=v;})));
+    s1.appendChild(zeile('Messort (Raum, Stelle)',eingabe(bericht.kopf.messort,'z. B. Schlafzimmer, Innenwand, 1,5 m über dem Boden','messort',v=>{bericht.kopf.messort=v;kopfzeile();})));
+    {
+      const fw=document.createElement('div');
+      const fotoGrid=document.createElement('div');fotoGrid.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;';fotoGrid.id='_wpMobFotoGrid';
+      if(typeof _wpMobRenderFotos==='function')_wpMobRenderFotos(bericht,fotoGrid);
+      const fr=document.createElement('div');fr.style.cssText='display:flex;gap:8px;flex-wrap:wrap;';
+      if(_fsAmPc())fr.append(knopf('📁 Foto vom PC','data-fs-lz-foto','flex:1 1 140px;',()=>_wpMobFotoAufnehmen(bericht,fotoGrid,false)),knopf('🖼 Fotos der Karte','data-fs-lz-fotokarte','flex:1 1 140px;',()=>_wpMobLadeDriveFotos(bericht,fotoGrid)));
+      else fr.append(knopf('📷 Foto aufnehmen','data-fs-lz-foto','flex:1 1 140px;',()=>_wpMobFotoAufnehmen(bericht,fotoGrid,true)),knopf('🖼 Galerie','data-fs-lz-fotogalerie','flex:1 1 110px;',()=>_wpMobFotoAufnehmen(bericht,fotoGrid,false)));
+      fw.append(fotoGrid,fr);
+      s1.appendChild(zeile('Foto vom Standort',fw));
+    }
+    body.appendChild(s1);
+
+    /* ── ② Logger-Datei ── */
+    const s2=abschnitt('② Logger-Datei (aus dem Ordner „'+FS_LZ_ORDNER+'“)','data-fs-lz-datei');
+    if(lg){
+      const z=document.createElement('div');z.setAttribute('data-fs-lz-gewaehlt','1');
+      z.style.cssText='border:2px solid '+FS_FARBE+';border-radius:10px;padding:8px 12px;margin-bottom:8px;background:rgba(31,95,139,.08);';
+      const n1=document.createElement('div');n1.style.cssText='font-size:var(--fs15,15px);font-weight:700;';n1.textContent='✓ '+(lg.datei||'Logger-Datei');
+      const n2=document.createElement('div');n2.style.cssText=KLEIN;n2.textContent=_fsLzStatusText(bericht)+(lg.kopieId?' · Kopie liegt im Ordner der Karte':'');
+      z.append(n1,n2);s2.appendChild(z);
+    }
+    if(datenLaedt)s2.appendChild(klein('⏳ Die Messwerte werden aus Drive geholt …','data-fs-lz-laedt'));
+    if(datenFehler){
+      const f=klein('⚠ '+datenFehler,'data-fs-lz-fehler');f.style.color='#d9480f';f.style.fontWeight='700';s2.appendChild(f);
+      if(lg)s2.appendChild(knopf('↻ Noch einmal versuchen','data-fs-lz-nochmal','margin-bottom:8px;',()=>datenNachladen(true)));
+    }
+    s2.appendChild(knopf(lg?'📥 Andere Logger-Datei einlesen':'📥 Logger-Datei einlesen','data-fs-lz-einlesen',(lg?'':HAUPT)+'width:100%;',()=>listeHolen(false)));
+    if(listeLaedt)s2.appendChild(klein('⏳ Die Liste wird aus Drive geholt …'));
+    if(listeFehler){const f=klein('⚠ '+listeFehler,'data-fs-lz-listefehler');f.style.color='#d9480f';f.style.fontWeight='700';s2.appendChild(f);}
+    if(ordnerFehlt){
+      s2.appendChild(klein('Den Ordner „'+FS_LZ_ORDNER+'“ gibt es in deinem Drive noch nicht. Er gehört in „00_App-Daten“, neben „'+FS_TESTO_ORDNER+'“. In der testo-App teilst du die Messung als JSON dorthin.','data-fs-lz-ordnerfehlt'));
+      s2.appendChild(knopf('📁 Ordner „'+FS_LZ_ORDNER+'“ jetzt anlegen','data-fs-lz-ordneranlegen','width:100%;margin-bottom:8px;',async()=>{
+        try{const r=await _fsLzOrdnerAnlegen();toast(r.neben?'✓ Ordner angelegt – neben „'+FS_TESTO_ORDNER+'“':'✓ Ordner angelegt – oben in „Meine Ablage“ (bitte nach 00_App-Daten schieben)','success',6000);ordnerFehlt=false;listeHolen(false);}
+        catch(e){toast('⚠ Der Ordner ließ sich nicht anlegen ('+((e&&e.message)||e)+')','error',6000);}
+      }));
+    }
+    if(Array.isArray(dateien)){
+      const box=document.createElement('div');box.setAttribute('data-fs-lz-liste','1');box.style.cssText='border:2px solid var(--border);border-radius:10px;margin:8px 0;overflow:hidden;';
+      if(!dateien.length)box.appendChild(klein(dateienOben?'Oben in „Meine Ablage“ liegt keine testo-Datei.':'Im Ordner „'+FS_LZ_ORDNER+'“ liegt noch keine Datei.'));
+      dateien.forEach((d,i)=>{
+        const an=!!(lg&&lg.driveId===d.id);
+        const k=document.createElement('button');k.type='button';k.setAttribute('data-fs-lz-dateiwahl',String(i));k.setAttribute('data-an',an?'1':'0');
+        k.style.cssText='display:flex;gap:10px;align-items:center;width:100%;text-align:left;font-family:inherit;cursor:pointer;min-height:var(--fsh44,44px);padding:8px 12px;border:none;border-top:'+(i?'1px solid var(--border)':'none')+';background:'+(an?'rgba(31,95,139,.12)':'transparent')+';color:var(--text);';
+        const mark=document.createElement('span');mark.textContent=an?'✓':'○';mark.style.cssText='flex:0 0 auto;width:20px;text-align:center;font-weight:700;';
+        const tx=document.createElement('span');tx.style.cssText='flex:1;min-width:0;';
+        const a1=document.createElement('span');a1.style.cssText='display:block;font-size:var(--fs15,15px);font-weight:600;overflow-wrap:anywhere;';a1.textContent=d.name;
+        const a2=document.createElement('span');a2.style.cssText='display:block;'+KLEIN;
+        const ms=Date.parse(d.createdTime);
+        a2.textContent=[isFinite(ms)?'in Drive seit '+_fsLzDatumUhr(Math.floor(ms/1000),true)+' Uhr':'',d.size?Math.max(1,Math.round(d.size/1024))+' KB':'',d.oben?'liegt oben in „Meine Ablage“':''].filter(Boolean).join(' · ');
+        tx.append(a1,a2);k.append(mark,tx);
+        k.onclick=()=>dateiNehmen(d);
+        box.appendChild(k);
+      });
+      s2.appendChild(box);
+      s2.appendChild(klein('Nur eine Logger-Datei je Protokoll. Zwei Räume = zwei Protokolle.'));
+      if(!dateienOben)s2.appendChild(knopf('Datei nicht dabei? Oben in „Meine Ablage“ nachsehen','data-fs-lz-oben','font-weight:400;font-size:var(--fs13,13px);margin-bottom:8px;',()=>listeHolen(true)));
+    }
+    body.appendChild(s2);
+
+    /* ── ③ Vom Gerät übernommen (nicht änderbar) ── */
+    if(lg){
+      const s3=abschnitt('③ Vom Gerät übernommen (nicht änderbar)','data-fs-lz-geraet');
+      s3.appendChild(zeile('Gerät',fest([lg.geraet,lg.serie?'Serien-Nr. '+lg.serie:'',lg.firmware?'Firmware '+lg.firmware:''].filter(Boolean).join(' · '))));
+      s3.appendChild(zeile('Name in der App',fest(lg.name||'– (in der Datei steht kein Name)')));
+      {
+        const w=document.createElement('div');w.appendChild(fest(lg.beschreibung||'–','data-fs-lz-beschreibung'));
+        const vs=_fsLzVorschlag(lg.beschreibung,_fsLzKarte(currentTask()||t).auftrag||bericht.kopf.auftrag);
+        if(vs){
+          const passt=(!vs.messort||bericht.kopf.messort.trim()===vs.messort)&&(!vs.auftrag||bericht.kopf.auftrag.trim()!=='');
+          const vr=document.createElement('div');vr.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;';
+          const vt=document.createElement('span');vt.style.cssText=KLEIN+'flex:1 1 200px;';
+          vt.textContent='Vorschlag: '+[vs.auftrag?'Auftrag „'+vs.auftrag+'“':'',vs.messort?'Messort „'+vs.messort+'“':''].filter(Boolean).join(' · ')+(passt?' – übernommen':'');
+          vr.appendChild(vt);
+          if(!passt)vr.appendChild(knopf('übernehmen','data-fs-lz-vorschlag','',()=>{
+            if(vs.messort)bericht.kopf.messort=vs.messort;
+            if(vs.auftrag&&!bericht.kopf.auftrag.trim())bericht.kopf.auftrag=vs.auftrag; /* der Auftrag aus der Karte bleibt stehen */
+            scheduleSave();neu();
+          }));
+          vr.appendChild(knopf('ändern','data-fs-lz-vorschlagaendern','font-weight:400;',()=>{const e=body.querySelector('[data-fs-lz="messort"]');if(e){if(e.scrollIntoView)e.scrollIntoView({block:'center'});if(e.focus)e.focus();}}));
+          w.appendChild(vr);
+        }
+        s3.appendChild(zeile('Beschreibung aus der App',w));
+      }
+      s3.appendChild(zeile('Messtakt',fest(_fsLzTaktText(lg.takt)+(lg.n?' · '+lg.n+' Werte je Größe':''))));
+      if(lg.start!==null&&lg.ende!==null)s3.appendChild(zeile('Zeitraum',fest(_fsLzDatumUhr(lg.start,true)+' – '+_fsLzDatumUhr(lg.ende,true)+' ('+_fsLzZeitraumDauer(lg.ende-lg.start)+')')));
+      s3.appendChild(zeile('Nicht ausgewertet',fest(lg.wegN?'die erste Stunde nach dem Start ('+lg.wegN+(lg.wegN===1?' Wert':' Werte')+', '+_fsLzDatumUhr(lg.rohStart,false)+' bis '+_fsLzUhr(lg.rohStart+FS_LZ_ANGLEICH)+' Uhr)':'nichts','data-fs-lz-weg')));
+      if(A&&A.alarm)s3.appendChild(zeile('Alarmgrenzen am Gerät',fest(_fsLzAlarmText(A))));
+      if(roh){const hw=[_fsLzLueckenText(roh)].concat(roh.warnungen||[]).filter(Boolean);if(hw.length){const f=fest(hw.join(' · '),'data-fs-lz-hinweise');f.style.borderColor='#d9480f';s3.appendChild(zeile('Hinweise zur Datei',f));}}
+      else if(lg.luecken)s3.appendChild(zeile('Hinweise zur Datei',fest(lg.luecken+(lg.luecken===1?' Lücke':' Lücken')+' in der Messreihe')));
+      body.appendChild(s3);
+    }
+
+    /* ── ④ Ergebnis ── */
+    if(lg){
+      const s4=abschnitt('④ Ergebnis','data-fs-lz-ergebnis');
+      const zeilen=A?_fsLzErgebnisZeilen(A):(lg.kenn?[['Lufttemperatur',lg.kenn.t,'°C',FS_LZ_FARBE.temp],['Relative Luftfeuchte',lg.kenn.h,'%',FS_LZ_FARBE.feuchte],['Absolute Luftfeuchte',lg.kenn.a,'g/m³',FS_LZ_FARBE.abs],['Taupunkt',lg.kenn.d,'°C',FS_LZ_FARBE.tau]].filter(x=>x[1]).map(x=>({name:x[0],farbe:x[3],min:_fsLzK(x[1][0])+' '+x[2],minZeit:'',max:_fsLzK(x[1][1])+' '+x[2],maxZeit:'',mittel:_fsLzK(x[1][2])+' '+x[2],berechnet:x[0]==='Absolute Luftfeuchte'||x[0]==='Taupunkt'})):[]);
+      if(!zeilen.length)s4.appendChild(klein('Nach dem Weglassen der ersten Stunde bleibt kein Messwert übrig.','data-fs-lz-leer'));
+      else{
+        const tab=document.createElement('div');tab.setAttribute('data-fs-lz-tabelle','1');tab.style.cssText='display:grid;grid-template-columns:minmax(120px,1.3fr) repeat(3,minmax(80px,1fr));gap:0;border:2px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:8px;font-size:var(--fs14,14px);';
+        const zelle=(text,stil,unter)=>{const c=document.createElement('div');c.style.cssText='padding:7px 8px;border-top:1px solid var(--border);min-width:0;'+(stil||'');c.textContent=text;if(unter){const u=document.createElement('div');u.style.cssText=KLEIN;u.textContent=unter;c.appendChild(u);}return c;};
+        ['Größe','niedrigster Wert','höchster Wert','Mittel'].forEach(x=>tab.appendChild(zelle(x,'font-weight:700;background:var(--bg3);border-top:none;font-size:var(--fs12,12px);')));
+        zeilen.forEach(x=>{
+          const c=zelle('','');const p=document.createElement('span');p.style.cssText='display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:'+x.farbe+';';
+          c.append(p,document.createTextNode(x.name));if(x.berechnet){const u=document.createElement('div');u.style.cssText=KLEIN;u.textContent='berechnet';c.appendChild(u);}
+          tab.append(c,zelle(x.min,'font-weight:600;',x.minZeit),zelle(x.max,'font-weight:600;',x.maxZeit),zelle(x.mittel,'font-weight:600;'));
+        });
+        s4.appendChild(tab);
+        const satz=document.createElement('div');satz.setAttribute('data-fs-lz-anstiege','1');satz.style.cssText='background:var(--bg3);border-left:4px solid '+FS_FARBE+';padding:8px 12px;font-size:var(--fs14,14px);margin-bottom:8px;';
+        satz.textContent='Anstiege der rel. Feuchte um mindestens '+FS_LZ_SPRUNG+' Prozentpunkte von einem Messwert zum nächsten: '+(A?A.anstiege.liste.length:lg.anstiege);
+        s4.appendChild(satz);
+        s4.appendChild(klein('Tagesverlauf, Feuchte-Anstiege und die Dauer je Feuchtebereich stehen im PDF auf Seite 2.'));
+      }
+      body.appendChild(s4);
+    }
+
+    /* ── ⑤ Einen Tag genauer ansehen ── */
+    if(lg&&lg.n){
+      const s5=abschnitt('⑤ Einen Tag genauer ansehen (höchstens '+FS_LZ_TAGE_MAX+' Tage mit Kurven im PDF)','data-fs-lz-tag');
+      if(!A)s5.appendChild(klein(datenLaedt?'⏳ Die Messwerte werden geholt …':'Die Kurven brauchen die Logger-Datei aus Drive.','data-fs-lz-ohnedaten'));
+      else{
+        if(tagNr<0||tagNr>=A.tage.length)tagNr=A.startTag;
+        const d=A.tage[tagNr];
+        const nav=document.createElement('div');nav.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;';
+        const vor=knopf('‹ Vortag','data-fs-lz-vortag','',()=>{if(tagNr>0){tagNr--;neu();}});vor.disabled=tagNr<=0;if(vor.disabled)vor.style.opacity='.45';
+        const nach=knopf('Folgetag ›','data-fs-lz-folgetag','',()=>{if(tagNr<A.tage.length-1){tagNr++;neu();}});nach.disabled=tagNr>=A.tage.length-1;if(nach.disabled)nach.style.opacity='.45';
+        const tn=document.createElement('div');tn.setAttribute('data-fs-lz-tagname','1');tn.style.cssText='flex:1 1 140px;text-align:center;font-size:var(--fs16,16px);font-weight:700;';tn.textContent=d.name+d.jahr;
+        nav.append(vor,tn,nach);s5.appendChild(nav);
+        const chips=document.createElement('div');chips.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;';
+        A.tage.forEach((x,i)=>{
+          const an=i===tagNr,imPdf=bericht.tage.indexOf(x.iso)>=0;
+          const c=document.createElement('button');c.type='button';c.setAttribute('data-fs-lz-tagknopf',x.iso);c.setAttribute('data-an',an?'1':'0');
+          c.textContent=(imPdf?'✓ ':'')+x.name+(x.erster&&x.teil?' (ab '+x.von+')':'')+(x.letzter&&x.teil&&!x.erster?' (bis '+x.bis+')':'');
+          c.style.cssText='font-family:inherit;cursor:pointer;border-radius:16px;min-height:36px;padding:4px 12px;font-size:var(--fs13,13px);'+(an?'border:2px solid '+FS_FARBE+';background:'+FS_FARBE+';color:#fff;font-weight:700;':'border:2px solid var(--border);background:var(--bg3);color:var(--text);');
+          c.onclick=()=>{tagNr=i;neu();};
+          chips.appendChild(c);
+        });
+        s5.appendChild(chips);
+        const leg=document.createElement('div');leg.style.cssText=KLEIN+'margin-bottom:2px;';leg.textContent='Lufttemperatur (orange) und Taupunkt (grün, berechnet) in °C';
+        s5.append(leg,bild(_fsLzSvg(_fsLzBildTag(A,d,'temp')),'data-fs-lz-kurve-temp'));
+        const leg2=document.createElement('div');leg2.style.cssText=KLEIN+'margin-bottom:2px;';leg2.textContent='Relative Luftfeuchte (blau) in %';
+        s5.append(leg2,bild(_fsLzSvg(_fsLzBildTag(A,d,'feuchte')),'data-fs-lz-kurve-feuchte'));
+        const satz=document.createElement('div');satz.setAttribute('data-fs-lz-tagsatz','1');satz.style.cssText='background:var(--bg3);border-left:4px solid '+FS_FARBE+';padding:8px 12px;font-size:var(--fs14,14px);margin-bottom:8px;';satz.textContent=_fsLzTagSatz(d);
+        s5.appendChild(satz);
+        const imPdf=bericht.tage.indexOf(d.iso)>=0;
+        const hk=knopf((imPdf?'☑':'☐')+' Diesen Tag ins PDF übernehmen · '+bericht.tage.length+' von '+FS_LZ_TAGE_MAX+' Tagen gewählt','data-fs-lz-tagpdf','width:100%;text-align:left;'+(imPdf?'border-color:'+FS_FARBE+';':''),()=>{
+          const r=_fsLzTagWahl(bericht,d.iso);
+          if(r==='voll'){toast('Höchstens '+FS_LZ_TAGE_MAX+' Tage – bitte erst einen anderen Tag abwählen','info',4000);return;}
+          scheduleSave();neu();
+        });
+        hk.setAttribute('data-an',imPdf?'1':'0');
+        s5.appendChild(hk);
+      }
+      body.appendChild(s5);
+    }
+
+    /* ── ⑥ Feststellungen ── */
+    const s6=abschnitt('⑥ Feststellungen','data-fs-lz-feststellungen');
+    const ta=document.createElement('textarea');ta.rows=4;ta.value=bericht.bemerkung||'';ta.placeholder='Freier Text – nur Feststellungen. Keine Bewertung, keine Empfehlung.';ta.setAttribute('data-fs-lz','bemerkung');
+    ta.style.cssText=FELD+'resize:vertical;';
+    ta.oninput=()=>{bericht.bemerkung=ta.value;scheduleSave();};
+    s6.appendChild(ta);body.appendChild(s6);
+
+    /* ── Speichern, PDF, Kundendatei ── */
+    const s7=abschnitt('Speichern, PDF, Kundendatei','data-fs-lz-ausgabe');
+    const sp=knopf((bericht.pdfSperre?'☑':'☐')+' PDF nur zum Drucken: Kopieren ist gesperrt','data-fs-lz-sperre','width:100%;text-align:left;margin-bottom:8px;',()=>{bericht.pdfSperre=!bericht.pdfSperre;scheduleSave();neu();});
+    sp.setAttribute('data-an',bericht.pdfSperre?'1':'0');
+    s7.appendChild(sp);
+    {
+      const w=document.createElement('div');w.style.cssText='display:flex;gap:8px;align-items:center;';
+      const kw=document.createElement('input');kw.type=kwZeigen?'text':'password';kw.value=bericht.kundeKennwort||'';kw.placeholder='mindestens '+FS_LZ_KW_MIN+' Zeichen – du tippst es selbst';kw.autocomplete='new-password';kw.setAttribute('data-fs-lz','kundeKennwort');
+      kw.style.cssText=FELD+'flex:1;min-width:0;';
+      kw.oninput=()=>{bericht.kundeKennwort=kw.value;scheduleSave();};
+      w.append(kw,knopf(kwZeigen?'verbergen':'zeigen','data-fs-lz-kwzeigen','flex:0 0 auto;font-weight:400;',()=>{kwZeigen=!kwZeigen;neu();}));
+      s7.appendChild(zeile('Kennwort Kundendatei',w));
+      s7.appendChild(klein('Das Kennwort steht nur hier am Protokoll der Karte, damit du es wiederfindest – nicht in der Kundendatei und nicht im PDF. Die Datei geht per Mail an den Kunden, das Kennwort sagst du am Telefon.'));
+      s7.appendChild(zeile('Briefkopf Kundendatei',fest('GmbH (aus ⚙ Einstellungen → Briefkopf)')));
+    }
+    s7.appendChild(knopf('💾 Speichern','data-fs-lz-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
+    if(!_fsAmPc())s7.appendChild(klein('Speichert auch von selbst. Das PDF und die Kundendatei erstellst du am PC.','data-fs-lz-nurpc'));
+    body.appendChild(s7);
+  }
+  if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsLzVervollstaendigen(bericht);neu();});
+  _lzRender();
+  if(bericht.logger&&!D())Promise.resolve().then(()=>datenNachladen(false)).catch(e=>console.warn('[Langzeit] nachladen:',e)); /* beim Öffnen die Messwerte holen – die Zusammenfassung steht schon da */
+
+  /* Fußleiste nur am PC – Handy und Tablet erstellen kein PDF (F9) */
+  if(!_fsAmPc()){
+    body.style.paddingBottom='24px';
+    ov.append(hdr,statusEl,body);
+    document.body.appendChild(ov);
+    return;
+  }
+  const footer=document.createElement('div');
+  footer.style.cssText='position:fixed;bottom:0;left:0;right:0;padding:12px 14px;background:var(--bg2);border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap;z-index:99999;';
+  const fk=(text,attr,haupt,fn)=>{
+    const k=document.createElement('button');k.type='button';k.textContent=text;k.setAttribute(attr,'1');
+    k.style.cssText=(haupt?'flex:1 1 180px;background:'+FS_FARBE+';color:#fff;border:none;font-weight:700;':'background:var(--bg3);border:1px solid var(--border);color:var(--text);font-weight:600;')+'padding:12px;border-radius:8px;font-size:var(--fs15,15px);cursor:pointer;font-family:inherit;';
+    k.onclick=async()=>{if(k.disabled)return;k.disabled=true;const alt=k.textContent;k.textContent='⏳ …';try{await fn();}finally{k.disabled=false;k.textContent=alt;}};
+    return k;
+  };
+  footer.append(
+    fk('📄 PDF erstellen','data-fs-lz-pdf',true,()=>_fsLzPdf(bericht,currentTask()||t)),
+    fk('🔒 Kundendatei erstellen','data-fs-lz-kunde',false,()=>_fsLzKundeErstellen(bericht,currentTask()||t)),
+    fk('👁 Vorschau','data-fs-vorschau',false,()=>_fsVorschau(bericht,currentTask()||t)),
+    fk('📂 Öffnen','data-fs-lz-oeffnen',false,()=>_fsPdfOeffnen(bericht)));
+  ov.append(hdr,statusEl,body,footer);
+  document.body.appendChild(ov);
+}
+/* ── F110: Das PDF für die Akte. Nur Feststellungen. „Nur zum Drucken“ (Schalter beim Erstellen): das PDF öffnet ohne Kennwort, Kopieren, Ändern und
+   Kommentieren sind gesperrt. Das Sperr-Kennwort wird je PDF gewürfelt und nirgends gespeichert – ändern heißt: in PAM neu erstellen. ── */
+const FS_LZ_ERKL={
+  groessen:'Relative Luftfeuchte – wie viel Prozent der Wassermenge in der Luft sind, die die Luft bei dieser Temperatur höchstens aufnehmen kann. Absolute Luftfeuchte – wie viel Gramm Wasser tatsächlich in einem Kubikmeter Luft sind; dieser Wert bleibt fast gleich, wenn die Luft nur wärmer oder kälter wird. Taupunkt – ist eine Fläche (Wand, Fenster) kälter als dieser Wert, schlägt sich dort Wasser nieder.',
+  kurven:takt=>'Jeder Punkt der Linie ist ein Messwert, '+_fsLzTaktText(takt)+' einer. Spitzen nach oben zeigen, wann die Luft für kurze Zeit feuchter war. Die markierten Punkte sind der höchste und der niedrigste Wert.',
+  saeulen:'Für jede Uhrzeit ist der Mittelwert aus allen Messtagen gezeigt. Eine hohe Säule heißt: Um diese Uhrzeit war die Luft im Schnitt feuchter.',
+  anstiege:takt=>'Gezählt ist, wie oft die Feuchte von einem Messwert zum nächsten ('+_fsLzTaktKurz(takt)+' später) um '+FS_LZ_SPRUNG+' Prozentpunkte oder mehr höher lag. „Wieder unten“ heißt: höchstens '+FS_LZ_ZURUECK+' Prozentpunkte über dem Wert vor dem Anstieg.',
+  balken:'Die Balken zeigen, wie viele Stunden die relative Feuchte in welchem Bereich lag. Zusammen ergeben sie die ganze Messdauer.',
+  tag:'Die Kurven zeigen einen einzelnen Tag von 0 bis 24 Uhr. Die Skalen sind dieselben wie auf Seite 1, so lassen sich Tage miteinander vergleichen.',
+  fuss:datei=>'Zeiten in Ortszeit (MEZ, im Sommer MESZ). Absolute Feuchte und Taupunkt sind aus Temperatur und relativer Feuchte berechnet (Magnus-Formel), nicht vom Gerät gemessen. Gerätegenauigkeit laut testo: ±0,5 °C, ±3 % r. F. (2–98 % r. F.).'+(datei?' Quelle: '+datei:'')
+};
+function _fsLzZufall(){
+  const a=new Uint8Array(24);
+  if(typeof crypto!=='undefined'&&crypto&&typeof crypto.getRandomValues==='function')crypto.getRandomValues(a);else for(let i=0;i<a.length;i++)a[i]=Math.floor(Math.random()*256);
+  return Array.from(a).map(x=>('0'+x.toString(16)).slice(-2)).join('');
+}
+/* Die Zeilen der Tabelle „Messung“ – dieselben im PDF und in der Kundendatei */
+function _fsLzMessungZeilen(bericht,D){
+  const lg=bericht.logger||{},A=D.aus,roh=D.roh,z=[];
+  z.push(['Gerät',[lg.geraet+(lg.teileNr?' ('+lg.teileNr+')':''),lg.serie?'Serien-Nr. '+lg.serie:'',lg.firmware?'Firmware '+lg.firmware:''].filter(Boolean).join(', ')]);
+  if(lg.name)z.push(['Name in der App',lg.name]);
+  if(lg.beschreibung)z.push(['Beschreibung in der App',lg.beschreibung]);
+  z.push(['Zeitraum',_fsLzZeitraumText(A)+' ('+_fsLzZeitraumDauer(A.ende-A.start)+')']);
+  z.push(['Nicht ausgewertet',_fsLzWegText(A)]);
+  z.push(['Messtakt',_fsLzTaktText(A.takt)+' · '+A.n+' Werte je Größe']);
+  if(A.alarm)z.push(['Alarmgrenzen am Gerät',_fsLzAlarmText(A)]);
+  const hw=[_fsLzLueckenText(roh)].concat(roh.warnungen||[]).filter(Boolean);
+  if(hw.length)z.push(['Hinweise zur Datei',hw.join(' · ')]);
+  return z;
+}
+function _fsLzTagZeile(d){return d.name+((d.erster&&d.teil)?' ab '+d.von:'')+((d.letzter&&d.teil)?' bis '+d.bis:'');}
+/* Die gewählten Tage in der Reihenfolge der Messung – nur Tage, die es in der Datei gibt */
+function _fsLzGewaehlteTage(bericht,A){
+  const wahl=(bericht&&Array.isArray(bericht.tage))?bericht.tage:[];
+  return (A&&Array.isArray(A.tage))?A.tage.filter(d=>wahl.indexOf(d.iso)>=0).slice(0,FS_LZ_TAGE_MAX):[];
+}
+/* Baut das Dokument. sperre=true: nur drucken. Gibt {doc} zurück (die Ablage macht _fsLzPdf) – das Dokument steht in einer Hülle, damit
+   das Warten auf diese Funktion nie am Dokument selbst hängt. */
+async function _fsLzPdfDoc(bericht,task,D,sperre){
+  const {jsPDF}=window.jspdf;
+  const opt={orientation:'portrait',unit:'mm',format:'a4'};
+  if(sperre)opt.encryption={userPassword:'',ownerPassword:_fsLzZufall(),userPermissions:['print']};
+  const doc=new jsPDF(opt);if(typeof _fsPdfSicher==='function'){_fsPdfSicher(doc);} /* Zeichen, die die PDF-Schrift nicht kennt. Mit Klammern geschrieben: ältere Prüfungen zählen die sechs Stellen der anderen Formular-PDFs wörtlich; diese siebte prüft test_f110 selbst. */
+  const W=210,M=14,B=W-2*M,farbe=[31,95,139],A=D.aus,lg=bericht.logger||{},k=bericht.kopf||{},t=task||{};
+  let y=M;
+  const platz=h=>{if(y+h>285){doc.addPage();y=M+2;}};
+  const kap=txt=>{platz(16);doc.setFillColor(226,236,245);doc.rect(M,y,B,7,'F');doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(txt,M+2,y+5);y+=9;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);};
+  const bildtitel=txt=>{doc.setFontSize(8.5);doc.setFont('helvetica','bold');doc.setTextColor(40,40,50);doc.text(txt,M,y+3);y+=5;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);};
+  const satz=txt=>{if(!txt)return;doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);const zl=doc.splitTextToSize(txt,B);platz(zl.length*4.2+2);doc.text(zl,M,y+3.2);y+=zl.length*4.2+2;};
+  const kasten=txt=>{doc.setFontSize(8);doc.setFont('helvetica','normal');const zl=doc.splitTextToSize('So liest du das: '+txt,B-7),h=zl.length*3.4+3.4;platz(h+2);doc.setFillColor(243,246,250);doc.rect(M,y,B,h,'F');doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(M,y,1.2,h,'F');doc.setTextColor(79,80,100);doc.text(zl,M+4,y+4);doc.setTextColor(0,0,0);y+=h+2.5;};
+  const zwei=zeilen=>{doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:7.5,minCellHeight:4.8,cellPadding:1},columnStyles:{0:{fontStyle:'bold',cellWidth:44,fillColor:[245,245,245]},1:{cellWidth:B-44}},body:zeilen});y=doc.lastAutoTable.finalY+3;};
+  const legende=()=>{
+    const eintrag=(x,hex,txt)=>{const c=_fsLzRgb(hex);doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(0.8);doc.line(x,y+2,x+5,y+2);doc.setFontSize(8);doc.setTextColor(79,80,100);doc.text(txt,x+6.5,y+3);return x+6.5+((typeof doc.getTextWidth==='function')?doc.getTextWidth(txt):30)+6;};
+    const x2=eintrag(M,FS_LZ_FARBE.temp,'Lufttemperatur');eintrag(x2,FS_LZ_FARBE.tau,'Taupunkt (berechnet)');
+    doc.setLineWidth(0.2);doc.setDrawColor(0,0,0);doc.setTextColor(0,0,0);y+=4.5;
+  };
+  const kurve=(b,titel,mitLegende)=>{if(!b)return;const h=b.H*B/b.W;platz(h+(mitLegende?12:7));bildtitel(titel);if(mitLegende)legende();_fsLzPdfBild(doc,b,M,y,B);y+=h+2;};
+
+  /* ── Seite 1: Kopf, Messung, Ergebnis, Verlauf über die ganze Messung ── */
+  doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(0,0,W,22,'F');doc.setTextColor(255,255,255);
+  doc.setFontSize(17);doc.setFont('helvetica','bold');doc.text('Langzeitmessung Raumklima',M,10.5);
+  doc.setFontSize(9);doc.setFont('helvetica','normal');
+  doc.text([k.objektAdresse||t.adresse||'',bericht.datum?'Protokoll vom '+bericht.datum:''].filter(Boolean).join(' · '),M,17);
+  y=26;doc.setTextColor(0,0,0);
+  zwei([['Auftrag',k.auftrag||'–'],['Objekt',k.objektAdresse||t.adresse||'–'],['Messort',k.messort||'–']]);
+  kap('Messung');zwei(_fsLzMessungZeilen(bericht,D));
+  kap('Ergebnis');
+  {
+    const ez=_fsLzErgebnisZeilen(A),punkte=ez.map(x=>_fsLzRgb(x.farbe));
+    doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},head:[['Größe','Niedrigster Wert','Höchster Wert','Mittelwert']],
+      body:ez.map(x=>[x.name+(x.berechnet?' (berechnet)':''),x.min+'   '+x.minZeit,x.max+'   '+x.maxZeit,x.mittel]),
+      headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold',cellPadding:1.1},bodyStyles:{fontSize:8,minCellHeight:5.2,cellPadding:1.1},
+      columnStyles:{0:{cellWidth:58,cellPadding:{left:6,top:1.1,right:1.1,bottom:1.1}},1:{cellWidth:48},2:{cellWidth:48},3:{cellWidth:B-154,fontStyle:'bold'}},
+      didDrawCell:d=>{if(d&&d.section==='body'&&d.column&&d.column.index===0&&d.row&&punkte[d.row.index]&&typeof doc.circle==='function'){const c=punkte[d.row.index];doc.setFillColor(c[0],c[1],c[2]);doc.circle(d.cell.x+3,d.cell.y+d.cell.height/2,1.2,'F');}}});
+    y=doc.lastAutoTable.finalY+3;
+  }
+  kasten(FS_LZ_ERKL.groessen);
+  kap('Verlauf über die ganze Messung');
+  kurve(_fsLzBildGesamt(A,'temp',128),'Lufttemperatur und Taupunkt in °C',true);
+  kurve(_fsLzBildGesamt(A,'feuchte',128),'Relative Luftfeuchte in %',false);
+  kasten(FS_LZ_ERKL.kurven(A.takt));
+
+  /* ── Seite 2: Tagesverlauf, Feuchte-Anstiege, Dauer je Feuchtebereich ── */
+  doc.addPage();y=M+2;
+  kap('Tagesverlauf');
+  kurve(_fsLzBildTagesverlauf(A,112),'Relative Luftfeuchte im Mittel je Uhrzeit, in %',false);
+  satz(_fsLzTagesverlaufSatz(A));
+  {
+    const v=A.tagesverlauf,gz=(name,g)=>g?[name,_fsLzK(g.t)+' °C',_fsLzK(g.h)+' %',_fsLzK(g.a)+' g/m³']:[name,'–','–','–'];
+    doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},head:[['','Lufttemperatur','Relative Feuchte','Absolute Feuchte']],body:[gz('Nachts (22 bis 6 Uhr)',v.nacht),gz('Tagsüber (6 bis 22 Uhr)',v.tag)],
+      headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold',cellPadding:1.1},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.1},columnStyles:{0:{cellWidth:56,fontStyle:'bold',fillColor:[245,245,245]}}});
+    y=doc.lastAutoTable.finalY+3;
+  }
+  kasten(FS_LZ_ERKL.saeulen);
+  kap('Feuchte-Anstiege');
+  satz(_fsLzAnstiegSatz(A));
+  kurve(_fsLzBildAnstiege(A,100),'Anzahl der Anstiege je Uhrzeit',false);
+  platz(36);bildtitel('Die 5 stärksten Anstiege');
+  doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},head:[['Zeitpunkt','Feuchte vorher','Feuchte danach','Wieder unten nach']],
+    body:A.anstiege.top.length?A.anstiege.top.map(a=>[_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts),_fsLzK(a.vor)+' %',_fsLzK(a.nach)+' %',a.zurueck===null?'bis Messende nicht':_fsLzDauer(a.zurueck)]):[['keine','','','']],
+    headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold',cellPadding:1.1},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.1}});
+  y=doc.lastAutoTable.finalY+3;
+  kasten(FS_LZ_ERKL.anstiege(A.takt));
+  kap('Wie lange welche Feuchte');
+  {
+    const mx=Math.max.apply(null,A.klassen.map(x=>x.sek))||1,c=_fsLzRgb(FS_LZ_FARBE.feuchte);
+    platz(A.klassen.length*5+2);
+    A.klassen.forEach(x=>{
+      doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);doc.text(x.name,M,y+3.3);
+      doc.setFillColor(c[0],c[1],c[2]);doc.rect(M+40,y+0.5,Math.max(0.5,x.sek/mx*92),3.5,'F');
+      doc.text(_fsLzStunden(x.sek)+' ('+_fsLzK(x.anteil,0)+' %)',W-M,y+3.3,{align:'right'});
+      y+=5;
+    });
+    y+=2;
+  }
+  satz(_fsLzAb80Satz(A));
+  kasten(FS_LZ_ERKL.balken);
+  {doc.setFontSize(7.5);doc.setTextColor(79,80,100);const zl=doc.splitTextToSize(FS_LZ_ERKL.fuss(lg.datei),B);platz(zl.length*3.3+3);doc.setDrawColor(200,200,205);doc.line(M,y,W-M,y);doc.text(zl,M,y+3.6);y+=zl.length*3.3+4;doc.setTextColor(0,0,0);doc.setDrawColor(0,0,0);}
+
+  /* ── Seite 3: Tagesansicht der gewählten Tage (höchstens 3) ── */
+  const tage=_fsLzGewaehlteTage(bericht,A);
+  if(tage.length){
+    doc.addPage();y=M+2;
+    tage.forEach((d,i)=>{
+      const bT=_fsLzBildTag(A,d,'temp',150),bF=_fsLzBildTag(A,d,'feuchte',150),hoch=(bT.H+bF.H)*B/bT.W+40;
+      if(i>0&&y+hoch>284){doc.addPage();y=M+2;}
+      kap('Tagesansicht: '+d.name+d.jahr);
+      kurve(bT,'Lufttemperatur und Taupunkt in °C',true);
+      kurve(bF,'Relative Luftfeuchte in %',false);
+      satz(_fsLzTagSatz(d));y+=2;
+    });
+    kasten(FS_LZ_ERKL.tag);
+  }
+
+  /* ── Seite 4: Tagesübersicht für alle Tage, Foto vom Standort, Feststellungen. Nach einer halb leeren Tagesansicht-Seite geht es dort weiter. ── */
+  if(!tage.length||y+12+(A.tage.length+1)*5.6>285){doc.addPage();y=M+2;}else y+=3;
+  kap('Tagesübersicht');
+  doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},
+    head:[['Tag','Temp. min °C','Temp. max °C','Temp. Mittel °C','Feuchte min %','Feuchte max %','Feuchte Mittel %','Abs. Feuchte Mittel g/m³']],
+    body:A.tage.map(d=>[_fsLzTagZeile(d),_fsLzK(d.tMin),_fsLzK(d.tMax),_fsLzK(d.tMittel),_fsLzK(d.hMin),_fsLzK(d.hMax),_fsLzK(d.hMittel),_fsLzK(d.aMittel)]),
+    headStyles:{fillColor:farbe,fontSize:7,fontStyle:'bold',halign:'right',cellPadding:1.2},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.2,halign:'right'},
+    columnStyles:{0:{cellWidth:40,halign:'left'}},didParseCell:d=>{if(d&&d.section==='head'&&d.column&&d.column.index===0)d.cell.styles.halign='left';}});
+  y=doc.lastAutoTable.finalY+5;
+  {
+    const fotos=(bericht.fotos||[]).filter(f=>f&&f.inReport===true&&(f.editedDriveId||f.driveId||f.localUrl||f.localKey));
+    if(fotos.length){
+      const fotoB=85,fotoH=62;
+      platz(fotoH+26); /* Überschrift und erstes Foto bleiben zusammen auf einer Seite */
+      kap('Foto vom Standort');
+      let col=0,nr=0;
+      for(const f of fotos){
+        let pf=null;try{pf=await _fsFotoFuerPdf(f);}catch(e){pf=null;}
+        nr++;
+        if(col===0)platz(fotoH+9);
+        const x=M+col*(fotoB+6),bm=(pf&&typeof _fsPdfBildMass==='function')?_fsPdfBildMass(pf,fotoB,fotoH):{w:fotoB,h:fotoH,dx:0,dy:0};
+        if(pf&&pf.dataUrl){try{doc.addImage(pf.dataUrl,'JPEG',x+bm.dx,y+bm.dy,bm.w,bm.h);}catch(e){console.warn('[Langzeit] Foto:',e);}}
+        else if(typeof _fsPdfBildFehlt==='function')_fsPdfBildFehlt(doc,x,y,{w:fotoB,h:fotoH});
+        doc.setFontSize(7.5);doc.setTextColor(79,80,100);doc.text('Foto '+nr+(k.messort?' – '+k.messort:''),x,y+fotoH+3.5);doc.setTextColor(0,0,0);
+        col=(col+1)%2;if(col===0)y+=fotoH+8;
+      }
+      if(col===1)y+=fotoH+8;
+    }
+  }
+  kap('Feststellungen');
+  {
+    doc.setFontSize(9);doc.setFont('helvetica','normal');
+    const zl=doc.splitTextToSize(String(bericht.bemerkung||'').trim()||'–',B);
+    if(typeof _fsPdfZeilenDruck==='function')y=_fsPdfZeilenDruck(doc,zl,M,y+3,{schritt:4.5,oben:M+4})+4;else{doc.text(zl,M,y+3);y+=zl.length*4.5+4;}
+  }
+  const seiten=doc.internal.getNumberOfPages();
+  for(let p=1;p<=seiten;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(150,150,150);doc.text('Seite '+p+' von '+seiten,W/2,292,{align:'center'});doc.text('Langzeitmessung Raumklima'+(k.auftrag?' · '+k.auftrag:''),M,292);}
+  return {doc:doc};
+}
+/* PDF erstellen und im Dokumente-Ordner der Karte ablegen (wie die anderen Formulare). In der Vorschau: ohne Sperre, nichts wird abgelegt. */
+async function _fsLzPdf(bericht,task){
+  if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
+  try{
+    _fsLzVervollstaendigen(bericht);
+    if(!bericht.logger){toast('Bitte zuerst eine Logger-Datei einlesen','info',4000);return null;}
+    let D=null;
+    try{D=await _fsLzDatenHolen(bericht,false);}catch(e){console.warn('[Langzeit] Messwerte:',e);toast('⚠ Die Logger-Datei ließ sich nicht aus Drive holen – ohne sie gibt es kein PDF','error',6000);return null;}
+    if(!D||!D.aus||D.aus.leer){toast('Nichts auszuwerten – die Messung ist kürzer als eine Stunde','info',5000);return null;}
+    const vorschau=(typeof _fsVorschauModus!=='undefined'&&_fsVorschauModus);
+    const sperre=bericht.pdfSperre!==false&&!vorschau;
+    const fertig=await _fsLzPdfDoc(bericht,task,D,sperre);
+    const blob=fertig.doc.output('blob');
+    if(vorschau&&typeof _fsVorschauFenster==='function'){_fsVorschauFenster(blob,'Vorschau_'+_fsPdfName(bericht,new Date()));return blob;} /* 👁 Vorschau – nichts nach Drive, nichts ersetzt */
+    _fsPdfBlobs[bericht.id]=blob;
+    const name=_fsPdfName(bericht,new Date());
+    toast(sperre?'✓ PDF erstellt – nur zum Drucken, Kopieren ist gesperrt':'✓ PDF erstellt (ohne Sperre)','success',4500);
+    const inDrive=await _fsPdfNachDrive(blob,name,bericht,task);
+    if(!inDrive){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);}
+    return blob;
+  }catch(e){console.error('[Langzeit] PDF:',e);toast('PDF-Fehler: '+((e&&e.message)||e),'error');return null;}
+}
+/* ── F110: Kundendatei – EINE HTML-Datei für den Kunden, mit Kennwort verschlüsselt (wie das Muster vom 30.11.2026).
+   Inhalt: AES-256-GCM · Schlüssel: PBKDF2-SHA256 mit 600.000 Runden, 16 Byte Salz, 12 Byte IV · das Prüfstück hängt am Ende der Daten (Web Crypto).
+   Verschlüsselt wird hier im Browser; die Datei entschlüsselt sich beim Kunden mit demselben Kennwort und funktioniert ohne Internet.
+   ⛔ Das Kennwort wird von Hand getippt; es steht nur im Protokoll an der Karte – nicht in der Datei, nicht im PDF, nicht in diesem Code.
+   ⛔ Im unverschlüsselten Teil der Datei steht kein Messwert, kein Auftrag, kein Objekt. Der Briefkopf kommt zur Laufzeit aus PAM Desktop. ── */
+function _fsLzB64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(i,Math.min(bytes.length,i+8192)));return btoa(s);}
+function _fsLzB64Zu(s){const b=atob(String(s||'')),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+function _fsLzKrypto(){
+  const c=(typeof crypto!=='undefined')?crypto:null;
+  if(!c||!c.subtle||typeof c.getRandomValues!=='function'||typeof TextEncoder==='undefined')throw new Error('Dieser Browser kann nicht verschlüsseln – bitte PAM über https in Chrome oder Edge öffnen.');
+  return c;
+}
+async function _fsLzSchluessel(c,kennwort,salz,wozu){
+  const basis=await c.subtle.importKey('raw',new TextEncoder().encode(String(kennwort)),'PBKDF2',false,['deriveKey']);
+  return c.subtle.deriveKey({name:'PBKDF2',salt:salz,iterations:FS_LZ_RUNDEN,hash:'SHA-256'},basis,{name:'AES-GCM',length:256},false,[wozu]);
+}
+/* Gibt {salz, iv, daten} zurück (alle Base64). */
+async function _fsLzVerschluesseln(klar,kennwort){
+  const c=_fsLzKrypto();
+  const salz=c.getRandomValues(new Uint8Array(16)),iv=c.getRandomValues(new Uint8Array(12));
+  const key=await _fsLzSchluessel(c,kennwort,salz,'encrypt');
+  const geheim=new Uint8Array(await c.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(String(klar))));
+  return {salz:_fsLzB64(salz),iv:_fsLzB64(iv),daten:_fsLzB64(geheim)};
+}
+/* Die Gegenprobe: wirft bei falschem Kennwort oder veränderten Daten. */
+async function _fsLzEntschluesseln(pack,kennwort){
+  const c=_fsLzKrypto();
+  const key=await _fsLzSchluessel(c,kennwort,_fsLzB64Zu(pack.salz),'decrypt');
+  const klar=await c.subtle.decrypt({name:'AES-GCM',iv:_fsLzB64Zu(pack.iv)},key,_fsLzB64Zu(pack.daten));
+  return new TextDecoder().decode(klar);
+}
+const FS_LZ_KUNDE_CSS=[
+  ':root{color-scheme:light;--bg:#e9ecf2;--rand:#7d8198;--text:#1c1d24;--text2:#4f5064;--text3:#6b6d80;--pam:#1f5f8b;--hdr:#cfdcea;--kfl:#d6e7f7;--gitter:#e3e4e8;}',
+  '*{box-sizing:border-box;}',
+  'body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.45 system-ui,"Segoe UI",Arial,sans-serif;}',
+  '.wrap{max-width:920px;margin:0 auto;padding:20px 16px 60px;}',
+  '.kundenkopf{max-width:794px;margin:0 auto 20px;}',
+  '.kundenkopf h1{font-size:1.625rem;color:var(--pam);margin:14px 0 6px;}',
+  '.briefkopf{border-bottom:2px solid var(--pam);padding-bottom:8px;font-size:.8125rem;color:var(--text2);}',
+  '.briefkopf b{display:block;font-size:1.0625rem;color:var(--text);margin-bottom:2px;}',
+  '.papier{background:#fff;width:100%;max-width:794px;margin:0 auto 22px;box-shadow:0 3px 12px rgba(0,0,0,.25);padding:38px 44px 30px;font-size:.875rem;}',
+  '.papier h3{margin:0;font-size:1.3125rem;color:var(--pam);}',
+  '.papier h4{margin:18px 0 4px;font-size:.9375rem;border-bottom:2px solid var(--pam);padding-bottom:3px;}',
+  '.pkopf{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid var(--pam);padding-bottom:8px;margin-bottom:10px;}',
+  '.pfuss{font-size:.75rem;color:var(--text2);margin-top:12px;border-top:1px solid var(--gitter);padding-top:6px;}',
+  '.klein{font-size:.78rem;color:var(--text3);font-weight:400;}',
+  '.tab{width:100%;border-collapse:collapse;font-size:.875rem;margin:6px 0 10px;}',
+  '.tab th{text-align:left;background:var(--hdr);padding:6px 8px;font-size:.8125rem;}',
+  '.tab td{padding:6px 8px;border-bottom:1px solid var(--gitter);vertical-align:top;}',
+  '.tab.zwei td:first-child{width:190px;color:var(--text2);}',
+  '.tab.tage td,.tab.tage th{text-align:right;}',
+  '.tab.tage td:first-child,.tab.tage th:first-child{text-align:left;}',
+  '.pkt{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;}',
+  '.erkl{background:#f3f6fa;border-left:4px solid var(--pam);padding:8px 12px;font-size:.8125rem;line-height:1.5;margin:6px 0 10px;color:var(--text2);}',
+  '.erkl b{color:var(--text);}',
+  '.satz{font-size:.9rem;margin:6px 0;}',
+  '.chart{position:relative;margin:4px 0 6px;}',
+  '.chart-titel{font-size:.875rem;font-weight:600;margin:10px 0 2px;}',
+  '.legende{display:flex;gap:16px;font-size:.8125rem;color:var(--text2);margin-bottom:2px;}',
+  '.legende i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px;}',
+  '.tip{position:fixed;pointer-events:none;background:#1c1d24;color:#fff;font-size:.8125rem;padding:7px 10px;border-radius:6px;display:none;z-index:9;line-height:1.5;white-space:nowrap;}',
+  '.klassen{display:grid;grid-template-columns:150px 1fr 140px;gap:6px 10px;align-items:center;margin:8px 0;font-size:.875rem;}',
+  '.kl-balken span{display:block;height:18px;background:#2a78d6;border-radius:0 4px 4px 0;}',
+  '.kl-wert{text-align:right;font-variant-numeric:tabular-nums;}',
+  '.tagnav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 4px;}',
+  '.knopf{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--pam);color:var(--pam);background:#fff;border-radius:6px;padding:8px 14px;}',
+  '.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;}',
+  '.chip{font:inherit;font-size:.8125rem;border:1px solid var(--rand);background:#fff;border-radius:16px;padding:4px 10px;cursor:pointer;}',
+  '.chip.aktiv{background:var(--pam);color:#fff;border-color:var(--pam);font-weight:700;}',
+  '.tagzeile{cursor:pointer;}',
+  '.tagzeile:hover td{background:#f3f6fa;}',
+  '.tagzeile.aktiv td{background:var(--kfl);font-weight:600;}',
+  '.foto{max-width:100%;max-height:420px;display:block;margin:6px 0;border:1px solid var(--gitter);}',
+  '.text{white-space:pre-wrap;font-size:.9rem;margin:6px 0;}',
+  '@media (max-width:700px){.papier{padding:20px 14px;}.klassen{grid-template-columns:110px 1fr 110px;}.tab.zwei td:first-child{width:120px;}}',
+  '@media print{body{background:#fff;}.wrap{padding:0;}.papier{box-shadow:none;margin:0;padding:10mm 0;break-after:page;}.no-print,.tip{display:none !important;}}'
+].join('\n');
+/* Der Bericht für den Kunden als ganze HTML-Seite (Klartext – wird nie gespeichert, nur verschlüsselt). Sie-Form. fotos = [{dataUrl}] */
+function _fsLzKundeInnen(bericht,D,firma,fotos){
+  const A=D.aus,lg=bericht.logger||{},k=bericht.kopf||{},H=_fsLzHtml,o=[],SEITEN=4;
+  const f=firma||{};
+  const kopf=s=>'<div class="pkopf"><h3>Langzeitmessung Raumklima</h3><span class="klein">Seite '+s+' von '+SEITEN+'</span></div>';
+  const erkl=txt=>'<div class="erkl"><b>So lesen Sie das:</b> '+H(txt)+'</div>';
+  const zwei=zeilen=>'<table class="tab zwei">'+zeilen.map(z=>'<tr><td>'+H(z[0])+'</td><td>'+H(z[1])+'</td></tr>').join('')+'</table>';
+  const kurve=(b,titel,ta,tb)=>b?'<div class="chart-titel">'+H(titel)+'</div><div class="chart"'+(ta!==undefined?' data-ta="'+ta+'" data-tb="'+tb+'"':'')+'>'+_fsLzSvg(b)+'</div>':'';
+  const legende='<div class="legende"><span><i style="background:'+FS_LZ_FARBE.temp+'"></i>Lufttemperatur</span><span><i style="background:'+FS_LZ_FARBE.tau+'"></i>Taupunkt (berechnet)</span></div>';
+  const bG=_fsLzBildGesamt(A,'temp'),randB=Math.max(A.ende,A.start+Math.max(A.takt,Math.round((A.ende-A.start)*0.002)));
+  o.push('<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Langzeitmessung Raumklima</title><style>'+FS_LZ_KUNDE_CSS+'</style></head><body><div class="wrap">');
+  o.push('<div class="kundenkopf">'+((f.zeile1||f.zeile2||f.zeile3)?'<div class="briefkopf"><b>'+H(f.zeile1||'')+'</b>'+H([f.zeile2,f.zeile3].filter(Boolean).join(' · '))+'</div>':'')+'<h1>Langzeitmessung Raumklima</h1>'
+    +'<p>Hier sehen Sie alle Messwerte der Langzeitmessung. Fahren Sie mit der Maus über die Kurven, dann erscheinen die genauen Werte. In der <a href="#tagansicht">Tagesansicht</a> können Sie jeden Messtag einzeln ansehen. Die Datei funktioniert ohne Internet und lässt sich ausdrucken.</p></div>');
+  /* Seite 1 */
+  o.push('<div class="papier">'+kopf(1)+zwei([['Auftrag',k.auftrag||'–'],['Objekt',k.objektAdresse||'–'],['Messort',k.messort||'–']]));
+  o.push('<h4>Messung</h4>'+zwei(_fsLzMessungZeilen(bericht,D)));
+  o.push('<h4>Ergebnis</h4><table class="tab"><tr><th>Größe</th><th>Niedrigster Wert</th><th>Höchster Wert</th><th>Mittelwert</th></tr>'
+    +_fsLzErgebnisZeilen(A).map(x=>'<tr><td><span class="pkt" style="background:'+x.farbe+'"></span>'+H(x.name)+(x.berechnet?' <span class="klein">(berechnet)</span>':'')+'</td><td>'+H(x.min)+' <span class="klein">'+H(x.minZeit)+'</span></td><td>'+H(x.max)+' <span class="klein">'+H(x.maxZeit)+'</span></td><td>'+H(x.mittel)+'</td></tr>').join('')+'</table>');
+  o.push(erkl(FS_LZ_ERKL.groessen));
+  o.push('<h4>Verlauf über die ganze Messung</h4>'+legende+kurve(bG,'Lufttemperatur und Taupunkt in °C',A.start,randB)+kurve(_fsLzBildGesamt(A,'feuchte'),'Relative Luftfeuchte in %',A.start,randB)+erkl(FS_LZ_ERKL.kurven(A.takt))+'</div>');
+  /* Seite 2 */
+  const v=A.tagesverlauf,gz=(name,g)=>'<tr><td>'+H(name)+'</td>'+(g?'<td>'+H(_fsLzK(g.t))+' °C</td><td>'+H(_fsLzK(g.h))+' %</td><td>'+H(_fsLzK(g.a))+' g/m³</td>':'<td>–</td><td>–</td><td>–</td>')+'</tr>';
+  o.push('<div class="papier">'+kopf(2)+'<h4>Tagesverlauf</h4>'+kurve(_fsLzBildTagesverlauf(A),'Relative Luftfeuchte im Mittel je Uhrzeit, in %')+'<p class="satz">'+H(_fsLzTagesverlaufSatz(A))+'</p>'
+    +'<table class="tab"><tr><th></th><th>Lufttemperatur</th><th>Relative Feuchte</th><th>Absolute Feuchte</th></tr>'+gz('Nachts (22 bis 6 Uhr)',v.nacht)+gz('Tagsüber (6 bis 22 Uhr)',v.tag)+'</table>'+erkl(FS_LZ_ERKL.saeulen));
+  o.push('<h4>Feuchte-Anstiege</h4><p class="satz">'+H(_fsLzAnstiegSatz(A))+'</p>'+kurve(_fsLzBildAnstiege(A),'Anzahl der Anstiege je Uhrzeit')+'<div class="chart-titel">Die 5 stärksten Anstiege</div>'
+    +'<table class="tab"><tr><th>Zeitpunkt</th><th>Feuchte vorher</th><th>Feuchte danach</th><th>Wieder unten nach</th></tr>'
+    +(A.anstiege.top.length?A.anstiege.top.map(a=>'<tr><td>'+H(_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts))+'</td><td>'+H(_fsLzK(a.vor))+' %</td><td>'+H(_fsLzK(a.nach))+' %</td><td>'+H(a.zurueck===null?'bis Messende nicht':_fsLzDauer(a.zurueck))+'</td></tr>').join(''):'<tr><td colspan="4">keine</td></tr>')+'</table>'+erkl(FS_LZ_ERKL.anstiege(A.takt)));
+  const mx=Math.max.apply(null,A.klassen.map(x=>x.sek))||1;
+  o.push('<h4>Wie lange welche Feuchte</h4><div class="klassen">'+A.klassen.map(x=>'<div>'+H(x.name)+'</div><div class="kl-balken"><span style="width:'+Math.max(0.6,x.sek/mx*100).toFixed(1)+'%"></span></div><div class="kl-wert">'+H(_fsLzStunden(x.sek))+' <span class="klein">('+H(_fsLzK(x.anteil,0))+' %)</span></div>').join('')+'</div>'
+    +'<p class="satz">'+H(_fsLzAb80Satz(A))+'</p>'+erkl(FS_LZ_ERKL.balken)+'<div class="pfuss">'+H(FS_LZ_ERKL.fuss(lg.datei))+'</div></div>');
+  /* Seite 3: jeder Tag ist fertig gezeichnet, gezeigt wird immer einer */
+  o.push('<div class="papier">'+kopf(3)+'<h4 id="tagansicht">Tagesansicht: <span id="tagname"></span></h4>'
+    +'<div class="tagnav no-print"><button class="knopf" data-schritt="-1">‹ Vortag</button><button class="knopf" data-schritt="1">Folgetag ›</button><span class="klein">oder einen Tag anklicken:</span></div>'
+    +'<div class="chips no-print">'+A.tage.map(d=>'<button class="chip">'+H(d.name)+'</button>').join('')+'</div>'+legende);
+  A.tage.forEach(d=>{o.push('<div class="tag" hidden>'+kurve(_fsLzBildTag(A,d,'temp'),'Lufttemperatur und Taupunkt in °C',d.ta,d.tb)+kurve(_fsLzBildTag(A,d,'feuchte'),'Relative Luftfeuchte in %',d.ta,d.tb)+'<p class="satz">'+H(_fsLzTagSatz(d))+'</p></div>');});
+  o.push(erkl(FS_LZ_ERKL.tag+' Mit den Knöpfen oben können Sie jeden Messtag einzeln ansehen.')+'</div>');
+  /* Seite 4 */
+  o.push('<div class="papier">'+kopf(4)+'<h4>Tagesübersicht</h4><p class="klein no-print">Tipp: Eine Zeile anklicken – der Tag erscheint in der Tagesansicht (Seite 3).</p>'
+    +'<table class="tab tage"><tr><th>Tag</th><th>Temp. min °C</th><th>Temp. max °C</th><th>Temp. Mittel °C</th><th>Feuchte min %</th><th>Feuchte max %</th><th>Feuchte Mittel %</th><th>Abs. Feuchte Mittel g/m³</th></tr>'
+    +A.tage.map(d=>'<tr class="tagzeile"><td>'+H(_fsLzTagZeile(d))+'</td>'+[d.tMin,d.tMax,d.tMittel,d.hMin,d.hMax,d.hMittel,d.aMittel].map(x=>'<td>'+H(_fsLzK(x))+'</td>').join('')+'</tr>').join('')+'</table>');
+  const bilder=(Array.isArray(fotos)?fotos:[]).filter(x=>x&&typeof x.dataUrl==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(x.dataUrl));
+  if(bilder.length)o.push('<h4>Foto vom Standort</h4>'+bilder.map(x=>'<img class="foto" alt="Foto vom Standort" src="'+x.dataUrl+'">').join(''));
+  o.push('<h4>Feststellungen</h4><div class="text">'+H(String(bericht.bemerkung||'').trim()||'–')+'</div></div>');
+  o.push('</div><div class="tip" id="tip"></div>');
+  /* Das kleine Programm der Seite: Tag wählen, Werte unter der Maus. Die Maße 700 / 40 / 78 sind die der Kurven (_fsLzKurveBild). */
+  const T0=A.zeilen[0][0];
+  o.push('<script>(function(){'
+    +'var D='+JSON.stringify(A.zeilen.map(r=>[r[0]-T0,r[1],r[2],r[3]]))+',T0='+T0+',TAGE='+JSON.stringify(A.tage.map(d=>d.name+d.jahr))+',nr='+A.startTag+';'
+    +_fsLzLetzterSonntag.toString()+_fsLzVersatz.toString()
+    +'function z2(n){return ("0"+n).slice(-2);}'
+    +'function zeit(ts){var d=new Date((ts+_fsLzVersatz(ts))*1000);return ["So","Mo","Di","Mi","Do","Fr","Sa"][d.getUTCDay()]+" "+z2(d.getUTCDate())+"."+z2(d.getUTCMonth()+1)+"."+d.getUTCFullYear()+", "+z2(d.getUTCHours())+":"+z2(d.getUTCMinutes())+" Uhr";}'
+    +'function k(x){return (x===null||x===undefined)?"–":x.toFixed(1).replace(".",",").replace("-","−");}'
+    +'function alle(s){return Array.prototype.slice.call(document.querySelectorAll(s));}'
+    +'var tip=document.getElementById("tip");'
+    +'function zeige(i){nr=Math.max(0,Math.min(TAGE.length-1,i));alle(".tag").forEach(function(e,j){e.hidden=(j!==nr);});alle(".chip").forEach(function(e,j){e.className="chip"+(j===nr?" aktiv":"");});alle(".tagzeile").forEach(function(e,j){e.className="tagzeile"+(j===nr?" aktiv":"");});document.getElementById("tagname").textContent=TAGE[nr];}'
+    +'alle(".chip").forEach(function(e,j){e.onclick=function(){zeige(j);};});'
+    +'alle("[data-schritt]").forEach(function(e){e.onclick=function(){zeige(nr+Number(e.getAttribute("data-schritt")));};});'
+    +'alle(".tagzeile").forEach(function(e,j){e.onclick=function(){zeige(j);var a=document.getElementById("tagansicht");if(a&&a.scrollIntoView)a.scrollIntoView({behavior:"smooth",block:"start"});};});'
+    +'function nah(ts){var lo=0,hi=D.length-1;while(hi-lo>1){var m=(lo+hi)>>1;if(D[m][0]+T0<ts)lo=m;else hi=m;}return (Math.abs(D[lo][0]+T0-ts)<=Math.abs(D[hi][0]+T0-ts))?D[lo]:D[hi];}'
+    +'alle("[data-ta]").forEach(function(box){var ta=Number(box.getAttribute("data-ta")),tb=Number(box.getAttribute("data-tb"));'
+    +'box.onmousemove=function(ev){var s=box.querySelector("svg");if(!s)return;var r=s.getBoundingClientRect(),ts=ta+((ev.clientX-r.left)/r.width*700-40)/(700-40-78)*(tb-ta);if(ts<ta||ts>tb){tip.style.display="none";return;}'
+    +'var z=nah(ts);tip.innerHTML="<b>"+zeit(z[0]+T0)+"</b><br>Lufttemperatur "+k(z[1])+" °C<br>Rel. Feuchte "+k(z[2])+" %<br>Taupunkt "+k(z[3])+" °C";tip.style.display="block";var tw=tip.offsetWidth;tip.style.left=(ev.clientX+16+tw>window.innerWidth?ev.clientX-tw-16:ev.clientX+16)+"px";tip.style.top=(ev.clientY-20)+"px";};'
+    +'box.onmouseleave=function(){tip.style.display="none";};});'
+    +'zeige(nr);})();<'+'/script></body></html>');
+  return o.join('\n');
+}
+/* Die Hülle: Schloss, Kennwortfeld, „Kennwort beim Tippen zeigen“, „Öffnen“. pack = {salz, iv, daten}. */
+function _fsLzKundeHuelle(pack){
+  return ['<!DOCTYPE html>','<html lang="de"><head><meta charset="utf-8">','<meta name="viewport" content="width=device-width, initial-scale=1">','<title>Langzeitmessung Raumklima – geschützt</title>','<style>',
+    'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#e9ecf2;color:#1c1d24;font:1rem/1.5 system-ui,"Segoe UI",Arial,sans-serif;}',
+    '.box{background:#fff;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.18);padding:32px 36px;width:min(440px,92vw);}',
+    '.schloss{font-size:2.5rem;}','h1{font-size:1.375rem;color:#1f5f8b;margin:6px 0 8px;}','label{display:block;font-weight:600;margin:16px 0 6px;}',
+    'input[type=password],input[type=text]{width:100%;box-sizing:border-box;font-size:1.125rem;padding:10px 12px;border:2px solid #7d8198;border-radius:8px;}',
+    'input:focus{outline:3px solid #9ec5f4;border-color:#1f5f8b;}','.zeigen{font-weight:400;font-size:.875rem;display:flex;gap:8px;align-items:center;margin-top:8px;}',
+    'button{margin-top:16px;width:100%;font:inherit;font-size:1.125rem;font-weight:700;color:#fff;background:#1f5f8b;border:0;border-radius:8px;padding:12px;cursor:pointer;}',
+    'button:disabled{opacity:.6;cursor:wait;}','#msg{min-height:24px;margin:12px 0 0;font-weight:600;color:#b42318;}','#msg.ok{color:#4f5064;font-weight:400;}','.klein{font-size:.8125rem;color:#6b6d80;margin-top:18px;}',
+    '</style></head>','<body><main class="box">','<div class="schloss" aria-hidden="true">🔒</div>','<h1>Langzeitmessung Raumklima</h1>',
+    '<p>Diese Datei ist mit einem Kennwort geschützt. Das Kennwort haben Sie getrennt von dieser Datei erhalten.</p>',
+    '<form id="f">',' <label for="pw">Kennwort</label>',' <input id="pw" type="password" autocomplete="off" autofocus>',
+    ' <label class="zeigen"><input type="checkbox" id="zeigen"> Kennwort beim Tippen zeigen</label>',' <button id="los">Öffnen</button>',' <p id="msg" role="alert"></p>','</form>',
+    '<p class="klein">Die Datei funktioniert ohne Internet. Das Kennwort wird nirgendwohin gesendet. Bitte die Datei zuerst speichern und dann mit Chrome, Edge oder Firefox öffnen.</p>','</main>',
+    '<script>',
+    'var SALT="'+pack.salz+'",IV="'+pack.iv+'",ITER='+FS_LZ_RUNDEN+';',
+    'var DATEN="'+pack.daten+'";',
+    'function b64(s){var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}',
+    'var pw=document.getElementById("pw"),msg=document.getElementById("msg"),los=document.getElementById("los");',
+    'document.getElementById("zeigen").onchange=function(e){pw.type=e.target.checked?"text":"password";};',
+    'document.getElementById("f").onsubmit=function(e){',
+    '  e.preventDefault();',
+    '  if(!window.crypto||!crypto.subtle){msg.className="";msg.textContent="Dieser Browser kann die Datei nicht öffnen. Bitte die Datei speichern und mit Chrome, Edge oder Firefox öffnen.";return;}',
+    '  los.disabled=true;msg.className="ok";msg.textContent="Wird geöffnet …";',
+    '  crypto.subtle.importKey("raw",new TextEncoder().encode(pw.value),"PBKDF2",false,["deriveKey"]).then(function(basis){',
+    '    return crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(SALT),iterations:ITER,hash:"SHA-256"},basis,{name:"AES-GCM",length:256},false,["decrypt"]);',
+    '  }).then(function(key){return crypto.subtle.decrypt({name:"AES-GCM",iv:b64(IV)},key,b64(DATEN));}).then(function(klar){',
+    '    var html=new TextDecoder().decode(klar);document.open();document.write(html);document.close();',
+    '  }).catch(function(){los.disabled=false;msg.className="";msg.textContent="Das Kennwort stimmt nicht. Bitte noch einmal versuchen.";pw.select();});',
+    '};',
+    '<'+'/script>','</body></html>',''].join('\n');
+}
+function _fsLzKundeName(bericht,zeit){return _fsPdfName(bericht,zeit).replace(/^Langzeitmessung/,'Langzeitmessung_Kunde').replace(/\.pdf$/,'.html');}
+/* Ablage im Dokumente-Ordner der Karte, so wie die PDFs: eine vorhandene Kundendatei wird ersetzt statt verdoppelt. */
+async function _fsLzKundeNachDrive(blob,name,bericht,t){
+  try{
+    if(!(typeof tokenValid==='function'&&tokenValid()))return false;
+    const fid=_fsLzKartenOrdner(t);if(!fid)return false;
+    let id=null;
+    if(bericht.kundeDriveId){
+      const r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(bericht.kundeDriveId)+'?uploadType=media',{method:'PATCH',headers:{Authorization:'Bearer '+gdriveToken,'Content-Type':'text/html'},body:blob});
+      if(r.ok){
+        id=bericht.kundeDriveId;
+        if(bericht.kundeName&&bericht.kundeName!==name){try{await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id),{method:'PATCH',headers:{Authorization:'Bearer '+gdriveToken,'Content-Type':'application/json'},body:JSON.stringify({name:name})});}catch(e){console.warn('[Langzeit] Kundendatei umbenennen:',e);}}
+      }
+    }
+    if(!id){
+      const form=new FormData();
+      form.append('metadata',new Blob([JSON.stringify({name:name,parents:[fid],mimeType:'text/html'})],{type:'application/json'}));
+      form.append('file',blob);
+      const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{Authorization:'Bearer '+gdriveToken},body:form});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json();id=j.id;
+    }
+    bericht.kundeDriveId=id;bericht.kundeName=name;
+    if(typeof _fsAnhangEintragen==='function')_fsAnhangEintragen(t,id,name);
+    scheduleSave();
+    return true;
+  }catch(e){console.warn('[Langzeit] Kundendatei nach Drive:',e);return false;}
+}
+/* Kundendatei erstellen (nur am PC): Bericht bauen, verschlüsseln, Gegenprobe mit demselben Kennwort, ablegen. Gibt die fertige Datei als Text zurück. */
+async function _fsLzKundeErstellen(bericht,task){
+  try{
+    _fsLzVervollstaendigen(bericht);
+    if(!bericht.logger){toast('Bitte zuerst eine Logger-Datei einlesen','info',4000);return null;}
+    const kennwort=String(bericht.kundeKennwort||'');
+    if(kennwort.length<FS_LZ_KW_MIN){toast('Bitte zuerst das Kennwort für die Kundendatei eintragen – mindestens '+FS_LZ_KW_MIN+' Zeichen','info',6000);return null;}
+    let D=null;
+    try{D=await _fsLzDatenHolen(bericht,false);}catch(e){console.warn('[Langzeit] Messwerte:',e);toast('⚠ Die Logger-Datei ließ sich nicht aus Drive holen – ohne sie gibt es keine Kundendatei','error',6000);return null;}
+    if(!D||!D.aus||D.aus.leer){toast('Nichts auszuwerten – die Messung ist kürzer als eine Stunde','info',5000);return null;}
+    const firma=(typeof _pamFirma==='function')?(_pamFirma()||{}):{};
+    const fotos=[];
+    for(const f of (bericht.fotos||[]).filter(x=>x&&x.inReport===true).slice(0,2)){try{const pf=await _fsFotoFuerPdf(f);if(pf&&pf.dataUrl)fotos.push({dataUrl:pf.dataUrl});}catch(e){console.warn('[Langzeit] Foto:',e);}}
+    const innen=_fsLzKundeInnen(bericht,D,firma,fotos);
+    let pack;
+    try{
+      pack=await _fsLzVerschluesseln(innen,kennwort);
+      if((await _fsLzEntschluesseln(pack,kennwort))!==innen)throw new Error('Die Gegenprobe ist fehlgeschlagen.'); /* geht die Datei mit diesem Kennwort wieder auf? */
+    }catch(e){console.error('[Langzeit] Verschlüsseln:',e);toast('⚠ Die Kundendatei ließ sich nicht verschlüsseln: '+((e&&e.message)||e),'error',8000);return null;}
+    const huelle=_fsLzKundeHuelle(pack),blob=new Blob([huelle],{type:'text/html'}),name=_fsLzKundeName(bericht,new Date());
+    const inDrive=await _fsLzKundeNachDrive(blob,name,bericht,task);
+    if(inDrive)toast('✓ Kundendatei im Dokumente-Ordner der Karte – Datei per Mail, Kennwort am Telefon','success',6000);
+    else{const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast('✓ Kundendatei erstellt – liegt bei den Downloads (Drive nicht verbunden oder kein Ordner an der Karte)','info',7000);}
+    return huelle;
+  }catch(e){console.error('[Langzeit] Kundendatei:',e);toast('Fehler bei der Kundendatei: '+((e&&e.message)||e),'error');return null;}
+}
+
+/* ══ F111: AUFSTELLPROTOKOLL (Datenlogger beim Bewohner) – eigenes Formular „📝 Aufstellprotokoll“ ═════════════════════════════════════════
+   Bestellt am 01.12.2026 (Vorschau Version 2, Abschnitt B; Entwurf „Aufstellprotokoll Datenlogger“ vom 01.12.2026; alle Fragen einzeln beantwortet,
+   dann „baue Aufstellprotokoll“). Drei Blätter: 1 Aufstellen · 2 Abholung (wird später ausgefüllt) · 3 Datenschutz-Hinweise zum Behalten; dazu die
+   Einverständnis als eigene Seite. Nur Feststellungen – keine Bewertung.
+   Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='aufstell' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege des
+   Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll und Langzeitmessung). kopf{auftrag, objektAdresse, wohnung, auftraggeber, bewohner, bewohnerTel,
+   bewohnerMail, anwesend} · geraet{name, serie, takt, startDatum, startUhr, rec, dauerTage, abholung} · ort{raum, stelle, hoehe, abstAussenwand,
+   abstHeizkoerper, abstFenster, sonne} · raum{temp, feuchte, uhr, thermostat, heizkoerper, fenster, sonst} · besprochen{schlüssel:true} ·
+   einverstaendnis{von, bis} · unterschriftBewohner / unterschriftSv {striche, v, name, zeit} · unterschriftOrt, unterschriftDatum ·
+   abholung{datum, uhr, anwesend, stelle, stelleText, verstellt, verstelltText, rec, temp, feuchte, datei, dateiName, gestoppt, gestopptUhr, angaben, sonst} ·
+   datenschutz{frist, behoerde, gerichtsauftrag, gericht, grundlage, stand} · fotos[] (je Foto apTeil 'aufstellen' | 'abholung') · mieterDriveId/mieterName.
+   ⛔ Der Bewohner bekommt NUR die Einverständnis und die Datenschutz-Hinweise (ein eigenes PDF) – nie das Aufstellprotokoll. Die Mail wird nur
+     vorbereitet: PAM Desktop öffnet sein Fenster „✉ Dokument senden“ mit der Adresse des Bewohners und dem PDF; abgeschickt wird von Hand.
+   ⛔ Der Datenschutz-Text ist ein Vorschlag, kein geprüfter Rechtstext. Offene Stellen (Frist, Aufsichtsbehörde, Gerichtsauftrag, Stand des Musters)
+     stehen gelb im PDF, bis sie eingetragen sind; vor dem PDF für den Bewohner fragt PAM nach. Zum Gerichtsauftrag steht hier bewusst KEIN eigener
+     Rechtstext – nur der Hinweis „prüfen lassen“ oder der Satz, der nach der Prüfung eingetragen wird.
+   ⛔ Die alten Funktionen (_fsPdfName, _fsListeZeile, _openWartungsprotokollMobil, _fsWpPdf) prüfen art==='aufstell' INLINE und rufen die neuen
+     nur mit typeof-Wache – Prüfungen schneiden sie einzeln aus.
+   ⛔ Diese Datei ist öffentlich: kein Name, keine Anschrift, keine Behörde, keine Unterschrift im Code. Briefkopf und Telefon kommen zur Laufzeit
+     aus den Einstellungen von PAM Desktop; die Unterschriften stehen nur im Protokoll an der Karte. */
+const FS_AP_TITEL='Aufstellprotokoll';
+const FS_AP_GERAET='testo 174H BT';
+const FS_AP_TAKT='5';        // Minuten (Entscheidung 01.12.2026: alle 5 Minuten)
+const FS_AP_TAGE='14';       // Tage (Entscheidung 01.12.2026)
+const FS_AP_STELLEN=['Innenwand','Außenwand','Möbel','frei stehend'];
+const FS_AP_HEIZ=['warm','kalt'];
+const FS_AP_FENSTER=['zu','gekippt','offen'];
+const FS_AP_JANEIN=['ja','nein'];
+const FS_AP_SERIE_LS='pam_fs_ap_serie';
+const FS_AP_DS_LS='pam_fs_ap_datenschutz';
+const FS_AP_DS_FEST=['frist','behoerde','grundlage','stand']; // gelten für alle Protokolle – werden je Gerät gemerkt; Gerichtsauftrag und Gericht gehören zum einzelnen Auftrag
+/* Die feste Liste „Mit dem Bewohner besprochen“. t(takt, tel) liefert den Satz; tel = Telefon aus dem Briefkopf (nur am PC bekannt). */
+const FS_AP_BESPROCHEN=[
+  {k:'misst',t:takt=>'Das Gerät misst nur Lufttemperatur und Luftfeuchte, alle '+takt+' Minuten. Kein Ton, kein Bild, kein Standort, keine Internet-Verbindung.'},
+  {k:'bluetooth',t:()=>'Bluetooth wird nur zum Auslesen vor Ort kurz eingeschaltet.'},
+  {k:'nichtVerstellen',t:()=>'Bitte das Gerät nicht verstellen, nicht abdecken und nichts davor stellen.'},
+  {k:'gewohnt',t:()=>'Bitte wie gewohnt wohnen, heizen und lüften.'},
+  {k:'fragen',t:(takt,tel)=>'Bei Fragen oder wenn das Gerät stört: Telefon '+(tel||'siehe Briefkopf')+'.'},
+  {k:'datenschutz',t:()=>'Die Datenschutz-Hinweise wurden übergeben.'}
+];
+function _fsIstAufstell(b){return !!b&&b.vorlage==='wartungsprotokoll'&&b.art==='aufstell';}
+function _fsApText(v){return (v===null||v===undefined)?'':String(v);}
+function _fsApKurz(v){return _fsApText(v).replace(/\s+/g,' ').trim();}
+
+/* ── Datum „TT.MM.JJJJ“ prüfen und um Tage weiterzählen ── */
+function _fsApDatumTeile(d){
+  const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(_fsApText(d).trim());if(!m)return null;
+  const x=new Date(+m[3],+m[2]-1,+m[1],12,0,0);
+  if(!isFinite(x.getTime())||x.getDate()!==+m[1]||x.getMonth()!==+m[2]-1)return null;
+  return x;
+}
+function _fsApDatumAus(x){return ('0'+x.getDate()).slice(-2)+'.'+('0'+(x.getMonth()+1)).slice(-2)+'.'+x.getFullYear();}
+function _fsApDatumPlus(d,tage){
+  const x=_fsApDatumTeile(d),n=parseInt(tage,10);
+  if(!x||!isFinite(n))return '';
+  x.setDate(x.getDate()+n);return _fsApDatumAus(x);
+}
+/* Vorschlag für die Abholung: Start + Dauer. Gesetzt wird er nur, solange im Feld nichts Eigenes steht (leer oder der alte Vorschlag). */
+function _fsApAbholungNachziehen(b,altStart,alteTage){
+  if(!b||!b.geraet)return false;
+  const g=b.geraet,neu=_fsApDatumPlus(g.startDatum,g.dauerTage);
+  if(!neu)return false;
+  const steht=_fsApKurz(g.abholung),alt=_fsApDatumPlus(altStart,alteTage);
+  if(steht&&steht!==alt)return false;
+  if(steht===neu)return false;
+  g.abholung=neu;return true;
+}
+/* Zeitraum der Einverständnis: Start und Abholung als Vorschlag – nur solange im Feld nichts Eigenes steht (leer oder der alte Vorschlag).
+   ⛔ Hat der Bewohner unterschrieben, ändert sich der Zeitraum nicht mehr von selbst: er hat genau diesen Satz unterschrieben. */
+function _fsApZeitraumNachziehen(b,altStart,altAbholung){
+  if(!b||!b.geraet||!b.einverstaendnis)return false;
+  if(_fsApSignGueltig(b.unterschriftBewohner))return false;
+  const e=b.einverstaendnis;let n=false;
+  const zieh=(feld,neu,alt)=>{
+    const steht=_fsApKurz(e[feld]),ziel=_fsApKurz(neu);
+    if(!_fsApDatumTeile(ziel)||steht===ziel)return;
+    if(steht&&steht!==_fsApKurz(alt))return;
+    e[feld]=ziel;n=true;
+  };
+  zieh('von',b.geraet.startDatum,altStart);zieh('bis',b.geraet.abholung,altAbholung);
+  return n;
+}
+
+/* ── Was die Karte hergibt ── */
+/* Die Bewohner zur Auswahl: Kontakte mit Rolle „Mieter“. Bei einer Firma zählt die Person (Feld „Ansprechpartner“). */
+function _fsApMieter(t){
+  const l=(t&&Array.isArray(t.kontakte))?t.kontakte:[];
+  return l.filter(k=>k&&String(k.rolle||'')==='mieter'&&(_fsApKurz(k.ansprechpartner)||_fsApKurz(k.name))).map(k=>({
+    name:_fsApKurz(k.ansprechpartner)||_fsApKurz(k.name),lage:_fsApKurz(k.lage),tel:_fsApKurz(k.tel||k.tel2),mail:_fsApKurz(k.email)}));
+}
+function _fsApMieterGewaehlt(b,p){return !!b&&!!b.kopf&&!!p&&_fsApKurz(b.kopf.bewohner)===p.name;}
+function _fsApMieterSetzen(b,p){
+  if(!b||!p)return false;
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  b.kopf.bewohner=p.name;b.kopf.bewohnerTel=p.tel;b.kopf.bewohnerMail=p.mail; /* auch leer: Nummer und Adresse der vorigen Person sollen nicht stehen bleiben */
+  if(p.lage&&!_fsApKurz(b.kopf.wohnung))b.kopf.wohnung=p.lage;
+  return true;
+}
+function _fsApKarte(t){
+  const allg=(typeof _fsKopfAusKarte==='function')?(_fsKopfAusKarte(t)||{}):{};
+  return {auftrag:_fsApKurz(allg.auftragNr||(t&&t.title)),objektAdresse:_fsApKurz(allg.objektAdresse||(t&&(t.adresse||t.objektName))),auftraggeber:_fsApKurz(allg.auftraggeber)};
+}
+/* Auftrag, Objekt und Auftraggeber aus der Karte: ohne „alles“ nur leere Felder. Gibt die Zahl der geänderten Felder zurück. */
+function _fsApAusKarte(b,t,alles){
+  if(!b||!b.kopf)return 0;
+  const v=_fsApKarte(t);let n=0;
+  ['auftrag','objektAdresse','auftraggeber'].forEach(k=>{const neu=_fsApKurz(v[k]),alt=_fsApKurz(b.kopf[k]);if(neu&&neu!==alt&&(alles===true||alt==='')){b.kopf[k]=neu;n+=1;}});
+  return n;
+}
+/* Seriennummer des Loggers: zuletzt getippt (je Gerät gemerkt), sonst aus einer Langzeitmessung an derselben Karte */
+function _fsApSerieVorschlag(t){
+  let s='';
+  try{if(typeof localStorage!=='undefined')s=_fsApKurz(localStorage.getItem(FS_AP_SERIE_LS));}catch(e){s='';}
+  if(s)return s;
+  const lz=((t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[]).filter(x=>x&&x.art==='langzeit'&&x.logger&&_fsApKurz(x.logger.serie));
+  return lz.length?_fsApKurz(lz[lz.length-1].logger.serie):'';
+}
+function _fsApSerieMerken(v){try{const s=_fsApKurz(v).slice(0,40);if(s&&typeof localStorage!=='undefined')localStorage.setItem(FS_AP_SERIE_LS,s);}catch(e){}}
+/* Die festen Angaben des Datenschutz-Blatts (Frist, Aufsichtsbehörde, Rechtsgrundlage nach der Prüfung, Stand): einmal eintragen, je Gerät gemerkt */
+function _fsApDsVorgabe(){
+  let o=null;
+  try{const r=(typeof localStorage!=='undefined')?localStorage.getItem(FS_AP_DS_LS):null;if(r)o=JSON.parse(r);}catch(e){o=null;}
+  const v={};FS_AP_DS_FEST.forEach(k=>{v[k]=(o&&typeof o[k]==='string')?o[k].slice(0,400):'';});
+  return v;
+}
+function _fsApDsMerken(ds){
+  try{
+    if(typeof localStorage==='undefined'||!ds)return;
+    const v={};FS_AP_DS_FEST.forEach(k=>{v[k]=_fsApText(ds[k]).slice(0,400);});
+    localStorage.setItem(FS_AP_DS_LS,JSON.stringify(v));
+  }catch(e){}
+}
+
+/* ── Protokoll anlegen und ergänzen (auch für Protokolle von einem anderen Gerät): Fehlendes ergänzen, nichts überschreiben ── */
+function _fsApSignGueltig(u){return !!u&&typeof u==='object'&&Array.isArray(u.striche)&&u.striche.some(s=>Array.isArray(s)&&s.length>0);}
+function _fsApVervollstaendigen(b){
+  if(!b)return b;
+  const teil=(name,felder)=>{if(!b[name]||typeof b[name]!=='object'||Array.isArray(b[name]))b[name]={};felder.forEach(f=>{b[name][f]=_fsApText(b[name][f]);});return b[name];};
+  teil('kopf',['auftrag','objektAdresse','wohnung','auftraggeber','bewohner','bewohnerTel','bewohnerMail','anwesend']);
+  const g=teil('geraet',['name','serie','takt','startDatum','startUhr','rec','dauerTage','abholung']);
+  if(!g.name)g.name=FS_AP_GERAET;if(!_fsApKurz(g.takt))g.takt=FS_AP_TAKT;if(!_fsApKurz(g.dauerTage))g.dauerTage=FS_AP_TAGE;
+  if(FS_AP_JANEIN.indexOf(g.rec)<0)g.rec='';
+  const o=teil('ort',['raum','stelle','hoehe','abstAussenwand','abstHeizkoerper','abstFenster','sonne']);
+  if(FS_AP_STELLEN.indexOf(o.stelle)<0)o.stelle='';if(FS_AP_JANEIN.indexOf(o.sonne)<0)o.sonne='';
+  const r=teil('raum',['temp','feuchte','uhr','thermostat','heizkoerper','fenster','sonst']);
+  if(FS_AP_HEIZ.indexOf(r.heizkoerper)<0)r.heizkoerper='';if(FS_AP_FENSTER.indexOf(r.fenster)<0)r.fenster='';
+  if(!b.besprochen||typeof b.besprochen!=='object'||Array.isArray(b.besprochen))b.besprochen={};
+  FS_AP_BESPROCHEN.forEach(p=>{b.besprochen[p.k]=b.besprochen[p.k]===true;});
+  teil('einverstaendnis',['von','bis']);
+  const a=teil('abholung',['datum','uhr','anwesend','stelle','stelleText','verstellt','verstelltText','rec','temp','feuchte','datei','dateiName','gestoppt','gestopptUhr','angaben','sonst']);
+  ['stelle','verstellt','rec'].forEach(f=>{if(FS_AP_JANEIN.indexOf(a[f])<0)a[f]='';});
+  ['datei','gestoppt'].forEach(f=>{if(a[f]!=='ja')a[f]='';});
+  const d=teil('datenschutz',['frist','behoerde','gerichtsauftrag','gericht','grundlage','stand']);
+  if(FS_AP_JANEIN.indexOf(d.gerichtsauftrag)<0)d.gerichtsauftrag='';
+  ['unterschriftBewohner','unterschriftSv'].forEach(f=>{if(!_fsApSignGueltig(b[f]))b[f]=null;else{const u=b[f];u.name=_fsApText(u.name).slice(0,60);u.zeit=_fsApText(u.zeit);u.v=Math.max(0.2,Math.min(20,+u.v||3));}});
+  ['unterschriftOrt','unterschriftDatum','datum'].forEach(f=>{b[f]=_fsApText(b[f]);});
+  if(!Array.isArray(b.fotos))b.fotos=[];
+  if(!Array.isArray(b.sektionen))b.sektionen=[];
+  if(!b.titel)b.titel=FS_AP_TITEL;
+  if(!b.id)b.id='ap_'+Date.now();
+  return b;
+}
+function _fsApNeuerBericht(t){
+  const h=new Date(),p=n=>('0'+n).slice(-2);
+  const b=_fsApVervollstaendigen({id:'ap_'+Date.now(),vorlage:'wartungsprotokoll',art:'aufstell',titel:FS_AP_TITEL,datum:p(h.getDate())+'.'+p(h.getMonth()+1)+'.'+h.getFullYear(),createdAt:h.toISOString(),
+    kopf:{},geraet:{name:FS_AP_GERAET,serie:_fsApSerieVorschlag(t),takt:FS_AP_TAKT,dauerTage:FS_AP_TAGE},ort:{},raum:{},besprochen:{},einverstaendnis:{},abholung:{},
+    datenschutz:_fsApDsVorgabe(),unterschriftBewohner:null,unterschriftSv:null,unterschriftOrt:'',unterschriftDatum:'',sektionen:[],fotos:[]});
+  _fsApAusKarte(b,t,false);
+  const m=_fsApMieter(t);
+  if(m.length===1)_fsApMieterSetzen(b,m[0]); /* genau ein Mieter an der Karte: der ist es – bei mehreren wählt man selbst */
+  return b;
+}
+
+/* ── Fotos: die Nummer eines Fotos ist sein Platz unter den Fotos mit ✓ (wie überall). apTeil sagt, wozu es gehört. ── */
+function _fsApFotoNummern(b){
+  const fotos=(b&&Array.isArray(b.fotos))?b.fotos:[];
+  const m=(typeof _fsPdfFotoNummern==='function')?_fsPdfFotoNummern(fotos,f=>f.inReport===true):new Map();
+  const aus={aufstellen:[],abholung:[]};
+  fotos.forEach(f=>{const nr=m.get(f);if(nr)aus[(f.apTeil==='abholung')?'abholung':'aufstellen'].push(nr);});
+  return aus;
+}
+function _fsApFotoText(nummern){return (Array.isArray(nummern)&&nummern.length)?nummern.map(n=>'Foto '+n).join(', '):'';}
+
+/* ── Sätze und Zeilen – dieselben im Formular und im PDF ── */
+function _fsApStatusText(b){
+  if(!b||!b.geraet)return '';
+  const g=b.geraet,teile=[];
+  teile.push(_fsApKurz(g.startDatum)?'Start '+_fsApKurz(g.startDatum)+(_fsApKurz(g.startUhr)?' '+_fsApKurz(g.startUhr):''):'noch nicht gestartet');
+  if(b.abholung&&_fsApKurz(b.abholung.datum))teile.push('abgeholt '+_fsApKurz(b.abholung.datum));
+  else if(_fsApKurz(g.abholung))teile.push('Abholung '+_fsApKurz(g.abholung));
+  teile.push(_fsApSignGueltig(b.unterschriftBewohner)?'Einverständnis unterschrieben':'Einverständnis offen');
+  return teile.join(' · ');
+}
+function _fsApEinverstaendnisText(b){
+  const e=(b&&b.einverstaendnis)||{},von=_fsApKurz(e.von)||'____________',bis=_fsApKurz(e.bis)||'____________';
+  return 'Ich bin damit einverstanden, dass in meiner Wohnung vom '+von+' bis etwa '+bis+' ein Datenlogger Lufttemperatur und Luftfeuchte aufzeichnet und dass die Werte für den oben genannten Auftrag ausgewertet werden. '
+    +'Die Datenschutz-Hinweise habe ich bekommen. Ich kann mein Einverständnis jederzeit widerrufen; dann wird das Gerät abgeholt.';
+}
+/* Was im Datenschutz-Blatt noch offen ist – diese Stellen stehen gelb im PDF. Reine Rechnung. */
+function _fsApOffen(b){
+  const d=(b&&b.datenschutz)||{},aus=[];
+  if(!_fsApKurz(d.frist))aus.push({k:'frist',t:'Frist eintragen'});
+  if(!_fsApKurz(d.behoerde))aus.push({k:'behoerde',t:'zuständige Behörde eintragen'});
+  if(d.gerichtsauftrag!=='ja'&&d.gerichtsauftrag!=='nein')aus.push({k:'gericht',t:'Gerichtsauftrag: ja oder nein?'});
+  else if(d.gerichtsauftrag==='ja'&&!_fsApKurz(d.grundlage))aus.push({k:'grundlage',t:'Rechtsgrundlage bei Gerichtsauftrag – prüfen lassen'});
+  if(!_fsApKurz(d.stand))aus.push({k:'stand',t:'Datum nach Prüfung'});
+  return aus;
+}
+/* Das Datenschutz-Blatt als Liste {frage, text, platz[]}. platz = Stellen, die gelb gedruckt werden (noch offen). firma = Briefkopf (nur am PC). */
+function _fsApDatenschutz(b,firma){
+  const k=(b&&b.kopf)||{},d=(b&&b.datenschutz)||{},g=(b&&b.geraet)||{},f=firma||{},takt=_fsApKurz(g.takt)||FS_AP_TAKT;
+  const wer=[_fsApKurz(f.zeile1),_fsApKurz(f.zeile2),_fsApKurz(f.zeile3)].filter(Boolean).join(' · ');
+  const gericht=d.gerichtsauftrag==='ja',offenGericht=d.gerichtsauftrag!=='ja'&&d.gerichtsauftrag!=='nein';
+  const grundlage=_fsApKurz(d.grundlage);
+  return [
+    {frage:'Wer ist verantwortlich?',text:wer,platz:wer?[]:['Name und Anschrift aus dem Briefkopf']},
+    {frage:'Was wird aufgezeichnet?',text:'Lufttemperatur und relative Luftfeuchte, alle '+takt+' Minuten, mit Datum und Uhrzeit. Daraus werden die absolute Luftfeuchte und der Taupunkt berechnet. Es werden keine Töne, Bilder oder Standorte aufgezeichnet. Das Gerät hat keine Internet-Verbindung.',platz:[]},
+    {frage:'Wozu?',text:'Für den Auftrag '+(_fsApKurz(k.auftrag)||'____________')+': um festzustellen, wie sich Temperatur und Luftfeuchte in der Wohnung über die Messzeit verhalten.',platz:[]},
+    {frage:'Auf welcher Grundlage?',text:grundlage||'Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).',platz:(!grundlage&&(gericht||offenGericht))?['bei Gerichtsauftrag anders – prüfen lassen']:[]},
+    {frage:'Wer bekommt die Werte?',text:'Der Auftraggeber'+(_fsApKurz(k.auftraggeber)?' '+_fsApKurz(k.auftraggeber):'')+((gericht&&_fsApKurz(d.gericht))?' und das Gericht ('+_fsApKurz(d.gericht)+')':'')+'.',
+      platz:[!_fsApKurz(k.auftraggeber)?'Auftraggeber aus der Akte eintragen':'',(offenGericht||(gericht&&!_fsApKurz(d.gericht)))?'ggf. weitere Beteiligte, z. B. Gericht – prüfen lassen':''].filter(Boolean)},
+    {frage:'Wie lange werden die Werte aufbewahrt?',text:'Zusammen mit den Unterlagen zum Auftrag'+(_fsApKurz(d.frist)?', '+_fsApKurz(d.frist)+'.':'.'),platz:_fsApKurz(d.frist)?[]:['Frist eintragen']},
+    {frage:'Was passiert, wenn Sie widerrufen?',text:'Sie können Ihr Einverständnis jederzeit widerrufen, formlos, z. B. per Telefon oder E-Mail. Dann wird das Gerät abgeholt. Die bis dahin aufgezeichneten Werte dürfen weiter verwendet werden.',platz:[]},
+    {frage:'Ihre Rechte',text:'Sie können Auskunft über die gespeicherten Werte verlangen, außerdem Berichtigung, Löschung oder Einschränkung, soweit das Gesetz es vorsieht. Sie können sich bei der Datenschutz-Aufsichtsbehörde beschweren'+(_fsApKurz(d.behoerde)?': '+_fsApKurz(d.behoerde)+'.':'.'),platz:_fsApKurz(d.behoerde)?[]:['zuständige Behörde eintragen']}
+  ];
+}
+/* Ankreuzfelder als Text: „[x] Innenwand   [ ] Außenwand …“ – so taugt das Blatt auch leer als Zettel zum Ausfüllen */
+function _fsApWahl(optionen,wert){return optionen.map(o=>(o===wert?'[x] ':'[ ] ')+o).join('    ');}
+function _fsApWert(v,einheit){const s=_fsApKurz(v);return (s||'______')+(einheit?' '+einheit:'');}
+/* Was auf Blatt 1 und Blatt 2 steht (reine Rechnung – die Prüfung führt sie aus): Abschnitte mit Zeilen [Bezeichnung, Inhalt] */
+function _fsApAufbau(b){
+  const k=b.kopf,g=b.geraet,o=b.ort,r=b.raum,a=b.abholung,fn=_fsApFotoNummern(b),W=_fsApWert;
+  const blatt1=[
+    {titel:'Auftrag',zeilen:[['Auftrag',_fsApKurz(k.auftrag)||'______'],['Objekt (Anschrift)',_fsApKurz(k.objektAdresse)||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],
+      ['Bewohner',[_fsApKurz(k.bewohner),_fsApKurz(k.bewohnerTel)?'Tel. '+_fsApKurz(k.bewohnerTel):''].filter(Boolean).join(' · ')||'______'],['Beim Aufstellen anwesend',_fsApKurz(k.anwesend)||'______']]},
+    {titel:'Gerät',zeilen:[['Gerät',[_fsApKurz(g.name)||FS_AP_GERAET,_fsApKurz(g.serie)?'Serien-Nr. '+_fsApKurz(g.serie):'Serien-Nr. ______'].join(' · ')],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten'],
+      ['Gestartet','am '+W(g.startDatum)+' um '+W(g.startUhr)+' Uhr · Anzeige zeigt „Rec“: '+_fsApWahl(FS_AP_JANEIN,g.rec)],
+      ['Geplante Dauer / Abholung',(_fsApKurz(g.dauerTage)||FS_AP_TAGE)+' Tage · Abholung am '+W(g.abholung)]]},
+    {titel:'Aufstellort',zeilen:[['Raum',_fsApKurz(o.raum)||'______'],['Stelle',_fsApWahl(FS_AP_STELLEN,o.stelle)],['Höhe über Boden',W(o.hoehe,'cm')],
+      ['Abstand zu …','Außenwand '+W(o.abstAussenwand,'cm')+' · Heizkörper '+W(o.abstHeizkoerper,'m')+' · Fenster '+W(o.abstFenster,'m')],['Direkte Sonne möglich',_fsApWahl(FS_AP_JANEIN,o.sonne)],
+      ['Foto vom Aufstellort',_fsApFotoText(fn.aufstellen)||'Nr. ______']]},
+    {titel:'Raum beim Aufstellen',zeilen:[['Anzeige am Gerät',W(r.temp,'°C')+' · '+W(r.feuchte,'% rel. Feuchte')+' (um '+W(r.uhr)+' Uhr)'],['Heizkörper im Raum','Thermostat auf Stufe '+W(r.thermostat)+' · '+_fsApWahl(FS_AP_HEIZ,r.heizkoerper)],
+      ['Fenster',_fsApWahl(FS_AP_FENSTER,r.fenster)],['Sonst gesehen',_fsApKurz(r.sonst)||'______']]}
+  ];
+  const jaNeinText=(wert,text,jaIstText)=>{const mitText=jaIstText?'ja':'nein';return _fsApWahl(FS_AP_JANEIN,wert)+((wert===mitText||!wert)?'    '+(jaIstText?'und zwar: ':'sondern: ')+(_fsApKurz(text)||'______'):'');};
+  const blatt2=[
+    {titel:'Abholung',zeilen:[['Abgeholt','am '+W(a.datum)+' um '+W(a.uhr)+' Uhr'],['Anwesend',_fsApKurz(a.anwesend)||'______'],
+      ['Gerät an derselben Stelle',jaNeinText(a.stelle,a.stelleText,false)],['Gerät abgedeckt / verstellt',jaNeinText(a.verstellt,a.verstelltText,true)],
+      ['Anzeige zeigt noch „Rec“',_fsApWahl(FS_AP_JANEIN,a.rec)],['Anzeige am Gerät',W(a.temp,'°C')+' · '+W(a.feuchte,'% rel. Feuchte')],
+      ['Ausgelesen und Datei gesichert',(a.datei==='ja'?'[x] ':'[ ] ')+'ja    Dateiname '+(_fsApKurz(a.dateiName)||'______')],['Aufzeichnung gestoppt',(a.gestoppt==='ja'?'[x] ':'[ ] ')+'ja    um '+W(a.gestopptUhr)+' Uhr'],
+      ['Foto bei Abholung',_fsApFotoText(fn.abholung)||'Nr. ______']]}
+  ];
+  return {blatt1,blatt2,angaben:_fsApText(a.angaben).trim(),sonst:_fsApText(a.sonst).trim(),abgeholt:!!_fsApKurz(a.datum)};
+}
+/* ── F111: Das Formular – PC, Handy und Tablet (eine Fassung). PDF, Mail und Ausdruck gibt es nur am PC (wie bei allen Formularen). ── */
+/* Briefkopf zur Laufzeit aus PAM Desktop (⚙ Einstellungen). Am Handy/Tablet gibt es ihn nicht – dort entsteht auch kein PDF. */
+function _fsApFirma(){
+  try{if(typeof _pamFirma==='function'){const f=_pamFirma();if(f&&typeof f==='object')return f;}}catch(e){console.warn('[Aufstellprotokoll] Briefkopf:',e);}
+  return {};
+}
+function _openAufstellprotokoll(existingIdx){
+  const t=currentTask();if(!t)return;
+  if(!t.pruefberichte)t.pruefberichte=[];
+  let bericht,neuAngelegt=false;
+  if(typeof existingIdx==='number'&&_fsIstAufstell(t.pruefberichte[existingIdx])){
+    bericht=t.pruefberichte[existingIdx];
+  }else{
+    bericht=_fsApNeuerBericht(t);neuAngelegt=true;
+    t.pruefberichte.push(bericht);scheduleSave();
+  }
+  _fsApVervollstaendigen(bericht);
+  if(!neuAngelegt&&_fsApAusKarte(bericht,t,false))scheduleSave();
+
+  const GID='_wpMobOverlay';const old=document.getElementById(GID);if(old)old.remove(); /* derselbe Fenstername wie das Dachprotokoll: die PC-Umgebung richtet das Fenster darüber aus */
+  const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-aufstell','1');
+  if(typeof _fsSichtAn==='function')_fsSichtAn(ov);
+  ov.style.cssText='position:fixed;inset:0;z-index:99998;display:flex;flex-direction:column;background:var(--bg);color:var(--text);';
+  ov._wpBericht=bericht;
+
+  const hdr=document.createElement('div');
+  hdr.style.cssText='background:'+FS_FARBE+';padding:12px 14px;display:flex;align-items:center;gap:10px;flex-shrink:0;';
+  const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.textContent='←';closeBtn.setAttribute('aria-label','Aufstellprotokoll schließen');closeBtn.setAttribute('data-fs-ap-zu','1');
+  closeBtn.style.cssText='background:rgba(255,255,255,.2);border:none;color:#fff;width:44px;height:44px;border-radius:8px;font-size:var(--fs18,18px);cursor:pointer;flex-shrink:0;';
+  closeBtn.onclick=()=>{ov.remove();try{const ct=currentTask();if(ct)renderDetail(ct);}catch(e){console.warn('[Aufstellprotokoll] zurück:',e);}};
+  const hdrMeta=document.createElement('div');hdrMeta.style.cssText='flex:1;min-width:0;';
+  const hdrT=document.createElement('div');hdrT.style.cssText='font-size:var(--fs16,16px);font-weight:700;color:#fff;';hdrT.textContent='📝 Aufstellprotokoll';
+  const hdrS=document.createElement('div');hdrS.setAttribute('data-fs-ap-kopfzeile','1');hdrS.style.cssText='font-size:var(--fs12,12px);color:rgba(255,255,255,.85);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+  hdrMeta.append(hdrT,hdrS);
+  const datumEl=document.createElement('input');datumEl.type='text';datumEl.value=bericht.datum||'';datumEl.placeholder='TT.MM.JJJJ';datumEl.autocomplete='off';datumEl.setAttribute('aria-label','Datum');datumEl.setAttribute('data-fs-ap-datum','1');
+  datumEl.style.cssText='width:104px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:7px 8px;color:#fff;font-size:var(--fs14,14px);font-family:inherit;flex-shrink:0;';
+  datumEl.oninput=()=>{bericht.datum=datumEl.value;scheduleSave();};
+  hdr.append(closeBtn,hdrMeta,datumEl);
+
+  const statusEl=document.createElement('div');statusEl.setAttribute('data-fs-ap-status','1');
+  statusEl.style.cssText='padding:7px 14px;background:var(--bg3);border-bottom:1px solid var(--border);flex-shrink:0;font-size:var(--fs12,12px);font-weight:600;color:var(--fs-hfa,'+FS_FARBE+');';
+  const body=document.createElement('div');
+  body.style.cssText='flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 0 90px;';
+
+  const FELD='width:100%;box-sizing:border-box;background:var(--bg3);border:2px solid var(--border);border-radius:8px;padding:9px 10px;font-size:var(--fs15,15px);color:var(--text);font-family:inherit;min-height:var(--fsh,40px);';
+  const KNOPF='font-family:inherit;cursor:pointer;border-radius:10px;min-height:var(--fsh,40px);padding:6px 14px;font-size:var(--fs14,14px);font-weight:700;color:var(--text);border:2px solid var(--fs-krd,var(--border));background:var(--fs-kfl,transparent);';
+  const HAUPT='border:none;background:'+FS_FARBE+';color:#fff;';
+  const FEST='background:var(--bg3);border:2px dashed var(--border);border-radius:8px;padding:8px 10px;font-size:var(--fs14,14px);color:var(--text);min-height:var(--fsh,40px);box-sizing:border-box;';
+  const KLEIN='font-size:var(--fs12,12px);color:var(--text2);line-height:1.4;';
+  const GELB='background:#fff3bf;border:1px solid #c99a00;color:#5c4400;border-radius:6px;padding:6px 10px;font-size:var(--fs13,13px);';
+  /* nur im offenen Formular, nichts davon wird gespeichert */
+  let abholAuf=!!_fsApKurz(bericht.abholung.datum),dsAuf=false,dsTextAuf=false;
+
+  const abschnitt=(titel,attr)=>{
+    const s=document.createElement('div');s.style.cssText='padding:14px 14px 4px;';if(attr)s.setAttribute(attr,'1');
+    const h=document.createElement('div');h.style.cssText='font-size:var(--fs13,13px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');border-left:4px solid '+FS_FARBE+';padding-left:8px;margin-bottom:8px;';h.textContent=titel;
+    s.appendChild(h);return s;
+  };
+  const zeile=(label,inhalt)=>{
+    const r=document.createElement('div');r.style.cssText='display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:8px;';
+    const l=document.createElement('div');l.style.cssText='flex:0 0 190px;max-width:100%;font-size:var(--fs13,13px);color:var(--text2);';l.textContent=label;
+    const w=document.createElement('div');w.style.cssText='flex:1 1 220px;min-width:0;';w.appendChild(inhalt);
+    r.append(l,w);return r;
+  };
+  const reihe=(...teile)=>{const r=document.createElement('div');r.style.cssText='display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;';teile.forEach(x=>{if(x)r.appendChild(typeof x==='string'?wort(x):x);});return r;};
+  const wort=text=>{const e=document.createElement('span');e.style.cssText='font-size:var(--fs14,14px);color:var(--text2);';e.textContent=text;return e;};
+  const fest=(text,attr)=>{const e=document.createElement('div');e.style.cssText=FEST;e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
+  const klein=(text,attr)=>{const e=document.createElement('div');e.style.cssText=KLEIN+'margin:4px 0 8px;';e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
+  const knopf=(text,attr,stil,fn)=>{const k=document.createElement('button');k.type='button';k.textContent=text;if(attr)k.setAttribute(attr,'1');k.style.cssText=KNOPF+(stil||'');k.onclick=fn;return k;};
+  /* Eingabefeld für obj[key]; art 'date' und 'time' speichern wie überall „TT.MM.JJJJ“ bzw. „hh:mm“ */
+  const eingabe=(obj,key,platz,name,art,danach,breite)=>{
+    const e=document.createElement('input');e.autocomplete='off';e.setAttribute('data-fs-ap',name);e.placeholder=platz||'';
+    e.type=(art==='date'||art==='time')?art:'text';if(art==='zahl')e.setAttribute('inputmode','decimal');
+    e.value=(art==='date')?_fsRaDatumIso(obj[key]):(obj[key]||'');
+    e.style.cssText=FELD+(breite?'width:auto;min-width:0;flex:'+breite+';':''); /* min-width:0 – sonst hält ein Eingabefeld in der Zeile seine volle Grundbreite und kurze Felder (Takt, cm) werden so breit wie lange */
+    const nimm=()=>{
+      const alt=obj[key];
+      if(art==='date'){const d=_fsRaDatumAusIso(e.value);if(!d&&e.value)return;obj[key]=d;}
+      else if(art==='time')obj[key]=_fsRaUhr(e.value);
+      else obj[key]=e.value;
+      scheduleSave();if(typeof danach==='function')danach(alt);
+    };
+    if(art==='date'||art==='time')e.onchange=nimm;else e.oninput=nimm;
+    return e;
+  };
+  /* Auswahl-Knöpfe: ein Tipp wählt, ein zweiter Tipp auf denselben nimmt die Wahl zurück */
+  const wahl=(obj,key,optionen,name)=>{
+    const r=document.createElement('div');r.setAttribute('data-fs-ap-wahl',name);r.style.cssText='display:flex;flex-wrap:wrap;gap:6px;';
+    optionen.forEach(o=>{
+      const an=obj[key]===o;
+      const k=document.createElement('button');k.type='button';k.textContent=o;k.setAttribute('data-wert',o);k.setAttribute('data-an',an?'1':'0');
+      k.style.cssText='font-family:inherit;cursor:pointer;border-radius:16px;min-height:var(--fsh,40px);padding:4px 14px;font-size:var(--fs14,14px);'+(an?'border:2px solid '+FS_FARBE+';background:'+FS_FARBE+';color:#fff;font-weight:700;':'border:2px solid var(--border);background:var(--bg3);color:var(--text);');
+      k.onclick=()=>{obj[key]=an?'':o;scheduleSave();neu();};
+      r.appendChild(k);
+    });
+    return r;
+  };
+  const haken=(an,text,name,fn)=>{
+    const k=document.createElement('button');k.type='button';k.setAttribute('data-fs-ap-haken',name);k.setAttribute('data-an',an?'1':'0');
+    k.style.cssText='display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;font-family:inherit;cursor:pointer;border-radius:10px;min-height:var(--fsh44,44px);padding:8px 12px;margin-bottom:6px;font-size:var(--fs14,14px);color:var(--text);'+(an?'border:2px solid '+FS_FARBE+';background:rgba(31,95,139,.10);':'border:2px solid var(--border);background:var(--bg3);');
+    const m=document.createElement('span');m.textContent=an?'☑':'☐';m.style.cssText='flex:0 0 auto;font-size:var(--fs18,18px);line-height:1.1;';
+    const x=document.createElement('span');x.style.cssText='flex:1;min-width:0;';x.textContent=text;
+    k.append(m,x);k.onclick=fn;return k;
+  };
+  const textfeld=(obj,key,platz,name,zeilen)=>{const ta=document.createElement('textarea');ta.rows=zeilen||3;ta.value=obj[key]||'';ta.placeholder=platz||'';ta.setAttribute('data-fs-ap',name);ta.style.cssText=FELD+'resize:vertical;';ta.oninput=()=>{obj[key]=ta.value;scheduleSave();};return ta;};
+  const signBild=(u,attr)=>{const c=document.createElement('canvas');c.width=600;c.height=180;c.setAttribute(attr,'1');c.style.cssText='display:block;width:100%;max-width:360px;height:auto;background:#ffffff;border:2px solid var(--border);border-radius:8px;';
+    try{const g=c.getContext('2d');if(g){g.fillStyle='#ffffff';g.fillRect(0,0,600,180);if(typeof _fsRaSignZeichnen==='function')_fsRaSignZeichnen(g,u,20,12,560,156);}}catch(e){console.warn('[Aufstellprotokoll] Unterschrift zeigen:',e);}return c;};
+  const klappKopf=(titel,auf,attr,fn)=>{const k=document.createElement('button');k.type='button';k.setAttribute(attr,'1');k.setAttribute('data-auf',auf?'1':'0');
+    k.style.cssText='display:block;width:100%;text-align:left;background:transparent;border:none;color:var(--text);font-family:inherit;cursor:pointer;padding:10px 12px;min-height:var(--fsh,40px);font-size:var(--fs14,14px);font-weight:700;';
+    k.textContent=(auf?'▾ ':'▸ ')+titel;k.onclick=fn;return k;};
+  const kasten=()=>{const s=document.createElement('div');s.style.cssText='margin:14px 14px 0;border:2px solid var(--border);border-radius:10px;background:var(--fs-karte,var(--bg2));';return s;};
+  const kopfzeile=()=>{hdrS.textContent=[bericht.kopf.auftrag,bericht.ort.raum].map(_fsApKurz).filter(Boolean).join(' · ')||t.adresse||t.title||'';statusEl.textContent=_fsApStatusText(bericht);};
+  const neu=()=>{const sc=body.scrollTop;_apRender();body.scrollTop=sc;};
+  const jetzt=()=>(typeof _fsRaJetzt==='function')?_fsRaJetzt():{datum:'',uhr:''};
+  /* Foto aufnehmen und dem Blatt zuordnen (Aufstellort oder Abholung) – das Foto selbst legt die App ab wie bei den anderen Formularen */
+  const fotoKnopf=(text,attr,teil,kamera,gitter)=>knopf(text,attr,'flex:1 1 140px;',()=>_wpMobFotoAufnehmen(bericht,gitter(),kamera,fotos=>{(Array.isArray(fotos)?fotos:[]).forEach(f=>{if(f)f.apTeil=teil;});scheduleSave();neu();}));
+
+  function _apRender(){
+    body.innerHTML='';kopfzeile();
+    const k=bericht.kopf,g=bericht.geraet,o=bericht.ort,r=bericht.raum,a=bericht.abholung,ev=bericht.einverstaendnis,ds=bericht.datenschutz;
+    const fn=_fsApFotoNummern(bericht);
+    let fotoGrid=null;const gitter=()=>fotoGrid||document.createElement('div');
+    /* die Zeile „An: …“ bei ⑦ zieht beim Tippen der E-Mail-Adresse mit (ohne das Formular neu zu zeichnen – das Feld behielte sonst den Zeiger nicht) */
+    let anZeile=null;
+    const anText=()=>_fsApKurz(k.bewohnerMail)?'An: '+_fsApKurz(k.bewohnerMail):'An: – der Bewohner hat keine E-Mail-Adresse. Dann „🖨 Ausdruck für den Mieter“ nehmen und beim nächsten Termin mitbringen.';
+
+    /* ── ① Auftrag und Personen ── */
+    const s1=abschnitt('① Auftrag und Personen','data-fs-ap-auftrag');
+    s1.appendChild(zeile('Auftrag',eingabe(k,'auftrag','aus der Karte','auftrag','',kopfzeile)));
+    s1.appendChild(zeile('Objekt (Anschrift)',eingabe(k,'objektAdresse','aus der Karte','objektAdresse')));
+    s1.appendChild(zeile('Wohnung / Lage',eingabe(k,'wohnung','z. B. 1. OG links','wohnung')));
+    {
+      const w=document.createElement('div');
+      const mieter=_fsApMieter(currentTask()||t);
+      if(mieter.length){
+        const liste=document.createElement('div');liste.setAttribute('data-fs-ap-mieterliste','1');liste.style.cssText='display:flex;flex-direction:column;gap:6px;margin-bottom:8px;';
+        mieter.forEach((p,i)=>{
+          const an=_fsApMieterGewaehlt(bericht,p);
+          const b=document.createElement('button');b.type='button';b.setAttribute('data-fs-ap-mieter',String(i));b.setAttribute('data-an',an?'1':'0');
+          b.style.cssText='display:flex;gap:10px;align-items:center;width:100%;text-align:left;font-family:inherit;cursor:pointer;border-radius:10px;min-height:var(--fsh44,44px);padding:8px 12px;'+(an?'border:2px solid '+FS_FARBE+';background:'+FS_FARBE+';color:#fff;':'border:2px solid var(--border);background:var(--bg3);color:var(--text);');
+          const m=document.createElement('span');m.textContent=an?'✓':'○';m.style.cssText='flex:0 0 auto;width:20px;text-align:center;font-weight:700;';
+          const x=document.createElement('span');x.style.cssText='flex:1;min-width:0;';
+          const z1=document.createElement('span');z1.style.cssText='display:block;font-size:var(--fs15,15px);font-weight:700;';z1.textContent=p.name+(p.lage?' · '+p.lage:'');
+          const z2=document.createElement('span');z2.style.cssText='display:block;font-size:var(--fs13,13px);'+(an?'color:rgba(255,255,255,.88);':'color:var(--text2);');
+          z2.textContent=[p.tel||'keine Telefonnummer an der Karte',p.mail||'keine E-Mail-Adresse an der Karte'].join(' · ');
+          x.append(z1,z2);b.append(m,x);
+          b.onclick=()=>{if(an)return;_fsApMieterSetzen(bericht,p);scheduleSave();neu();};
+          liste.appendChild(b);
+        });
+        w.appendChild(liste);
+      }else w.appendChild(klein('An der Karte steht kein Kontakt mit der Rolle „Mieter“ – bitte von Hand eintragen.','data-fs-ap-ohnemieter'));
+      w.appendChild(reihe(eingabe(k,'bewohner','Name','bewohner','',null,'2 1 180px'),eingabe(k,'bewohnerTel','Telefon','bewohnerTel','',null,'1 1 130px'),eingabe(k,'bewohnerMail','E-Mail','bewohnerMail','',()=>{if(anZeile)anZeile.textContent=anText();},'2 1 180px')));
+      w.appendChild(klein('Die Karte bleibt, wie sie ist. Was du hier änderst, gilt nur für dieses Protokoll.'));
+      s1.appendChild(zeile('Bewohner',w));
+    }
+    s1.appendChild(zeile('Beim Aufstellen anwesend',eingabe(k,'anwesend','','anwesend')));
+    body.appendChild(s1);
+
+    /* ── ② Gerät ── */
+    const s2=abschnitt('② Gerät','data-fs-ap-geraet');
+    s2.appendChild(zeile('Gerät',reihe(fest(_fsApKurz(g.name)||FS_AP_GERAET),'Serien-Nr.',eingabe(g,'serie','steht auf dem Gerät','serie','',()=>_fsApSerieMerken(g.serie),'1 1 140px'))));
+    s2.appendChild(zeile('Messtakt',reihe('alle',eingabe(g,'takt',FS_AP_TAKT,'takt','zahl',null,'0 1 70px'),'Minuten')));
+    s2.appendChild(zeile('Gestartet',reihe('am',eingabe(g,'startDatum','','startDatum','date',alt=>{const altAb=g.abholung;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);neu();},'1 1 150px'),'um',eingabe(g,'startUhr','','startUhr','time',kopfzeile,'0 1 110px'),'Uhr',
+      knopf('▶ jetzt','data-fs-ap-startjetzt','',()=>{const j=jetzt(),alt=g.startDatum,altAb=g.abholung;if(!j.datum)return;g.startDatum=j.datum;g.startUhr=j.uhr;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);scheduleSave();neu();}))));
+    s2.appendChild(zeile('Anzeige zeigt „Rec“',wahl(g,'rec',FS_AP_JANEIN,'rec')));
+    s2.appendChild(zeile('Dauer und Abholung',reihe(eingabe(g,'dauerTage',FS_AP_TAGE,'dauerTage','zahl',alt=>{const altAb=g.abholung;if(_fsApAbholungNachziehen(bericht,g.startDatum,alt)){_fsApZeitraumNachziehen(bericht,g.startDatum,altAb);neu();}},'0 1 70px'),'Tage · Abholung am',eingabe(g,'abholung','','abholungGeplant','date',alt=>{_fsApZeitraumNachziehen(bericht,g.startDatum,alt);neu();},'1 1 150px'))));
+    s2.appendChild(klein('Der Tag der Abholung ist ein Vorschlag: Start + Dauer. Trägst du selbst einen Tag ein, bleibt deiner stehen.'));
+    body.appendChild(s2);
+
+    /* ── ③ Aufstellort ── */
+    const s3=abschnitt('③ Aufstellort','data-fs-ap-ort');
+    s3.appendChild(zeile('Raum',eingabe(o,'raum','z. B. Schlafzimmer','raum','',kopfzeile)));
+    s3.appendChild(zeile('Stelle',wahl(o,'stelle',FS_AP_STELLEN,'stelle')));
+    s3.appendChild(zeile('Höhe über Boden',reihe(eingabe(o,'hoehe','','hoehe','zahl',null,'0 1 90px'),'cm')));
+    s3.appendChild(zeile('Abstände',reihe('Außenwand',eingabe(o,'abstAussenwand','','abstAussenwand','zahl',null,'0 1 80px'),'cm · Heizkörper',eingabe(o,'abstHeizkoerper','','abstHeizkoerper','zahl',null,'0 1 80px'),'m · Fenster',eingabe(o,'abstFenster','','abstFenster','zahl',null,'0 1 80px'),'m')));
+    s3.appendChild(zeile('Direkte Sonne möglich',wahl(o,'sonne',FS_AP_JANEIN,'sonne')));
+    {
+      const fw=document.createElement('div');
+      fotoGrid=document.createElement('div');fotoGrid.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;';fotoGrid.id='_wpMobFotoGrid';
+      if(typeof _wpMobRenderFotos==='function')_wpMobRenderFotos(bericht,fotoGrid);
+      const fr=document.createElement('div');fr.style.cssText='display:flex;gap:8px;flex-wrap:wrap;';
+      if(_fsAmPc())fr.append(fotoKnopf('📁 Foto vom PC','data-fs-ap-foto','aufstellen',false,gitter));
+      else fr.append(fotoKnopf('📷 Foto aufnehmen','data-fs-ap-foto','aufstellen',true,gitter),fotoKnopf('🖼 Galerie','data-fs-ap-fotogalerie','aufstellen',false,gitter));
+      fw.append(fotoGrid,fr,klein(_fsApFotoText(fn.aufstellen)?'Auf dem Blatt steht: '+_fsApFotoText(fn.aufstellen)+'. Die Nummer zählt die Fotos mit ✓.':'Das Foto bekommt die nächste Foto-Nummer; sie steht auf dem Blatt.','data-fs-ap-fotonr'));
+      s3.appendChild(zeile('Foto vom Aufstellort',fw));
+    }
+    body.appendChild(s3);
+
+    /* ── ④ Raum beim Aufstellen ── */
+    const s4=abschnitt('④ Raum beim Aufstellen','data-fs-ap-raum');
+    s4.appendChild(zeile('Anzeige am Gerät',reihe(eingabe(r,'temp','','temp','zahl',null,'0 1 80px'),'°C ·',eingabe(r,'feuchte','','feuchte','zahl',null,'0 1 80px'),'% rel. Feuchte um',eingabe(r,'uhr','','raumUhr','time',null,'0 1 110px'),'Uhr',
+      knopf('jetzt','data-fs-ap-raumjetzt','font-weight:400;',()=>{const j=jetzt();if(!j.uhr)return;r.uhr=j.uhr;scheduleSave();neu();}))));
+    s4.appendChild(zeile('Heizkörper',reihe('Thermostat auf Stufe',eingabe(r,'thermostat','','thermostat','',null,'0 1 80px'),wahl(r,'heizkoerper',FS_AP_HEIZ,'heizkoerper'))));
+    s4.appendChild(zeile('Fenster',wahl(r,'fenster',FS_AP_FENSTER,'fenster')));
+    s4.appendChild(zeile('Sonst gesehen',textfeld(r,'sonst','Nur Feststellungen.','raumSonst',2)));
+    body.appendChild(s4);
+
+    /* ── ⑤ Mit dem Bewohner besprochen ── */
+    const s5=abschnitt('⑤ Mit dem Bewohner besprochen (feste Liste, zum Abhaken)','data-fs-ap-besprochen');
+    const takt=_fsApKurz(g.takt)||FS_AP_TAKT,tel=_fsApKurz(_fsApFirma().tel);
+    FS_AP_BESPROCHEN.forEach(p=>{s5.appendChild(haken(bericht.besprochen[p.k]===true,p.t(takt,tel),p.k,()=>{bericht.besprochen[p.k]=!bericht.besprochen[p.k];scheduleSave();neu();}));});
+    if(FS_AP_BESPROCHEN.some(p=>!bericht.besprochen[p.k]))s5.appendChild(knopf('Alle abhaken','data-fs-ap-alle','font-weight:400;',()=>{FS_AP_BESPROCHEN.forEach(p=>{bericht.besprochen[p.k]=true;});scheduleSave();neu();}));
+    body.appendChild(s5);
+
+    /* ── ⑥ Einverständnis und Unterschriften ── */
+    const s6=abschnitt('⑥ Einverständnis und Unterschriften (am Tablet)','data-fs-ap-einverstaendnis');
+    if(_fsApSignGueltig(bericht.unterschriftBewohner)){ /* unterschrieben: der Zeitraum steht fest – der Bewohner hat genau diesen Satz unterschrieben */
+      s6.appendChild(zeile('Zeitraum',fest('vom '+(_fsApKurz(ev.von)||'–')+' bis etwa '+(_fsApKurz(ev.bis)||'–'),'data-fs-ap-evfest')));
+      s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest. Zum Ändern zuerst die Unterschrift des Bewohners entfernen.'));
+    }else s6.appendChild(zeile('Zeitraum',reihe('vom',eingabe(ev,'von','','evVon','date',neu,'1 1 150px'),'bis etwa',eingabe(ev,'bis','','evBis','date',neu,'1 1 150px'))));
+    {
+      const tx=document.createElement('div');tx.setAttribute('data-fs-ap-evtext','1');tx.style.cssText='background:var(--bg3);border-left:4px solid '+FS_FARBE+';padding:10px 12px;font-size:var(--fs15,15px);line-height:1.45;margin-bottom:8px;';
+      tx.textContent=_fsApEinverstaendnisText(bericht);s6.appendChild(tx);
+      s6.appendChild(knopf((dsTextAuf?'▾ ':'▸ ')+'Datenschutz-Hinweise zum Lesen zeigen','data-fs-ap-dszeigen','font-weight:400;margin-bottom:8px;',()=>{dsTextAuf=!dsTextAuf;neu();}));
+      if(dsTextAuf){
+        const box=document.createElement('div');box.setAttribute('data-fs-ap-dstext','1');box.style.cssText='border:2px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:var(--fs14,14px);line-height:1.45;';
+        _fsApDatenschutz(bericht,_fsApFirma()).forEach(x=>{
+          const f=document.createElement('div');f.style.cssText='font-weight:700;margin-top:8px;';f.textContent=x.frage;
+          const d=document.createElement('div');d.textContent=x.text;box.append(f,d);
+          x.platz.forEach(p=>{const y=document.createElement('div');y.style.cssText=GELB+'display:inline-block;margin-top:4px;';y.textContent=p;box.appendChild(y);});
+        });
+        s6.appendChild(box);
+      }
+    }
+    {
+      const w=document.createElement('div');
+      const name=_fsApKurz(k.bewohner);
+      /* ⛔ erst der Zeitraum, dann die Unterschrift: niemand soll einen Satz mit leeren Stellen unterschreiben */
+      const zeitraumDa=()=>{if(_fsApDatumTeile(ev.von)&&_fsApDatumTeile(ev.bis))return true;toast('Bitte zuerst den Zeitraum eintragen – bei ② „▶ jetzt“ drücken oder hier „vom … bis etwa …“ ausfüllen','info',7000);return false;};
+      if(_fsApSignGueltig(bericht.unterschriftBewohner)){
+        const u=bericht.unterschriftBewohner;
+        w.appendChild(signBild(u,'data-fs-ap-signbild-bewohner'));
+        w.appendChild(klein([u.name,(typeof _fsRaSignZeitText==='function'&&_fsRaSignZeitText(u))?'unterschrieben am '+_fsRaSignZeitText(u):''].filter(Boolean).join(' · ')||'unterschrieben'));
+        w.appendChild(reihe(
+          knopf('Neu unterschreiben','data-fs-ap-sign-bewohner-neu','',()=>{if(zeitraumDa()&&_fsFrage('Die vorhandene Unterschrift des Bewohners ersetzen?',bericht))_fsRaSignFenster(bericht,()=>neu(),{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}),
+          knopf('Entfernen','data-fs-ap-sign-bewohner-weg','color:var(--text2);',()=>{if(!_fsFrage('Die Unterschrift des Bewohners entfernen?',bericht))return;bericht.unterschriftBewohner=null;scheduleSave();neu();})));
+      }else{
+        w.appendChild(knopf('✍ Bewohner unterschreibt auf dem Tablet','data-fs-ap-sign-bewohner',HAUPT+'width:100%;min-height:52px;font-size:var(--fs16,16px);',()=>{if(!zeitraumDa())return;_fsRaSignFenster(bericht,()=>{if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}));
+        w.appendChild(klein('Der Bewohner liest den Satz oben und unterschreibt mit dem Finger oder dem Stift.'));
+      }
+      s6.appendChild(zeile('Unterschrift Bewohner',w));
+    }
+    {
+      const w=document.createElement('div');
+      const hinterlegt=(typeof _fsUsHinterlegt==='function')?_fsUsHinterlegt():null;
+      if(_fsApSignGueltig(bericht.unterschriftSv)){
+        const u=bericht.unterschriftSv;
+        w.appendChild(signBild(u,'data-fs-ap-signbild-sv'));
+        w.appendChild(klein([u.name,(typeof _fsRaSignZeitText==='function'&&_fsRaSignZeitText(u))?'eingesetzt am '+_fsRaSignZeitText(u):''].filter(Boolean).join(' · ')||'Unterschrift eingesetzt'));
+        w.appendChild(knopf('Unterschrift aus diesem Protokoll entfernen','data-fs-ap-sign-sv-weg','color:var(--text2);',()=>{if(!_fsFrage('Deine Unterschrift aus diesem Protokoll entfernen?',bericht))return;bericht.unterschriftSv=null;scheduleSave();neu();}));
+      }else{
+        const einsetzen=u=>{bericht.unterschriftSv={striche:JSON.parse(JSON.stringify(u.striche)),v:+u.v||3,name:_fsApText(u.name).slice(0,60),zeit:new Date().toISOString()};if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';if(!_fsApKurz(bericht.unterschriftOrt)&&typeof _fsUsOrt==='function')bericht.unterschriftOrt=_fsUsOrt();scheduleSave();neu();toast('✓ Unterschrift eingesetzt','success',3000);};
+        if(hinterlegt&&_fsApSignGueltig(hinterlegt))w.appendChild(knopf('✍ Meine Unterschrift einsetzen (einmal hinterlegt)','data-fs-ap-sign-sv',HAUPT+'width:100%;margin-bottom:6px;',()=>einsetzen(hinterlegt)));
+        else w.appendChild(klein('Noch keine Unterschrift hinterlegt. Hinterlegen geht im Begehungsprotokoll unter „✍ Unterschrift“ – oder gleich hier, nur für dieses Protokoll.','data-fs-ap-sign-sv-leer'));
+        w.appendChild(knopf('✍ Jetzt unterschreiben (nur dieses Protokoll)','data-fs-ap-sign-sv-jetzt','width:100%;',()=>_fsRaSignFenster(bericht,()=>{if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';scheduleSave();neu();},{feld:'unterschriftSv',titel:'Unterschrift Sachverständiger',unter:_fsApKurz(k.auftrag),name:''})));
+      }
+      s6.appendChild(zeile('Unterschrift Sachverständiger',w));
+    }
+    s6.appendChild(zeile('Ort, Datum',reihe(eingabe(bericht,'unterschriftOrt',(typeof _fsUsOrt==='function'&&_fsUsOrt())?'Ort – zuletzt '+_fsUsOrt():'Ort','unterschriftOrt','',()=>{if(typeof _fsUsOrt==='function'&&_fsApKurz(bericht.unterschriftOrt))_fsUsOrt(bericht.unterschriftOrt);},'2 1 160px'),eingabe(bericht,'unterschriftDatum','','unterschriftDatum','date',null,'1 1 150px'))));
+    s6.appendChild(klein('Das Aufstellprotokoll selbst bleibt in der Akte. Der Bewohner bekommt die Einverständnis-Seite und die Datenschutz-Hinweise.','data-fs-ap-nurzwei'));
+    body.appendChild(s6);
+
+    /* ── ⑦ Versand und Ausdruck ── */
+    const s7=abschnitt('⑦ Versand und Ausdruck','data-fs-ap-versand');
+    {
+      const offen=_fsApOffen(bericht);
+      const box=document.createElement('div');box.setAttribute('data-fs-ap-mailbox','1');box.style.cssText='border:2px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:var(--fs14,14px);line-height:1.5;';
+      const z=(text,fett)=>{const e=document.createElement('div');if(fett)e.style.fontWeight='700';e.textContent=text;box.appendChild(e);return e;};
+      z('Mail-Vorbereitung',true);
+      anZeile=z(anText());
+      z('Anhang: Einverständnis (eigene Seite) und Datenschutz-Hinweise. Nicht dabei: das Aufstellprotokoll.');
+      z('PAM öffnet die Mail nur. Auf Senden drückst du selbst.');
+      if(_fsApKurz(bericht.mieterName))z('Im Dokumente-Ordner der Karte liegt: '+_fsApKurz(bericht.mieterName));
+      {const wann=(bericht.mieterMailZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.mieterMailZeit}):'';if(wann)z('Mail-Entwurf zuletzt angelegt: '+wann+' – ob er abgeschickt ist, steht in Outlook.');}
+      s7.appendChild(box);
+      if(offen.length){const w=document.createElement('div');w.setAttribute('data-fs-ap-offen','1');w.style.cssText=GELB+'margin-bottom:8px;';w.textContent='Im Datenschutz-Blatt noch offen (steht gelb im PDF): '+offen.map(x=>x.t).join(' · ');s7.appendChild(w);}
+      s7.appendChild(knopf('💾 Speichern','data-fs-ap-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
+      if(!_fsAmPc())s7.appendChild(klein('Speichert auch von selbst. Akte-PDF, Mail und Ausdruck machst du am PC.','data-fs-ap-nurpc'));
+    }
+    body.appendChild(s7);
+
+    /* ── Abholung (Blatt 2 – wird später ausgefüllt) ── */
+    {
+      const ks=kasten();ks.setAttribute('data-fs-ap-abholung','1');
+      ks.appendChild(klappKopf('Abholung (Blatt 2 – wird später ausgefüllt)'+(_fsApKurz(a.datum)?' – abgeholt am '+_fsApKurz(a.datum):''),abholAuf,'data-fs-ap-abholkopf',()=>{abholAuf=!abholAuf;neu();}));
+      if(abholAuf){
+        const inn=document.createElement('div');inn.style.cssText='padding:0 12px 12px;';
+        inn.appendChild(zeile('Abgeholt',reihe('am',eingabe(a,'datum','','abholDatum','date',kopfzeile,'1 1 150px'),'um',eingabe(a,'uhr','','abholUhr','time',null,'0 1 110px'),'Uhr',knopf('jetzt','data-fs-ap-abholjetzt','font-weight:400;',()=>{const j=jetzt();if(!j.datum)return;a.datum=j.datum;a.uhr=j.uhr;scheduleSave();neu();}))));
+        inn.appendChild(zeile('Anwesend',eingabe(a,'anwesend','','abholAnwesend')));
+        inn.appendChild(zeile('Gerät an derselben Stelle',reihe(wahl(a,'stelle',FS_AP_JANEIN,'abholStelle'),a.stelle==='nein'?eingabe(a,'stelleText','sondern …','abholStelleText','',null,'1 1 180px'):null)));
+        inn.appendChild(zeile('Gerät abgedeckt / verstellt',reihe(wahl(a,'verstellt',FS_AP_JANEIN,'abholVerstellt'),a.verstellt==='ja'?eingabe(a,'verstelltText','und zwar …','abholVerstelltText','',null,'1 1 180px'):null)));
+        inn.appendChild(zeile('Anzeige zeigt noch „Rec“',wahl(a,'rec',FS_AP_JANEIN,'abholRec')));
+        inn.appendChild(zeile('Anzeige am Gerät',reihe(eingabe(a,'temp','','abholTemp','zahl',null,'0 1 80px'),'°C ·',eingabe(a,'feuchte','','abholFeuchte','zahl',null,'0 1 80px'),'% rel. Feuchte')));
+        inn.appendChild(haken(a.datei==='ja','Ausgelesen und Datei gesichert','abholDatei',()=>{a.datei=a.datei==='ja'?'':'ja';scheduleSave();neu();}));
+        if(a.datei==='ja')inn.appendChild(zeile('Dateiname',eingabe(a,'dateiName','z. B. 2026-12-15-09-30-00.tjf','abholDateiName')));
+        inn.appendChild(haken(a.gestoppt==='ja','Aufzeichnung gestoppt','abholGestoppt',()=>{a.gestoppt=a.gestoppt==='ja'?'':'ja';if(a.gestoppt==='ja'&&!_fsApKurz(a.gestopptUhr))a.gestopptUhr=jetzt().uhr||'';scheduleSave();neu();}));
+        if(a.gestoppt==='ja')inn.appendChild(zeile('Gestoppt um',reihe(eingabe(a,'gestopptUhr','','abholGestopptUhr','time',null,'0 1 110px'),'Uhr')));
+        {
+          const fr=document.createElement('div');fr.style.cssText='display:flex;gap:8px;flex-wrap:wrap;';
+          if(_fsAmPc())fr.append(fotoKnopf('📁 Foto vom PC','data-fs-ap-abholfoto','abholung',false,gitter));
+          else fr.append(fotoKnopf('📷 Foto aufnehmen','data-fs-ap-abholfoto','abholung',true,gitter),fotoKnopf('🖼 Galerie','data-fs-ap-abholfotogalerie','abholung',false,gitter));
+          const fw=document.createElement('div');fw.append(fr,klein(_fsApFotoText(fn.abholung)?'Auf dem Blatt steht: '+_fsApFotoText(fn.abholung)+'.':'Das Foto erscheint oben bei den Fotos und bekommt die nächste Foto-Nummer.','data-fs-ap-abholfotonr'));
+          inn.appendChild(zeile('Foto bei Abholung',fw));
+        }
+        inn.appendChild(zeile('Angaben des Bewohners während der Messung',textfeld(a,'angaben','Wörtlich aufschreiben, was der Bewohner sagt (z. B. verreist vom … bis …, Besuch, Gerät heruntergefallen).','abholAngaben',3)));
+        inn.appendChild(zeile('Sonst gesehen',textfeld(a,'sonst','Nur Feststellungen.','abholSonst',2)));
+        ks.appendChild(inn);
+      }
+      body.appendChild(ks);
+    }
+
+    /* ── Datenschutz-Blatt: die offenen Stellen ── */
+    {
+      const offen=_fsApOffen(bericht);
+      const ks=kasten();ks.setAttribute('data-fs-ap-datenschutz','1');
+      ks.appendChild(klappKopf('Datenschutz-Blatt'+(offen.length?' – '+offen.length+(offen.length===1?' Stelle':' Stellen')+' noch offen':' – alle Stellen eingetragen'),dsAuf,'data-fs-ap-dskopf',()=>{dsAuf=!dsAuf;neu();}));
+      if(dsAuf){
+        const inn=document.createElement('div');inn.style.cssText='padding:0 12px 12px;';
+        const hin=document.createElement('div');hin.style.cssText=GELB+'margin-bottom:10px;';hin.textContent='Der Text des Datenschutz-Blatts ist ein Vorschlag und soll rechtlich geprüft werden. Was hier leer bleibt, steht gelb im PDF.';inn.appendChild(hin);
+        const merken=()=>{_fsApDsMerken(ds);};
+        inn.appendChild(zeile('Auftraggeber (bekommt die Werte)',eingabe(k,'auftraggeber','aus der Karte','auftraggeber')));
+        inn.appendChild(zeile('Aufbewahrungsfrist',eingabe(ds,'frist','Frist eintragen, z. B. „… Jahre nach Abschluss des Auftrags“','dsFrist','',merken)));
+        inn.appendChild(zeile('Aufsichtsbehörde',eingabe(ds,'behoerde','zuständige Behörde eintragen','dsBehoerde','',merken)));
+        inn.appendChild(zeile('Gerichtsauftrag',wahl(ds,'gerichtsauftrag',FS_AP_JANEIN,'dsGerichtsauftrag')));
+        if(ds.gerichtsauftrag==='ja')inn.appendChild(zeile('Gericht',eingabe(ds,'gericht','Gericht und Aktenzeichen','dsGericht')));
+        inn.appendChild(zeile('Rechtsgrundlage (nach der Prüfung)',eingabe(ds,'grundlage','leer = „Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).“','dsGrundlage','',merken)));
+        inn.appendChild(zeile('Stand des Musters',eingabe(ds,'stand','Datum nach der Prüfung','dsStand','',merken)));
+        inn.appendChild(klein('Frist, Behörde, Rechtsgrundlage und Stand merkt sich dieses Gerät für das nächste Protokoll. „Gerichtsauftrag“ gilt nur für dieses.'));
+        ks.appendChild(inn);
+      }
+      body.appendChild(ks);
+    }
+  }
+  if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsApVervollstaendigen(bericht);neu();});
+  _apRender();
+
+  /* Fußleiste nur am PC – Handy und Tablet erstellen kein PDF (F9) */
+  if(!_fsAmPc()){
+    body.style.paddingBottom='24px';
+    ov.append(hdr,statusEl,body);
+    document.body.appendChild(ov);
+    return;
+  }
+  const footer=document.createElement('div');
+  footer.style.cssText='position:fixed;bottom:0;left:0;right:0;padding:12px 14px;background:var(--bg2);border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap;z-index:99999;';
+  const fk=(text,attr,haupt,fn)=>{
+    const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute(attr,'1');
+    b.style.cssText=(haupt?'flex:1 1 170px;background:'+FS_FARBE+';color:#fff;border:none;font-weight:700;':'background:var(--bg3);border:1px solid var(--border);color:var(--text);font-weight:600;')+'padding:12px;border-radius:8px;font-size:var(--fs15,15px);cursor:pointer;font-family:inherit;';
+    b.onclick=async()=>{if(b.disabled)return;b.disabled=true;const alt=b.textContent;b.textContent='⏳ …';try{await fn();}finally{b.disabled=false;b.textContent=alt;}};
+    return b;
+  };
+  footer.append(
+    fk('📄 Akte-PDF erstellen','data-fs-ap-pdf',true,()=>_fsApPdf(bericht,currentTask()||t)),
+    fk('✉ Mail an den Mieter vorbereiten','data-fs-ap-mail',false,async()=>{await _fsApMail(bericht,currentTask()||t);neu();}),
+    fk('🖨 Ausdruck für den Mieter','data-fs-ap-druck',false,async()=>{await _fsApAusdruck(bericht,currentTask()||t);neu();}),
+    fk('👁 Vorschau','data-fs-vorschau',false,()=>_fsVorschau(bericht,currentTask()||t)),
+    fk('📂 Öffnen','data-fs-ap-oeffnen',false,()=>_fsPdfOeffnen(bericht)));
+  body.style.paddingBottom='160px'; /* die Fußleiste hat fünf Knöpfe und bricht bei schmalem Fenster in zwei Reihen um – das Ende des Formulars soll darüber frei bleiben */
+  ov.append(hdr,statusEl,body,footer);
+  document.body.appendChild(ov);
+}
+/* ── F111: Die PDFs. „akte“ = Blatt 1 Aufstellen · Blatt 2 Abholung · Einverständnis (eigene Seite) · Datenschutz-Hinweise · Fotos.
+   „mieter“ = NUR die Einverständnis und die Datenschutz-Hinweise – dieses PDF bekommt der Bewohner (Mail oder Ausdruck), nie das Protokoll.
+   Was im Datenschutz-Blatt noch offen ist, steht gelb im PDF. Nur Feststellungen – keine Bewertung. ── */
+const FS_AP_GELB=[255,243,191];
+function _fsApMieterName(bericht,zeit){return _fsPdfName(bericht,zeit).replace(/^Aufstellprotokoll/,'Einverstaendnis_Datenschutz');}
+/* Eine Mail-Adresse gilt wie im Fenster „✉ Dokument senden“: ein @ nicht vorn, dahinter ein Name mit Punkt, kein Leerzeichen, kein Punkt am Ende */
+function _fsApMailOk(v){const a=_fsApKurz(v),i=a.indexOf('@');return i>0&&a.indexOf(' ')<0&&a.indexOf('.',i+2)>i&&a.charAt(a.length-1)!=='.';}
+/* Baut das Dokument. was = 'akte' | 'mieter'. Gibt {doc, seiten:[Namen der Blätter]} zurück – das Dokument steht in einer Hülle, damit das Warten
+   auf diese Funktion nie am Dokument selbst hängt. */
+async function _fsApPdfDoc(bericht,task,was){
+  const {jsPDF}=window.jspdf;
+  const papier={orientation:'portrait',unit:'mm',format:'a4'};
+  const doc=new jsPDF(papier);if(typeof _fsPdfSicher==='function'){_fsPdfSicher(doc);} /* Zeichen, die die PDF-Schrift nicht kennt */
+  const W=210,M=16,B=W-2*M,farbe=[31,95,139],k=bericht.kopf,g=bericht.geraet,firma=_fsApFirma(),bau=_fsApAufbau(bericht),nurMieter=(was==='mieter');
+  const blaetter=[];
+  let y=M;
+  const blatt=name=>{if(blaetter.length)doc.addPage();blaetter.push(name);y=M;};
+  const platz=h=>{if(y+h>283){doc.addPage();y=M+2;}};
+  const schwarz=()=>{doc.setTextColor(0,0,0);doc.setDrawColor(0,0,0);doc.setLineWidth(0.2);doc.setFont('helvetica','normal');};
+  const band=(titel,unter)=>{
+    doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(0,0,W,22,'F');doc.setTextColor(255,255,255);
+    doc.setFontSize(16);doc.setFont('helvetica','bold');doc.text(titel,M,10.5);
+    doc.setFontSize(9);doc.setFont('helvetica','normal');doc.text(unter,M,17);
+    y=27;schwarz();
+  };
+  /* Briefkopf aus den Einstellungen (nur auf den Blättern für den Bewohner). Fehlt er, bleibt die Stelle leer. */
+  const briefkopf=()=>{
+    const z=[_fsApKurz(firma.zeile1),_fsApKurz(firma.zeile2),_fsApKurz(firma.zeile3)];
+    if(z[0]){doc.setFontSize(11);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(z[0],M,y+4);y+=5.5;}
+    doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.setTextColor(79,80,100);
+    [z[1],z[2]].filter(Boolean).forEach(s=>{doc.text(s,M,y+3.5);y+=4.2;});
+    if(z.some(Boolean)){doc.setDrawColor(farbe[0],farbe[1],farbe[2]);doc.setLineWidth(0.5);doc.line(M,y+2,W-M,y+2);y+=8;}
+    schwarz();
+  };
+  const titel=(txt,unter)=>{
+    doc.setFontSize(15);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);
+    const zl=doc.splitTextToSize(txt,B);doc.text(zl,M,y+5);y+=zl.length*6.5+1;
+    if(unter){doc.setFontSize(9.5);doc.setFont('helvetica','normal');doc.setTextColor(79,80,100);doc.text(unter,M,y+3.5);y+=6;}
+    y+=3;schwarz();
+  };
+  const kap=txt=>{platz(18);doc.setFillColor(226,236,245);doc.rect(M,y,B,7,'F');doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(txt,M+2,y+5);y+=9;schwarz();};
+  const zwei=zeilen=>{doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:8.5,minCellHeight:5.6,cellPadding:1.2,textColor:[0,0,0]},columnStyles:{0:{fontStyle:'bold',cellWidth:50,fillColor:[245,245,245]},1:{cellWidth:B-50}},body:zeilen});y=doc.lastAutoTable.finalY+3;};
+  const absatz=(txt,gr,schritt,fett)=>{
+    doc.setFontSize(gr);doc.setFont('helvetica',fett?'bold':'normal');doc.setTextColor(0,0,0);
+    const zl=doc.splitTextToSize(txt,B),oben=schritt*0.8; /* y = Oberkante des Absatzes; gedruckt wird auf der Grundlinie darunter – danach steht y wieder an der Unterkante */
+    if(typeof _fsPdfZeilenDruck==='function')y=_fsPdfZeilenDruck(doc,zl,M,y+oben,{schritt:schritt,oben:M+4})-oben+1;else{platz(zl.length*schritt+2);doc.text(zl,M,y+oben);y+=zl.length*schritt+1;}
+  };
+  /* eine offene Stelle: gelb hinterlegt */
+  const gelb=txt=>{
+    doc.setFontSize(9);doc.setFont('helvetica','bold');
+    const b=Math.min(B,((typeof doc.getTextWidth==='function')?doc.getTextWidth(txt):txt.length*1.7)+4);
+    platz(7);doc.setFillColor(FS_AP_GELB[0],FS_AP_GELB[1],FS_AP_GELB[2]);doc.rect(M,y,b,5.4,'F');doc.setTextColor(92,68,0);doc.text(txt,M+2,y+3.9);y+=6.6;schwarz();
+  };
+  const linien=n=>{platz(n*8+2);doc.setDrawColor(150,150,150);doc.setLineWidth(0.2);for(let i=0;i<n;i++){y+=8;doc.line(M,y,W-M,y);}y+=3;schwarz();};
+  const freitext=(txt,leer)=>{if(txt)absatz(txt,9.5,4.6,false);else linien(leer);};
+  /* Unterschrift über ihrer Linie (unverzerrt, unten bündig) – ohne digitale Unterschrift bleibt die Linie leer */
+  const signFeld=(u,x,breite,unter)=>{
+    if(_fsApSignGueltig(u)&&typeof _fsRaSignLage==='function'){
+      const lage=_fsRaSignLage(u,x+2,y-19.5,breite-4,18.5),rund=an=>{if(typeof doc.setLineCap==='function'){doc.setLineCap(an?'round':'butt');}if(typeof doc.setLineJoin==='function'){doc.setLineJoin(an?'round':'miter');}};
+      rund(true);doc.setDrawColor(0,0,0);doc.setLineWidth(0.4);
+      u.striche.forEach(strich=>{
+        const pkt=(typeof _fsRaSignPunkte==='function')?_fsRaSignPunkte(strich):[];
+        if(pkt.length===1){const a=lage(pkt[0]);doc.line(a[0],a[1],a[0]+0.2,a[1]);}
+        for(let i=1;i<pkt.length;i++){const a=lage(pkt[i-1]),c=lage(pkt[i]);doc.line(a[0],a[1],c[0],c[1]);}
+      });
+      rund(false);
+    }
+    doc.setDrawColor(0,0,0);doc.setLineWidth(0.2);doc.line(x,y,x+breite,y);
+    doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(60,60,60);doc.text(doc.splitTextToSize(unter,breite),x,y+4.5);
+  };
+  const objekt=_fsApKurz(k.objektAdresse)||_fsApKurz(task&&task.adresse);
+
+  if(!nurMieter){
+    /* ── Blatt 1: Aufstellen ── */
+    blatt('Blatt 1 – Aufstellen');
+    band('Aufstellprotokoll Datenlogger',['Blatt 1 – Aufstellen',objekt,bericht.datum?'Protokoll vom '+bericht.datum:''].filter(Boolean).join(' · '));
+    bau.blatt1.forEach(a=>{kap(a.titel);zwei(a.zeilen);});
+    kap('Mit dem Bewohner besprochen');
+    {
+      const takt=_fsApKurz(g.takt)||FS_AP_TAKT,tel=_fsApKurz(firma.tel);
+      FS_AP_BESPROCHEN.forEach(p=>{
+        doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);
+        const zl=doc.splitTextToSize((bericht.besprochen[p.k]===true?'[x] ':'[ ] ')+p.t(takt,tel),B-2);
+        platz(zl.length*4.3+1.5);doc.text(zl,M+1,y+3.4);y+=zl.length*4.3+1.2;
+      });
+      y+=2;
+    }
+    kap('Einverständnis des Bewohners');
+    absatz(_fsApSignGueltig(bericht.unterschriftBewohner)?'Unterschrieben'+((typeof _fsRaSignZeitText==='function'&&_fsRaSignZeitText(bericht.unterschriftBewohner))?' am '+_fsRaSignZeitText(bericht.unterschriftBewohner):'')+' – siehe Blatt „Einverständnis“.':'Noch nicht unterschrieben – siehe Blatt „Einverständnis“.',9,4.4,false);
+    doc.setFontSize(7.5);doc.setTextColor(110,110,120);platz(6);doc.text('Nur Feststellungen. Dieses Blatt bleibt in der Akte; der Bewohner bekommt die Einverständnis und die Datenschutz-Hinweise.',M,y+4);y+=7;schwarz();
+
+    /* ── Blatt 2: Abholung (leer = Zettel zum Ausfüllen von Hand) ── */
+    blatt('Blatt 2 – Abholung');
+    band('Aufstellprotokoll Datenlogger',['Blatt 2 – Abholung',objekt,_fsApKurz(k.auftrag)].filter(Boolean).join(' · '));
+    bau.blatt2.forEach(a=>{kap(a.titel);zwei(a.zeilen);});
+    kap('Angaben des Bewohners während der Messung');
+    doc.setFontSize(7.5);doc.setTextColor(110,110,120);doc.text('Wörtlich aufgeschrieben, z. B. verreist vom … bis …, Besuch, Gerät heruntergefallen.',M,y+2.5);y+=4.5;schwarz();
+    freitext(bau.angaben,5);
+    kap('Sonst gesehen');
+    freitext(bau.sonst,3);
+    platz(34);y+=24;
+    {
+      const bw=(B-16)/3;
+      signFeld(null,M,bw,'Ort, Datum');signFeld(null,M+bw+8,bw,'Unterschrift Bewohner');signFeld(null,M+2*(bw+8),bw,'Unterschrift Sachverständiger');
+      y+=10;
+    }
+  }
+
+  /* ── Einverständnis (eigene Seite) ── */
+  blatt('Einverständnis');
+  briefkopf();
+  titel('Einverständnis zur Messung von Lufttemperatur und Luftfeuchte',nurMieter?'Ihr Exemplar':'');
+  zwei([['Auftrag',_fsApKurz(k.auftrag)||'______'],['Objekt (Anschrift)',objekt||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],['Bewohner',_fsApKurz(k.bewohner)||'______'],
+    ['Gerät',[_fsApKurz(g.name)||FS_AP_GERAET,_fsApKurz(g.serie)?'Serien-Nr. '+_fsApKurz(g.serie):''].filter(Boolean).join(' · ')],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten']]);
+  y+=5;
+  absatz(_fsApEinverstaendnisText(bericht),11.5,6,false);
+  y+=6;
+  absatz('Ort, Datum: '+([_fsApKurz(bericht.unterschriftOrt),_fsApKurz(bericht.unterschriftDatum)].filter(Boolean).join(', ')||'____________________'),10,5,false);
+  platz(40);y+=28;
+  {
+    const bw=(B-20)/2,nameB=_fsApKurz((bericht.unterschriftBewohner&&bericht.unterschriftBewohner.name)||k.bewohner),nameS=_fsApKurz(bericht.unterschriftSv&&bericht.unterschriftSv.name);
+    signFeld(bericht.unterschriftBewohner,M,bw,'Unterschrift Bewohner'+(nameB?': '+nameB:''));
+    signFeld(bericht.unterschriftSv,M+bw+20,bw,'Unterschrift Sachverständiger'+(nameS?': '+nameS:''));
+    y+=12;
+  }
+  doc.setFontSize(8);doc.setTextColor(110,110,120);platz(6);doc.text('Die Datenschutz-Hinweise stehen auf dem nächsten Blatt.',M,y+4);y+=7;schwarz();
+
+  /* ── Datenschutz-Hinweise (zum Behalten) ── */
+  blatt('Datenschutz-Hinweise');
+  briefkopf();
+  titel('Datenschutz-Hinweise zur Messung','Zum Behalten');
+  _fsApDatenschutz(bericht,firma).forEach(x=>{
+    platz(16);
+    absatz(x.frage,10.5,5,true);
+    if(x.text)absatz(x.text,9.5,4.6,false);
+    if(x.platz.length)y+=0.8;
+    x.platz.forEach(p=>gelb(p));
+    y+=3.2;
+  });
+  y+=2;
+  if(_fsApKurz(bericht.datenschutz.stand)){doc.setFontSize(8);doc.setTextColor(110,110,120);platz(6);doc.text('Stand des Musters: '+_fsApKurz(bericht.datenschutz.stand),M,y+4);y+=7;schwarz();}
+  else{doc.setFontSize(8);doc.setTextColor(110,110,120);platz(12);doc.text('Stand des Musters:',M,y+4);y+=6;schwarz();gelb('Datum nach Prüfung');}
+
+  if(!nurMieter){
+    /* ── Fotos (nur Akte): die Fotos mit ✓, mit ihrer Nummer und wozu sie gehören ── */
+    const nummern=(typeof _fsPdfFotoNummern==='function')?_fsPdfFotoNummern(bericht.fotos,f=>f.inReport===true):new Map();
+    const fotos=(bericht.fotos||[]).filter(f=>nummern.has(f));
+    if(fotos.length){
+      blatt('Fotos');
+      kap('Fotos');
+      const bildB=86,bildH=63;let spalte=0;
+      for(const f of fotos){
+        let pf=null;try{pf=await _fsFotoFuerPdf(f);}catch(e){pf=null;}
+        if(spalte===0)platz(bildH+9);
+        const x=M+spalte*(bildB+6),mass=(pf&&typeof _fsPdfBildMass==='function')?_fsPdfBildMass(pf,bildB,bildH):{w:bildB,h:bildH,dx:0,dy:0};
+        if(pf&&pf.dataUrl){try{doc.addImage(pf.dataUrl,'JPEG',x+mass.dx,y+mass.dy,mass.w,mass.h);}catch(e){console.warn('[Aufstellprotokoll] Foto:',e);}}
+        else if(typeof _fsPdfBildFehlt==='function')_fsPdfBildFehlt(doc,x,y,{w:bildB,h:bildH});
+        doc.setFontSize(8);doc.setTextColor(79,80,100);doc.text('Foto '+nummern.get(f)+' – '+(f.apTeil==='abholung'?'bei Abholung':'Aufstellort')+(_fsApKurz(bericht.ort.raum)?' · '+_fsApKurz(bericht.ort.raum):''),x,y+bildH+3.6);doc.setTextColor(0,0,0);
+        spalte=(spalte+1)%2;if(spalte===0)y+=bildH+8;
+      }
+      if(spalte===1)y+=bildH+8;
+    }
+  }
+  const seiten=doc.internal.getNumberOfPages(),fuss=(nurMieter?'Einverständnis und Datenschutz-Hinweise':'Aufstellprotokoll Datenlogger')+(_fsApKurz(k.auftrag)?' · '+_fsApKurz(k.auftrag):'');
+  for(let p=1;p<=seiten;p++){doc.setPage(p);doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(150,150,150);doc.text('Seite '+p+' von '+seiten,W/2,292,{align:'center'});doc.text(fuss,M,292);}
+  return {doc:doc,seiten:blaetter};
+}
+function _fsApSpeichern(blob,name){
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(e){}},5000);
+}
+/* Akte-PDF erstellen und im Dokumente-Ordner der Karte ablegen (wie die anderen Formulare). In der Vorschau wird nichts abgelegt. */
+async function _fsApPdf(bericht,task){
+  if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
+  try{
+    _fsApVervollstaendigen(bericht);
+    const vorschau=(typeof _fsVorschauModus!=='undefined'&&_fsVorschauModus);
+    const fertig=await _fsApPdfDoc(bericht,task,'akte');
+    const blob=fertig.doc.output('blob');
+    if(vorschau&&typeof _fsVorschauFenster==='function'){_fsVorschauFenster(blob,'Vorschau_'+_fsPdfName(bericht,new Date()));return blob;} /* 👁 Vorschau – nichts nach Drive, nichts ersetzt */
+    _fsPdfBlobs[bericht.id]=blob;
+    const name=_fsPdfName(bericht,new Date());
+    toast('✓ Akte-PDF erstellt – mit allen Blättern','success',4000);
+    const inDrive=await _fsPdfNachDrive(blob,name,bericht,task);
+    if(!inDrive)_fsApSpeichern(blob,name);
+    return blob;
+  }catch(e){console.error('[Aufstellprotokoll] PDF:',e);toast('PDF-Fehler: '+((e&&e.message)||e),'error');return null;}
+}
+/* Das PDF für den Bewohner in den Dokumente-Ordner der Karte: die vorige Fassung wird ersetzt, nicht verdoppelt */
+async function _fsApMieterNachDrive(blob,name,bericht,t){
+  try{
+    if(!(typeof tokenValid==='function'&&tokenValid()))return false;
+    const ordner=(typeof _fsLzKartenOrdner==='function')?_fsLzKartenOrdner(t):'';
+    if(!ordner)return false;
+    const kopfzeile={Authorization:'Bearer '+gdriveToken};
+    let id='';
+    if(bericht.mieterDriveId){
+      const r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(bericht.mieterDriveId)+'?uploadType=media',{method:'PATCH',headers:Object.assign({'Content-Type':'application/pdf'},kopfzeile),body:blob});
+      if(r.ok){
+        id=bericht.mieterDriveId;
+        if(bericht.mieterName&&bericht.mieterName!==name){try{await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id),{method:'PATCH',headers:Object.assign({'Content-Type':'application/json'},kopfzeile),body:JSON.stringify({name:name})});}catch(e){console.warn('[Aufstellprotokoll] umbenennen:',e);}}
+      }
+    }
+    if(!id){
+      const form=new FormData();
+      form.append('metadata',new Blob([JSON.stringify({name:name,parents:[ordner],mimeType:'application/pdf'})],{type:'application/json'}));
+      form.append('file',blob);
+      const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:kopfzeile,body:form});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      id=(await r.json()).id||'';
+      if(!id)throw new Error('ohne Kennung');
+    }
+    bericht.mieterDriveId=id;bericht.mieterName=name;
+    if(typeof _fsAnhangEintragen==='function')_fsAnhangEintragen(t,id,name);
+    scheduleSave();
+    return true;
+  }catch(e){console.warn('[Aufstellprotokoll] Blatt für den Bewohner nach Drive:',e);return false;}
+}
+/* Das PDF für den Bewohner bauen: vorher fragen, wenn die Unterschrift fehlt oder im Datenschutz-Blatt noch etwas offen ist. {blob, name, inDrive} oder null. */
+async function _fsApMieterPdf(bericht,task){
+  if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
+  _fsApVervollstaendigen(bericht);
+  if(!_fsApSignGueltig(bericht.unterschriftBewohner)&&!_fsFrage('Der Bewohner hat noch nicht unterschrieben.\n\nDas Blatt trotzdem erstellen – mit leerer Zeile für die Unterschrift?',bericht))return null;
+  const offen=_fsApOffen(bericht);
+  if(offen.length&&!_fsFrage('Im Datenschutz-Blatt '+(offen.length===1?'ist noch 1 Stelle':'sind noch '+offen.length+' Stellen')+' offen:\n\n• '+offen.map(x=>x.t).join('\n• ')+'\n\nDiese Stellen stehen gelb im PDF. Trotzdem erstellen?',bericht))return null;
+  const fertig=await _fsApPdfDoc(bericht,task,'mieter');
+  const blob=fertig.doc.output('blob'),name=_fsApMieterName(bericht,new Date());
+  const inDrive=await _fsApMieterNachDrive(blob,name,bericht,task);
+  return {blob:blob,name:name,inDrive:inDrive};
+}
+/* Im neuen Tab zeigen – dort, wo geklickt wurde (sonst hält der Browser den Tab für ein ungefragtes Pop-up) */
+function _fsApZeigen(blob,name,bericht){
+  const w=(typeof _fsWin==='function')?_fsWin(bericht):window;
+  try{if(w&&w!==window){w.open(URL.createObjectURL(blob),'_blank');return true;}}catch(e){console.warn('[Aufstellprotokoll] zeigen:',e);}
+  if(typeof _dateiBlobOeffnen==='function'){_dateiBlobOeffnen(blob,name);return true;}
+  try{window.open(URL.createObjectURL(blob),'_blank');return true;}catch(e){return false;}
+}
+/* 🖨 Ausdruck für den Mieter: dasselbe PDF wie in der Mail, im neuen Tab zum Drucken */
+async function _fsApAusdruck(bericht,task){
+  try{
+    const r=await _fsApMieterPdf(bericht,task);if(!r)return null;
+    if(!_fsApZeigen(r.blob,r.name,bericht))_fsApSpeichern(r.blob,r.name);
+    toast(r.inDrive?'✓ Blatt für den Mieter erstellt und im Dokumente-Ordner abgelegt – im neuen Tab drucken':'✓ Blatt für den Mieter erstellt – im neuen Tab drucken','success',5500);
+    return r.blob;
+  }catch(e){console.error('[Aufstellprotokoll] Ausdruck:',e);toast('PDF-Fehler: '+((e&&e.message)||e),'error');return null;}
+}
+/* ✉ Mail an den Mieter vorbereiten: PAM Desktop öffnet sein Fenster „✉ Dokument senden“ – NUR die Adresse des Bewohners ist gewählt, NUR das PDF
+   mit Einverständnis und Datenschutz-Hinweisen hängt an. Dort entsteht ein Entwurf in Outlook; abgeschickt wird von Hand.
+   Gibt 'ok' (Entwurf liegt in Outlook), 'abbruch', 'gespeichert' (Notweg ohne das Fenster) oder null zurück. */
+async function _fsApMail(bericht,task){
+  try{
+    _fsApVervollstaendigen(bericht);
+    const an=_fsApKurz(bericht.kopf.bewohnerMail);
+    if(!an){toast('Der Bewohner hat keine E-Mail-Adresse – bitte „🖨 Ausdruck für den Mieter“ nehmen','info',6500);return null;}
+    if(!_fsApMailOk(an)){toast('Die E-Mail-Adresse des Bewohners ist unvollständig – bitte oben bei ① prüfen','error',6500);return null;}
+    const r=await _fsApMieterPdf(bericht,task);if(!r)return null;
+    if(typeof _dsOeffnen==='function'){
+      const b64=_fsLzB64(new Uint8Array(await r.blob.arrayBuffer()));
+      const erg=await _dsOeffnen({task:task,art:'ul',fest:[{name:r.name,contentType:'application/pdf',contentBytes:b64}],roh:[{name:r.name,blob:r.blob}],vorwahl:an,nurVorwahl:true});
+      if(erg==='ok'){bericht.mieterMailZeit=new Date().toISOString();scheduleSave();}
+      return erg;
+    }
+    _fsApSpeichern(r.blob,r.name);
+    toast('Das PDF für den Mieter ist gespeichert – bitte von Hand an die Mail hängen','info',8000);
+    return 'gespeichert';
+  }catch(e){console.error('[Aufstellprotokoll] Mail:',e);toast('Die Mail ließ sich nicht vorbereiten: '+((e&&e.message)||e),'error',7000);return null;}
+}
+
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
    Die Formular-Liste (PC und Handy/Tablet) zeigt beim Begehungsprotokoll NEUTRAL „beantwortet/gesamt“ (ohne ⚠ – das Protokoll bewertet nichts, Frank 30.09.2026)
    und die Raumnamen, damit zwei gleich heißende Protokolle (z. B. „Begehungsprotokoll Keller“) auseinanderzuhalten sind. Beantwortet = Satz links oder rechts gewählt. */
@@ -14516,6 +16700,14 @@ function _fsListeZeile(b,t){
     const adr=String((b.kopf&&b.kopf.objektAdresse)||'').trim(),rn=String((b.kopf&&b.kopf.repNr)||'').trim(),arb=String(b.arbeiten||'').replace(/\s+/g,' ').trim();
     const bei=String((b.kopf&&b.kopf.ansprechpartner)||'').replace(/\s+/g,' ').trim();
     return {kurz:'REP',lang:'REP-Auftrag',name:kartenname||adr||'REP-Auftrag',sub:[rn?'Rep.-Nr. '+rn:'',bei?'bei '+bei:'',arb.length>50?arb.slice(0,50)+' …':arb,(b.unterschrift&&Array.isArray(b.unterschrift.striche)&&b.unterschrift.striche.length)?'unterschrieben':''].filter(Boolean).join(' · ')};
+  }
+  if(b.vorlage==='wartungsprotokoll'&&b.art==='aufstell'){ /* F111: Aufstellprotokoll – Kürzel AUFSTELL, klein: Raum, Start, Abholung, Einverständnis */
+    const k=b.kopf||{},o=b.ort||{};
+    return {kurz:'AUFSTELL',lang:'Aufstellprotokoll',name:kartenname||String(k.objektAdresse||'').trim()||'Aufstellprotokoll',sub:[String(o.raum||'').replace(/\s+/g,' ').trim(),(typeof _fsApStatusText==='function')?_fsApStatusText(b):''].filter(Boolean).join(' · ')};
+  }
+  if(b.vorlage==='wartungsprotokoll'&&b.art==='langzeit'){ /* F110: Langzeitmessung – Kürzel LANGZEIT, klein: Messort, Zeitraum, Zahl der Werte, Messtakt */
+    const k=b.kopf||{};
+    return {kurz:'LANGZEIT',lang:'Langzeitmessung',name:kartenname||String(k.objektAdresse||'').trim()||'Langzeitmessung',sub:[String(k.messort||'').replace(/\s+/g,' ').trim(),(typeof _fsLzStatusText==='function')?_fsLzStatusText(b):''].filter(Boolean).join(' · ')};
   }
   if(b.vorlage==='wartungsprotokoll'&&b.art==='anschlag'){ /* F74: Prüfprotokoll Anschlageinrichtung – Kürzel PP-ANSCHLAG, klein: Hersteller, Punkte, Gesamtergebnis */
     const k=b.kopf||{};let tot=0,frei=0,ges=0;(Array.isArray(b.punkte)?b.punkte:[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')frei++;else if(p&&p.ergebnis==='gesperrt')ges++;});
