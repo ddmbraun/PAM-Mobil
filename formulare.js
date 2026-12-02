@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F111';
+const PAM_FORMULARE_VERSION='F112';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -14508,7 +14508,7 @@ async function _fsPbPdf(bericht,task){
    beantwortet, dann „baue Langzeitmessung“). Der Logger wird in der testo Smart App ausgelesen, die Messreihe als JSON (.tjf) nach Drive in den
    Ordner „testo-Logger“ geteilt und hier eingelesen. Nur Feststellungen – keine Ampel, keine Grenzwert-Farben, keine Bewertung.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='langzeit' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege
-   des Wartungsprotokolls (wie REP-Auftrag und Prüfprotokoll). kopf{auftrag, objektAdresse, messort} · logger{datei, driveId, kopieId, geraet,
+   des Wartungsprotokolls (wie REP-Auftrag und Prüfprotokoll). kopf{auftrag, objektAdresse, messort, auftraggeber, haus, hausAdrNein (F112)} · logger{datei, driveId, kopieId, geraet,
    teileNr, serie, firmware, name, beschreibung, takt, rohStart, rohN, start, ende, n, wegN, luecken, kenn, anstiege, eingelesen} · tage[] (höchstens
    3 Tage „JJJJ-MM-TT“ fürs PDF) · bemerkung (Feststellungen) · pdfSperre · kundeKennwort · kundeDriveId/kundeName · sektionen/fotos wie überall.
    ⛔ Die Messwerte selbst stehen NICHT im Protokoll (die Karten-Datei würde zu groß): sie liegen nur im Speicher (_fsLzDaten) und werden aus der
@@ -14932,12 +14932,12 @@ function _fsLzBildAnstiege(A,hoehe){
 /* ── F110: Protokoll anlegen und ergänzen ── */
 function _fsLzKarte(t){
   const allg=(typeof _fsKopfAusKarte==='function')?(_fsKopfAusKarte(t)||{}):{};
-  return {auftrag:String(allg.auftragNr||(t&&t.title)||'').replace(/\s+/g,' ').trim(),objektAdresse:String(allg.objektAdresse||(t&&(t.adresse||t.objektName))||'').replace(/\s+/g,' ').trim()};
+  return {auftrag:String(allg.auftragNr||(t&&t.title)||'').replace(/\s+/g,' ').trim(),objektAdresse:String(allg.objektAdresse||(t&&(t.adresse||t.objektName))||'').replace(/\s+/g,' ').trim(),auftraggeber:String(allg.auftraggeber||'').replace(/\s+/g,' ').trim()};
 }
 function _fsLzVervollstaendigen(b){
   if(!b)return b;
   if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
-  ['auftrag','objektAdresse','messort'].forEach(k=>{if(typeof b.kopf[k]!=='string')b.kopf[k]=(b.kopf[k]===undefined||b.kopf[k]===null)?'':String(b.kopf[k]);});
+  ['auftrag','objektAdresse','messort','auftraggeber','haus','hausAdrNein'].forEach(k=>{if(typeof b.kopf[k]!=='string')b.kopf[k]=(b.kopf[k]===undefined||b.kopf[k]===null)?'':String(b.kopf[k]);}); /* F112: Auftraggeber, Haus / Eingang – bei älteren Protokollen leer ergänzt */
   ['bemerkung','kundeKennwort','datum'].forEach(k=>{if(typeof b[k]!=='string')b[k]=(b[k]===undefined||b[k]===null)?'':String(b[k]);});
   if(!b.logger||typeof b.logger!=='object'||(!b.logger.driveId&&!b.logger.kopieId))b.logger=null;
   b.tage=(Array.isArray(b.tage)?b.tage:[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x))).filter((x,i,l)=>l.indexOf(x)===i).slice(0,FS_LZ_TAGE_MAX);
@@ -14948,17 +14948,36 @@ function _fsLzVervollstaendigen(b){
   if(!b.id)b.id='lz_'+Date.now();
   return b;
 }
-/* Auftrag und Objekt aus der Karte: ohne „alles“ nur leere Felder. Gibt die Zahl der geänderten Felder zurück. */
+/* Auftrag, Objekt und Auftraggeber aus der Karte: ohne „alles“ nur leere Felder. Gibt die Zahl der geänderten Felder zurück. */
 function _fsLzAusKarte(b,t,alles){
   if(!b||!b.kopf)return 0;
   const v=_fsLzKarte(t);let n=0;
-  ['auftrag','objektAdresse'].forEach(k=>{const neu=String(v[k]||'').trim(),alt=String(b.kopf[k]||'').trim();if(neu&&neu!==alt&&(alles===true||alt==='')){b.kopf[k]=neu;n+=1;}});
+  ['auftrag','objektAdresse','auftraggeber'].forEach(k=>{const neu=String(v[k]||'').trim(),alt=String(b.kopf[k]||'').trim();if(neu&&neu!==alt&&(alles===true||alt==='')){b.kopf[k]=neu;n+=1;}});
   return n;
 }
+/* F112: „↻ Aus der Karte neu holen“. Leere Felder werden gefüllt; steht im Protokoll etwas ANDERES als an der Karte, wird vorher gefragt –
+   ⛔ nie still überschreiben (die Objekt-Adresse mit dem gewählten Haus zum Beispiel). Reine Rechnung: frage(text) liefert true oder false. */
+const FS_LZ_KARTENFELDER=[['auftrag','Auftrag'],['objektAdresse','Objekt'],['auftraggeber','Auftraggeber']];
+function _fsLzAbweichungen(b,t){
+  if(!b||!b.kopf)return [];
+  const v=_fsLzKarte(t);
+  return FS_LZ_KARTENFELDER.map(f=>({key:f[0],name:f[1],alt:String(b.kopf[f[0]]||'').trim(),neu:String(v[f[0]]||'').trim()})).filter(x=>x.alt&&x.neu&&x.alt!==x.neu);
+}
+function _fsLzAusKarteHolen(b,t,frage){
+  if(!b||!b.kopf)return {ergaenzt:0,uebernommen:0,abweichungen:[]};
+  const ergaenzt=_fsLzAusKarte(b,t,false),ab=_fsLzAbweichungen(b,t);
+  let uebernommen=0;
+  if(ab.length&&typeof frage==='function'&&frage('Diese Angaben weichen von der Karte ab:\n\n'+ab.map(x=>x.name+'\n   im Protokoll: '+x.alt+'\n   in der Karte: '+x.neu).join('\n\n')+'\n\nOK = aus der Karte übernehmen\nAbbrechen = so lassen')===true){
+    ab.forEach(x=>{b.kopf[x.key]=x.neu;});uebernommen=ab.length;
+  }
+  return {ergaenzt:ergaenzt,uebernommen:uebernommen,abweichungen:ab};
+}
+/* F112: Haus / Eingang hinter der Anschrift („… · Haus 9“) – dieselbe Schreibweise wie in den anderen Protokollen */
+function _fsLzObjektMitHaus(k,adresseKarte){return [String((k&&k.objektAdresse)||'').trim()||String(adresseKarte||'').trim(),(typeof _fsHausText==='function')?_fsHausText(k&&k.haus):''].filter(Boolean).join(' · ');}
 function _fsLzNeuerBericht(t){
   const h=new Date(),p=n=>('0'+n).slice(-2);
   const b=_fsLzVervollstaendigen({id:'lz_'+Date.now(),vorlage:'wartungsprotokoll',art:'langzeit',titel:FS_LZ_TITEL,datum:p(h.getDate())+'.'+p(h.getMonth()+1)+'.'+h.getFullYear(),createdAt:h.toISOString(),
-    kopf:{auftrag:'',objektAdresse:'',messort:''},logger:null,tage:[],bemerkung:'',pdfSperre:true,kundeKennwort:'',sektionen:[],fotos:[]});
+    kopf:{auftrag:'',objektAdresse:'',messort:'',auftraggeber:'',haus:'',hausAdrNein:''},logger:null,tage:[],bemerkung:'',pdfSperre:true,kundeKennwort:'',sektionen:[],fotos:[]});
   _fsLzAusKarte(b,t,false);
   return b;
 }
@@ -15113,6 +15132,10 @@ function _openLangzeitmessung(existingIdx){
   const fest=(text,attr)=>{const e=document.createElement('div');e.style.cssText=FEST;e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
   const klein=(text,attr)=>{const e=document.createElement('div');e.style.cssText=KLEIN+'margin:4px 0 8px;';e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
   const knopf=(text,attr,stil,fn)=>{const k=document.createElement('button');k.type='button';k.textContent=text;if(attr)k.setAttribute(attr,'1');k.style.cssText=KNOPF+(stil||'');k.onclick=fn;return k;};
+  /* F112: runder Auswahl-Knopf (Haus / Eingang) – gleiche Gestalt wie im Begehungsprotokoll */
+  const chip=(text,an,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;
+    b.style.cssText='padding:8px 14px;border-radius:16px;font-size:var(--fs14,14px);cursor:pointer;font-family:inherit;min-height:var(--fsh,40px);border:2px solid '+(an?FS_FARBE:'var(--border)')+';background:'+(an?'rgba(31,95,139,.18)':'var(--bg3)')+';color:var(--text);font-weight:'+(an?'700':'400')+';';
+    b.onclick=fn;return b;};
   const eingabe=(wert,platz,attr,fn)=>{const e=document.createElement('input');e.type='text';e.value=wert||'';e.placeholder=platz||'';e.autocomplete='off';e.setAttribute('data-fs-lz',attr);e.style.cssText=FELD;e.oninput=()=>{fn(e.value);scheduleSave();};return e;};
   const bild=(svg,attr)=>{const k=document.createElement('div');k.setAttribute(attr,'1');k.style.cssText='background:#ffffff;border:1px solid var(--border);border-radius:8px;padding:6px 4px;margin:4px 0 8px;max-width:860px;';k.innerHTML=svg;return k;};
   const kopfzeile=()=>{hdrS.textContent=[bericht.kopf.auftrag,bericht.kopf.messort].filter(Boolean).join(' · ')||t.adresse||t.title||'';statusEl.textContent=_fsLzStatusText(bericht);};
@@ -15154,8 +15177,61 @@ function _openLangzeitmessung(existingIdx){
 
     /* ── ① Ort ── */
     const s1=abschnitt('① Ort','data-fs-lz-ort');
+    const karte=currentTask()||t;
+    {
+      /* F112: Auftraggeber als Auswahl – wie „Vor Ort“ im Begehungsprotokoll */
+      const sel=document.createElement('select');sel.style.cssText=FELD;sel.setAttribute('data-fs-lz-auftraggeber','1');
+      const akt=String(bericht.kopf.auftraggeber||'').trim(),liste=_fsAuftraggeberWahl(karte);
+      if(akt&&liste.indexOf(akt)<0)liste.unshift(akt);
+      const opt=(wert,text)=>{const o=document.createElement('option');o.value=wert;o.textContent=text;sel.appendChild(o);};
+      if(!akt)opt('','– Auftraggeber wählen –');
+      liste.forEach(n=>opt(n,n));
+      opt('__frei','✎ anderen Auftraggeber eintippen …');
+      sel.value=akt;
+      sel.onchange=()=>{
+        if(sel.value==='__frei'){const n=_fsEingabe('Auftraggeber',akt,bericht);if(n!==null&&String(n).trim()){bericht.kopf.auftraggeber=String(n).replace(/\s+/g,' ').trim();scheduleSave();}neu();return;}
+        bericht.kopf.auftraggeber=sel.value;scheduleSave();
+      };
+      s1.appendChild(zeile('Auftraggeber',sel));
+    }
     s1.appendChild(zeile('Auftrag',eingabe(bericht.kopf.auftrag,'aus der Karte','auftrag',v=>{bericht.kopf.auftrag=v;kopfzeile();})));
     s1.appendChild(zeile('Objekt',eingabe(bericht.kopf.objektAdresse,'aus der Karte','objektAdresse',v=>{bericht.kopf.objektAdresse=v;})));
+    {
+      /* Haus / Eingang: Knöpfe aus den Hausnummern der Karte, dazu „✎ andere …“; die Objekt-Adresse ändert sich NIE von selbst – nur über „Übernehmen“ */
+      const kp=bericht.kopf,tokens=_fsHausTokens(kp.haus),vor=_fsHausChips(bericht,karte),alle=vor.concat(tokens.filter(x=>vor.indexOf(x)<0));
+      const setze=nv=>{kp.haus=nv.join(' · ');scheduleSave();neu();};
+      const cw=document.createElement('div');cw.setAttribute('data-fs-haus','1');cw.style.cssText='display:flex;flex-wrap:wrap;gap:6px;';
+      alle.forEach(x=>{const gew=tokens.indexOf(x)>=0,c=chip(x,gew,()=>setze(_fsHausToggle(alle,tokens,x)));c.setAttribute('data-fs-haus-chip',x);c.setAttribute('aria-pressed',gew?'true':'false');cw.appendChild(c);});
+      const fr=chip('✎ andere …',false,()=>{
+        const n=_fsEingabe('Haus / Eingang – z. B. „9 – Eingang links“ oder „Hinterhaus“','',bericht);
+        if(n===null)return;
+        const c=String(n).replace(/\s*·\s*/g,' ').replace(/\s+/g,' ').trim();
+        if(c)setze(tokens.indexOf(c)>=0?tokens:tokens.concat([c]));
+      });
+      fr.setAttribute('data-fs-haus-frei','1');fr.style.borderStyle='dashed';cw.appendChild(fr);
+      s1.appendChild(zeile('Haus / Eingang',cw));
+      const ang=_fsHausAngebot(bericht,karte);
+      if(ang){
+        const a=document.createElement('div');a.setAttribute('data-fs-haus-angebot','1');
+        a.style.cssText='margin:0 0 10px;padding:9px 12px;border-radius:10px;border:2px solid '+FS_FARBE+';background:rgba(31,95,139,.12);font-size:var(--fs13,13px);color:var(--text);';
+        const tx=document.createElement('div');tx.appendChild(document.createTextNode(ang.text+' '));
+        const bf=document.createElement('b');bf.textContent=ang.neu;tx.appendChild(bf);
+        const bt=document.createElement('div');bt.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
+        const ja=chip('Übernehmen',true,()=>{kp.objektAdresse=ang.neu;scheduleSave();neu();});ja.setAttribute('data-fs-haus-ja','1');
+        const nein=chip('Nein, so lassen',false,()=>{kp.hausAdrNein=kp.haus;scheduleSave();neu();});nein.setAttribute('data-fs-haus-nein','1');
+        bt.append(ja,nein);a.append(tx,bt);s1.appendChild(a);
+      }
+    }
+    {
+      /* „↻ Aus der Karte neu holen“: füllt Leeres; steht im Protokoll etwas anderes als an der Karte, wird vorher gefragt – nie still überschreiben */
+      const z=document.createElement('div');z.style.cssText='margin:0 0 10px;';
+      z.appendChild(knopf('↻ Aus der Karte neu holen','data-fs-auskarte','',()=>{
+        const res=_fsLzAusKarteHolen(bericht,currentTask()||t,txt=>_fsFrage(txt,bericht));
+        scheduleSave();neu();
+        toast((res.ergaenzt+res.uebernommen)>0?'✓ Aus der Karte übernommen':(res.abweichungen.length?'Alles bleibt, wie es im Protokoll steht':'Alles wie in der Karte'),'info',3000);
+      }));
+      s1.appendChild(z);
+    }
     s1.appendChild(zeile('Messort (Raum, Stelle)',eingabe(bericht.kopf.messort,'z. B. Schlafzimmer, Innenwand, 1,5 m über dem Boden','messort',v=>{bericht.kopf.messort=v;kopfzeile();})));
     {
       const fw=document.createElement('div');
@@ -15429,7 +15505,7 @@ async function _fsLzPdfDoc(bericht,task,D,sperre){
   doc.setFontSize(9);doc.setFont('helvetica','normal');
   doc.text([k.objektAdresse||t.adresse||'',bericht.datum?'Protokoll vom '+bericht.datum:''].filter(Boolean).join(' · '),M,17);
   y=26;doc.setTextColor(0,0,0);
-  zwei([['Auftrag',k.auftrag||'–'],['Objekt',k.objektAdresse||t.adresse||'–'],['Messort',k.messort||'–']]);
+  zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,t.adresse)||'–'],['Messort',k.messort||'–']]);
   kap('Messung');zwei(_fsLzMessungZeilen(bericht,D));
   kap('Ergebnis');
   {
@@ -15651,7 +15727,7 @@ function _fsLzKundeInnen(bericht,D,firma,fotos){
   o.push('<div class="kundenkopf">'+((f.zeile1||f.zeile2||f.zeile3)?'<div class="briefkopf"><b>'+H(f.zeile1||'')+'</b>'+H([f.zeile2,f.zeile3].filter(Boolean).join(' · '))+'</div>':'')+'<h1>Langzeitmessung Raumklima</h1>'
     +'<p>Hier sehen Sie alle Messwerte der Langzeitmessung. Fahren Sie mit der Maus über die Kurven, dann erscheinen die genauen Werte. In der <a href="#tagansicht">Tagesansicht</a> können Sie jeden Messtag einzeln ansehen. Die Datei funktioniert ohne Internet und lässt sich ausdrucken.</p></div>');
   /* Seite 1 */
-  o.push('<div class="papier">'+kopf(1)+zwei([['Auftrag',k.auftrag||'–'],['Objekt',k.objektAdresse||'–'],['Messort',k.messort||'–']]));
+  o.push('<div class="papier">'+kopf(1)+zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,'')||'–'],['Messort',k.messort||'–']]));
   o.push('<h4>Messung</h4>'+zwei(_fsLzMessungZeilen(bericht,D)));
   o.push('<h4>Ergebnis</h4><table class="tab"><tr><th>Größe</th><th>Niedrigster Wert</th><th>Höchster Wert</th><th>Mittelwert</th></tr>'
     +_fsLzErgebnisZeilen(A).map(x=>'<tr><td><span class="pkt" style="background:'+x.farbe+'"></span>'+H(x.name)+(x.berechnet?' <span class="klein">(berechnet)</span>':'')+'</td><td>'+H(x.min)+' <span class="klein">'+H(x.minZeit)+'</span></td><td>'+H(x.max)+' <span class="klein">'+H(x.maxZeit)+'</span></td><td>'+H(x.mittel)+'</td></tr>').join('')+'</table>');
@@ -15796,11 +15872,11 @@ async function _fsLzKundeErstellen(bericht,task){
    dann „baue Aufstellprotokoll“). Drei Blätter: 1 Aufstellen · 2 Abholung (wird später ausgefüllt) · 3 Datenschutz-Hinweise zum Behalten; dazu die
    Einverständnis als eigene Seite. Nur Feststellungen – keine Bewertung.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='aufstell' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege des
-   Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll und Langzeitmessung). kopf{auftrag, objektAdresse, wohnung, auftraggeber, bewohner, bewohnerTel,
-   bewohnerMail, anwesend} · geraet{name, serie, takt, startDatum, startUhr, rec, dauerTage, abholung} · ort{raum, stelle, hoehe, abstAussenwand,
+   Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll und Langzeitmessung). kopf{auftrag, objektAdresse, haus, hausAdrNein, wohnung, auftraggeber, bewohner, bewohnerTel,
+   bewohnerMail, anwesend (alter Freitext, bleibt lesbar), anwesende[{name, rolle}] (F112)} · geraet{name, serie, takt, startDatum, startUhr, rec, dauerTage, abholung} · ort{raum, stelle, hoehe, abstAussenwand,
    abstHeizkoerper, abstFenster, sonne} · raum{temp, feuchte, uhr, thermostat, heizkoerper, fenster, sonst} · besprochen{schlüssel:true} ·
    einverstaendnis{von, bis} · unterschriftBewohner / unterschriftSv {striche, v, name, zeit} · unterschriftOrt, unterschriftDatum ·
-   abholung{datum, uhr, anwesend, stelle, stelleText, verstellt, verstelltText, rec, temp, feuchte, datei, dateiName, gestoppt, gestopptUhr, angaben, sonst} ·
+   abholung{datum, uhr, anwesend, anwesende[{name, rolle}], stelle, stelleText, verstellt, verstelltText, rec, temp, feuchte, datei, dateiName, gestoppt, gestopptUhr, angaben, sonst} ·
    datenschutz{frist, behoerde, gerichtsauftrag, gericht, grundlage, stand} · fotos[] (je Foto apTeil 'aufstellen' | 'abholung') · mieterDriveId/mieterName.
    ⛔ Der Bewohner bekommt NUR die Einverständnis und die Datenschutz-Hinweise (ein eigenes PDF) – nie das Aufstellprotokoll. Die Mail wird nur
      vorbereitet: PAM Desktop öffnet sein Fenster „✉ Dokument senden“ mit der Adresse des Bewohners und dem PDF; abgeschickt wird von Hand.
@@ -15876,10 +15952,19 @@ function _fsApZeitraumNachziehen(b,altStart,altAbholung){
 
 /* ── Was die Karte hergibt ── */
 /* Die Bewohner zur Auswahl: Kontakte mit Rolle „Mieter“. Bei einer Firma zählt die Person (Feld „Ansprechpartner“). */
-function _fsApMieter(t){
+function _fsApKontakte(t,rolle){
   const l=(t&&Array.isArray(t.kontakte))?t.kontakte:[];
-  return l.filter(k=>k&&String(k.rolle||'')==='mieter'&&(_fsApKurz(k.ansprechpartner)||_fsApKurz(k.name))).map(k=>({
+  return l.filter(k=>k&&String(k.rolle||'')===rolle&&(_fsApKurz(k.ansprechpartner)||_fsApKurz(k.name))).map(k=>({
     name:_fsApKurz(k.ansprechpartner)||_fsApKurz(k.name),lage:_fsApKurz(k.lage),tel:_fsApKurz(k.tel||k.tel2),mail:_fsApKurz(k.email)}));
+}
+function _fsApMieter(t){return _fsApKontakte(t,'mieter');}
+function _fsApEigentuemer(t){return _fsApKontakte(t,'eigentuemer');}
+/* F112: Wen man als Bewohner wählen kann. Die Mieter der Karte; hat sie keinen Mieter, die Eigentümer (die wohnen oft selbst dort).
+   ⛔ Nichts davon wird von selbst gewählt, wenn es mehrere gibt – die Hausverwaltung und der Auftraggeber kommen nie in Frage.
+   art: 'mieter' | 'eigentuemer' | '' (niemand zur Auswahl). */
+function _fsApBewohnerAngebot(t){
+  const m=_fsApMieter(t);if(m.length)return {art:'mieter',liste:m};
+  const e=_fsApEigentuemer(t);return {art:e.length?'eigentuemer':'',liste:e};
 }
 function _fsApMieterGewaehlt(b,p){return !!b&&!!b.kopf&&!!p&&_fsApKurz(b.kopf.bewohner)===p.name;}
 function _fsApMieterSetzen(b,p){
@@ -15899,6 +15984,63 @@ function _fsApAusKarte(b,t,alles){
   const v=_fsApKarte(t);let n=0;
   ['auftrag','objektAdresse','auftraggeber'].forEach(k=>{const neu=_fsApKurz(v[k]),alt=_fsApKurz(b.kopf[k]);if(neu&&neu!==alt&&(alles===true||alt==='')){b.kopf[k]=neu;n+=1;}});
   return n;
+}
+/* F112: „↻ Aus der Karte neu holen“. Leere Felder werden gefüllt; steht im Protokoll etwas ANDERES als an der Karte, wird vorher gefragt –
+   ⛔ nie still überschreiben (die Objekt-Adresse mit dem gewählten Haus zum Beispiel). Reine Rechnung: frage(text) liefert true oder false. */
+const FS_AP_KARTENFELDER=[['auftrag','Auftrag'],['objektAdresse','Objekt (Anschrift)'],['auftraggeber','Auftraggeber']];
+function _fsApAbweichungen(b,t){
+  if(!b||!b.kopf)return [];
+  const v=_fsApKarte(t);
+  return FS_AP_KARTENFELDER.map(f=>({key:f[0],name:f[1],alt:_fsApKurz(b.kopf[f[0]]),neu:_fsApKurz(v[f[0]])})).filter(x=>x.alt&&x.neu&&x.alt!==x.neu);
+}
+function _fsApAusKarteHolen(b,t,frage){
+  if(!b||!b.kopf)return {ergaenzt:0,uebernommen:0,abweichungen:[]};
+  const ergaenzt=_fsApAusKarte(b,t,false),ab=_fsApAbweichungen(b,t);
+  let uebernommen=0;
+  if(ab.length&&typeof frage==='function'&&frage('Diese Angaben weichen von der Karte ab:\n\n'+ab.map(x=>x.name+'\n   im Protokoll: '+x.alt+'\n   in der Karte: '+x.neu).join('\n\n')+'\n\nOK = aus der Karte übernehmen\nAbbrechen = so lassen')===true){
+    ab.forEach(x=>{b.kopf[x.key]=x.neu;});uebernommen=ab.length;
+  }
+  return {ergaenzt:ergaenzt,uebernommen:uebernommen,abweichungen:ab};
+}
+/* F112: Haus / Eingang hinter der Anschrift („… · Haus 9“) – dieselbe Schreibweise wie in den anderen Protokollen */
+function _fsApHausZusatz(k){return (typeof _fsHausText==='function')?_fsHausText(k&&k.haus):'';}
+function _fsApObjektMitHaus(k,adresseKarte){return [_fsApKurz(k&&k.objektAdresse)||_fsApKurz(adresseKarte),_fsApHausZusatz(k)].filter(Boolean).join(' · ');}
+/* F112: „Anwesend“ als echte Liste – je Person ein Eintrag {name, rolle}, getrennt für das Aufstellen (kopf.anwesende) und die Abholung (abholung.anwesende).
+   Die Auswahl kommt aus den Kontakten der Karte (bei einer Firma die Person), dazu du selbst. Hat eine Person mehrere Rollen an der Karte,
+   gewinnt Mieter vor Eigentümer vor allem anderen – die Auswahl im Begehungsprotokoll nimmt die erste Zeile und zeigte „Vertreter“ statt „Mieterin“. */
+const FS_AP_ROLLENRANG={mieter:3,eigentuemer:2};
+function _fsApRolleZu(k,name){
+  const r=((typeof FS_B2_KONTAKTROLLEN!=='undefined')?FS_B2_KONTAKTROLLEN[k&&k.rolle]:'')||'';
+  if(/^Frau\b/i.test(name)){if(r==='Mieter')return 'Mieterin';if(r==='Eigentümer')return 'Eigentümerin';}
+  return r;
+}
+function _fsApPersonenWahl(t,ich){
+  const l=(t&&Array.isArray(t.kontakte))?t.kontakte:[],aus=[];
+  const finde=n=>aus.findIndex(x=>x.name.toLowerCase()===n.toLowerCase());
+  l.forEach(k=>{
+    if(!k)return;
+    const name=_fsApKurz(k.ansprechpartner)||_fsApKurz(k.name)||_fsApKurz(k.firma);
+    if(!name)return;
+    const rang=FS_AP_ROLLENRANG[String(k.rolle||'')]||1,i=finde(name);
+    if(i<0)aus.push({name:name,rolle:_fsApRolleZu(k,name),rang:rang});
+    else if(rang>aus[i].rang)aus[i]={name:aus[i].name,rolle:_fsApRolleZu(k,name),rang:rang};
+  });
+  const me=_fsApKurz(ich);
+  if(me&&finde(me)<0)aus.push({name:me,rolle:(typeof _fsBgMerkRolle==='function')?_fsBgMerkRolle():'',rang:0});
+  return aus.map(x=>({name:x.name,rolle:x.rolle}));
+}
+/* Die Zeilen für das PDF: „Name – Rolle“, eine je Person. Ohne Liste der alte Freitext (er wird nie still gelöscht). */
+function _fsApAnwesendZeilen(teil){
+  const l=(teil&&Array.isArray(teil.anwesende))?teil.anwesende.filter(p=>p&&_fsApKurz(p.name)):[];
+  if(l.length)return l.map(p=>_fsApKurz(p.name)+(_fsApKurz(p.rolle)?' – '+_fsApKurz(p.rolle):''));
+  const alt=_fsApKurz(teil&&teil.anwesend);
+  return alt?[alt]:[];
+}
+function _fsApAnwesendText(teil){return _fsApAnwesendZeilen(teil).join('\n');}
+/* Die Liste hat keine Person mit Namen – und der alte Freitext steht noch da: dann zeigt das Formular ihn als Hinweis zum Übernehmen */
+function _fsApAltAnwesend(teil){
+  const l=(teil&&Array.isArray(teil.anwesende))?teil.anwesende:[];
+  return l.some(p=>p&&_fsApKurz(p.name))?'':_fsApKurz(teil&&teil.anwesend);
 }
 /* Seriennummer des Loggers: zuletzt getippt (je Gerät gemerkt), sonst aus einer Langzeitmessung an derselben Karte */
 function _fsApSerieVorschlag(t){
@@ -15929,7 +16071,7 @@ function _fsApSignGueltig(u){return !!u&&typeof u==='object'&&Array.isArray(u.st
 function _fsApVervollstaendigen(b){
   if(!b)return b;
   const teil=(name,felder)=>{if(!b[name]||typeof b[name]!=='object'||Array.isArray(b[name]))b[name]={};felder.forEach(f=>{b[name][f]=_fsApText(b[name][f]);});return b[name];};
-  teil('kopf',['auftrag','objektAdresse','wohnung','auftraggeber','bewohner','bewohnerTel','bewohnerMail','anwesend']);
+  teil('kopf',['auftrag','objektAdresse','haus','hausAdrNein','wohnung','auftraggeber','bewohner','bewohnerTel','bewohnerMail','anwesend']);
   const g=teil('geraet',['name','serie','takt','startDatum','startUhr','rec','dauerTage','abholung']);
   if(!g.name)g.name=FS_AP_GERAET;if(!_fsApKurz(g.takt))g.takt=FS_AP_TAKT;if(!_fsApKurz(g.dauerTage))g.dauerTage=FS_AP_TAGE;
   if(FS_AP_JANEIN.indexOf(g.rec)<0)g.rec='';
@@ -15943,6 +16085,8 @@ function _fsApVervollstaendigen(b){
   const a=teil('abholung',['datum','uhr','anwesend','stelle','stelleText','verstellt','verstelltText','rec','temp','feuchte','datei','dateiName','gestoppt','gestopptUhr','angaben','sonst']);
   ['stelle','verstellt','rec'].forEach(f=>{if(FS_AP_JANEIN.indexOf(a[f])<0)a[f]='';});
   ['datei','gestoppt'].forEach(f=>{if(a[f]!=='ja')a[f]='';});
+  /* F112: die Listen „Anwesend“ – leer ergänzt (alte Protokolle haben nur den Freitext, der bleibt stehen); jeder Eintrag {name, rolle} */
+  [b.kopf,a].forEach(x=>{x.anwesende=(Array.isArray(x.anwesende)?x.anwesende:[]).filter(p=>p&&typeof p==='object'&&!Array.isArray(p)).map(p=>({name:_fsApText(p.name),rolle:_fsApText(p.rolle)}));});
   const d=teil('datenschutz',['frist','behoerde','gerichtsauftrag','gericht','grundlage','stand']);
   if(FS_AP_JANEIN.indexOf(d.gerichtsauftrag)<0)d.gerichtsauftrag='';
   ['unterschriftBewohner','unterschriftSv'].forEach(f=>{if(!_fsApSignGueltig(b[f]))b[f]=null;else{const u=b[f];u.name=_fsApText(u.name).slice(0,60);u.zeit=_fsApText(u.zeit);u.v=Math.max(0.2,Math.min(20,+u.v||3));}});
@@ -16024,8 +16168,8 @@ function _fsApWert(v,einheit){const s=_fsApKurz(v);return (s||'______')+(einheit
 function _fsApAufbau(b){
   const k=b.kopf,g=b.geraet,o=b.ort,r=b.raum,a=b.abholung,fn=_fsApFotoNummern(b),W=_fsApWert;
   const blatt1=[
-    {titel:'Auftrag',zeilen:[['Auftrag',_fsApKurz(k.auftrag)||'______'],['Objekt (Anschrift)',_fsApKurz(k.objektAdresse)||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],
-      ['Bewohner',[_fsApKurz(k.bewohner),_fsApKurz(k.bewohnerTel)?'Tel. '+_fsApKurz(k.bewohnerTel):''].filter(Boolean).join(' · ')||'______'],['Beim Aufstellen anwesend',_fsApKurz(k.anwesend)||'______']]},
+    {titel:'Auftrag',zeilen:[['Auftrag',_fsApKurz(k.auftrag)||'______'],['Auftraggeber',_fsApKurz(k.auftraggeber)||'______'],['Objekt (Anschrift)',_fsApObjektMitHaus(k,'')||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],
+      ['Bewohner',[_fsApKurz(k.bewohner),_fsApKurz(k.bewohnerTel)?'Tel. '+_fsApKurz(k.bewohnerTel):''].filter(Boolean).join(' · ')||'______'],['Beim Aufstellen anwesend',_fsApAnwesendText(k)||'______']]},
     {titel:'Gerät',zeilen:[['Gerät',[_fsApKurz(g.name)||FS_AP_GERAET,_fsApKurz(g.serie)?'Serien-Nr. '+_fsApKurz(g.serie):'Serien-Nr. ______'].join(' · ')],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten'],
       ['Gestartet','am '+W(g.startDatum)+' um '+W(g.startUhr)+' Uhr · Anzeige zeigt „Rec“: '+_fsApWahl(FS_AP_JANEIN,g.rec)],
       ['Geplante Dauer / Abholung',(_fsApKurz(g.dauerTage)||FS_AP_TAGE)+' Tage · Abholung am '+W(g.abholung)]]},
@@ -16037,7 +16181,7 @@ function _fsApAufbau(b){
   ];
   const jaNeinText=(wert,text,jaIstText)=>{const mitText=jaIstText?'ja':'nein';return _fsApWahl(FS_AP_JANEIN,wert)+((wert===mitText||!wert)?'    '+(jaIstText?'und zwar: ':'sondern: ')+(_fsApKurz(text)||'______'):'');};
   const blatt2=[
-    {titel:'Abholung',zeilen:[['Abgeholt','am '+W(a.datum)+' um '+W(a.uhr)+' Uhr'],['Anwesend',_fsApKurz(a.anwesend)||'______'],
+    {titel:'Abholung',zeilen:[['Abgeholt','am '+W(a.datum)+' um '+W(a.uhr)+' Uhr'],['Anwesend',_fsApAnwesendText(a)||'______'],
       ['Gerät an derselben Stelle',jaNeinText(a.stelle,a.stelleText,false)],['Gerät abgedeckt / verstellt',jaNeinText(a.verstellt,a.verstelltText,true)],
       ['Anzeige zeigt noch „Rec“',_fsApWahl(FS_AP_JANEIN,a.rec)],['Anzeige am Gerät',W(a.temp,'°C')+' · '+W(a.feuchte,'% rel. Feuchte')],
       ['Ausgelesen und Datei gesichert',(a.datei==='ja'?'[x] ':'[ ] ')+'ja    Dateiname '+(_fsApKurz(a.dateiName)||'______')],['Aufzeichnung gestoppt',(a.gestoppt==='ja'?'[x] ':'[ ] ')+'ja    um '+W(a.gestopptUhr)+' Uhr'],
@@ -16114,6 +16258,10 @@ function _openAufstellprotokoll(existingIdx){
   const fest=(text,attr)=>{const e=document.createElement('div');e.style.cssText=FEST;e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
   const klein=(text,attr)=>{const e=document.createElement('div');e.style.cssText=KLEIN+'margin:4px 0 8px;';e.textContent=text;if(attr)e.setAttribute(attr,'1');return e;};
   const knopf=(text,attr,stil,fn)=>{const k=document.createElement('button');k.type='button';k.textContent=text;if(attr)k.setAttribute(attr,'1');k.style.cssText=KNOPF+(stil||'');k.onclick=fn;return k;};
+  /* F112: runder Auswahl-Knopf (Haus, „＋ Person“) – gleiche Gestalt wie im Begehungsprotokoll */
+  const chip=(text,an,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;
+    b.style.cssText='padding:8px 14px;border-radius:16px;font-size:var(--fs14,14px);cursor:pointer;font-family:inherit;min-height:var(--fsh,40px);border:2px solid '+(an?FS_FARBE:'var(--border)')+';background:'+(an?'rgba(31,95,139,.18)':'var(--bg3)')+';color:var(--text);font-weight:'+(an?'700':'400')+';';
+    b.onclick=fn;return b;};
   /* Eingabefeld für obj[key]; art 'date' und 'time' speichern wie überall „TT.MM.JJJJ“ bzw. „hh:mm“ */
   const eingabe=(obj,key,platz,name,art,danach,breite)=>{
     const e=document.createElement('input');e.autocomplete='off';e.setAttribute('data-fs-ap',name);e.placeholder=platz||'';
@@ -16162,6 +16310,67 @@ function _openAufstellprotokoll(existingIdx){
   /* Foto aufnehmen und dem Blatt zuordnen (Aufstellort oder Abholung) – das Foto selbst legt die App ab wie bei den anderen Formularen */
   const fotoKnopf=(text,attr,teil,kamera,gitter)=>knopf(text,attr,'flex:1 1 140px;',()=>_wpMobFotoAufnehmen(bericht,gitter(),kamera,fotos=>{(Array.isArray(fotos)?fotos:[]).forEach(f=>{if(f)f.apTeil=teil;});scheduleSave();neu();}));
 
+  /* F112: „Anwesend“ als Liste – je Person ein Name (Auswahl aus den Kontakten der Karte, dazu du selbst) und eine Rolle (dieselbe Liste wie im Begehungsprotokoll).
+     teil = bericht.kopf (beim Aufstellen) oder bericht.abholung; name = 'aufstellen' | 'abholung'. Der alte Freitext (teil.anwesend) wird nie still gelöscht. */
+  const anwesendListe=(teil,name)=>{
+    const w=document.createElement('div');w.setAttribute('data-fs-ap-anwesende',name);
+    const ich=(typeof _fsBgMerkName==='function')?_fsBgMerkName():'';
+    const wl=_fsApPersonenWahl(currentTask()||t,ich);
+    const alt=_fsApAltAnwesend(teil);
+    if(alt){
+      const h=document.createElement('div');h.setAttribute('data-fs-ap-anwesend-alt',name);h.style.cssText=GELB+'margin-bottom:8px;';
+      const tx=document.createElement('div');tx.textContent='Früher als Text eingetragen: „'+alt+'“';
+      const bt=reihe(
+        knopf('Als Person übernehmen','data-fs-ap-alt-uebernehmen','',()=>{teil.anwesende.push({name:alt,rolle:''});teil.anwesend='';scheduleSave();neu();}),
+        knopf('Verwerfen','data-fs-ap-alt-verwerfen','',()=>{if(!_fsFrage('Den alten Text „'+alt+'“ verwerfen?',bericht))return;teil.anwesend='';scheduleSave();neu();}));
+      bt.style.marginTop='6px';h.append(tx,bt);w.appendChild(h);
+    }
+    teil.anwesende.forEach((p,pi)=>{
+      const row=document.createElement('div');row.style.cssText='display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) var(--fsh,40px);gap:6px;margin-bottom:6px;align-items:center;';
+      const ps=document.createElement('select');ps.style.cssText=FELD;ps.setAttribute('data-fs-ap-person',String(pi));
+      const nm=_fsApKurz(p.name);
+      const opts=[{w:'',t:'– Person wählen –'}].concat(wl.map(x=>({w:x.name,t:x.name+(x.rolle?' ('+x.rolle+')':'')})));
+      if(nm&&!wl.some(x=>x.name===nm))opts.push({w:nm,t:nm});
+      opts.push({w:'__frei',t:'✎ andere Person eintippen …'});
+      opts.forEach(x=>{const e=document.createElement('option');e.value=x.w;e.textContent=x.t;ps.appendChild(e);});
+      ps.value=nm;
+      ps.onchange=()=>{
+        if(ps.value==='__frei'){const n=_fsEingabe('Name der Person',nm,bericht);if(n!==null&&String(n).trim()){p.name=String(n).replace(/\s+/g,' ').trim();scheduleSave();}neu();return;}
+        p.name=ps.value;const x=wl.find(q=>q.name===ps.value);if(x&&x.rolle)p.rolle=x.rolle;scheduleSave();neu();
+      };
+      const rs=document.createElement('select');rs.style.cssText=FELD;rs.setAttribute('data-fs-ap-rolle',String(pi));
+      const rollen=FS_B2_ROLLEN.slice();if(_fsApKurz(p.rolle)&&rollen.indexOf(p.rolle)<0)rollen.push(p.rolle);
+      [{w:'',t:'– Rolle –'}].concat(rollen.map(r=>({w:r,t:r})),[{w:'__eigen',t:'✎ eigene Bezeichnung …'}]).forEach(x=>{const e=document.createElement('option');e.value=x.w;e.textContent=x.t;rs.appendChild(e);});
+      rs.value=_fsApKurz(p.rolle);
+      rs.onchange=()=>{
+        if(rs.value==='__eigen'){const r=_fsRolleEintippen(p.rolle);if(r){p.rolle=r;scheduleSave();}neu();return;}
+        p.rolle=rs.value;scheduleSave();neu();
+      };
+      const weg=knopf('✕','data-fs-ap-person-weg','padding:0;',()=>{if(nm&&!_fsFrage('„'+nm+'“ entfernen?',bericht))return;teil.anwesende.splice(pi,1);scheduleSave();neu();});
+      weg.setAttribute('aria-label','Person entfernen');weg.setAttribute('data-nr',String(pi));
+      row.append(ps,rs,weg);w.appendChild(row);
+    });
+    const chips=document.createElement('div');chips.style.cssText='display:flex;flex-wrap:wrap;gap:6px;padding-top:2px;';
+    chips.appendChild(chip('＋ Person',false,()=>{
+      teil.anwesende.push({name:'',rolle:''});scheduleSave();neu();
+      const e=body.querySelector('[data-fs-ap-anwesende="'+name+'"] [data-fs-ap-person="'+(teil.anwesende.length-1)+'"]');
+      if(e){try{e.scrollIntoView({block:'center'});}catch(x){}e.focus();}
+    }));
+    const ichGleich=n=>teil.anwesende.some(p=>_fsApKurz(p.name).toLowerCase()===n.toLowerCase());
+    if(!ich||!ichGleich(ich)){
+      const c=chip('＋ ich selbst',false,()=>{
+        let n=ich;
+        if(!n){const e=_fsEingabe('Dein Name (das Gerät merkt ihn sich)','',bericht);n=(e===null)?'':String(e).replace(/\s+/g,' ').trim();if(n&&typeof _fsBgMerkName==='function')_fsBgMerkName(n);}
+        if(!n)return;
+        if(!ichGleich(n))teil.anwesende.push({name:n,rolle:(typeof _fsBgMerkRolle==='function')?_fsBgMerkRolle():''});
+        scheduleSave();neu();
+      });
+      c.setAttribute('data-fs-ap-ich','1');chips.appendChild(c);
+    }
+    w.appendChild(chips);
+    return w;
+  };
+
   function _apRender(){
     body.innerHTML='';kopfzeile();
     const k=bericht.kopf,g=bericht.geraet,o=bericht.ort,r=bericht.raum,a=bericht.abholung,ev=bericht.einverstaendnis,ds=bericht.datenschutz;
@@ -16171,19 +16380,71 @@ function _openAufstellprotokoll(existingIdx){
     let anZeile=null;
     const anText=()=>_fsApKurz(k.bewohnerMail)?'An: '+_fsApKurz(k.bewohnerMail):'An: – der Bewohner hat keine E-Mail-Adresse. Dann „🖨 Ausdruck für den Mieter“ nehmen und beim nächsten Termin mitbringen.';
 
-    /* ── ① Auftrag und Personen ── */
-    const s1=abschnitt('① Auftrag und Personen','data-fs-ap-auftrag');
+    /* ── ① Vor Ort – Auftrag und Personen (F112: wie „Vor Ort“ im Begehungsprotokoll) ── */
+    const s1=abschnitt('① Vor Ort – Auftrag und Personen','data-fs-ap-auftrag');
+    const karte=currentTask()||t;
+    {
+      const sel=document.createElement('select');sel.style.cssText=FELD;sel.setAttribute('data-fs-ap-auftraggeber','1');
+      const akt=_fsApKurz(k.auftraggeber),liste=_fsAuftraggeberWahl(karte);
+      if(akt&&liste.indexOf(akt)<0)liste.unshift(akt);
+      const opt=(wert,text)=>{const o=document.createElement('option');o.value=wert;o.textContent=text;sel.appendChild(o);};
+      if(!akt)opt('','– Auftraggeber wählen –');
+      liste.forEach(n=>opt(n,n));
+      opt('__frei','✎ anderen Auftraggeber eintippen …');
+      sel.value=akt;
+      sel.onchange=()=>{
+        if(sel.value==='__frei'){const n=_fsEingabe('Auftraggeber',akt,bericht);if(n!==null&&String(n).trim()){k.auftraggeber=String(n).replace(/\s+/g,' ').trim();scheduleSave();}neu();return;}
+        k.auftraggeber=sel.value;scheduleSave();
+      };
+      s1.appendChild(zeile('Auftraggeber',sel));
+    }
     s1.appendChild(zeile('Auftrag',eingabe(k,'auftrag','aus der Karte','auftrag','',kopfzeile)));
     s1.appendChild(zeile('Objekt (Anschrift)',eingabe(k,'objektAdresse','aus der Karte','objektAdresse')));
+    {
+      /* Haus / Eingang: Knöpfe aus den Hausnummern der Karte, dazu „✎ andere …“; die Objekt-Adresse ändert sich NIE von selbst – nur über „Übernehmen“ */
+      const tokens=_fsHausTokens(k.haus),vor=_fsHausChips(bericht,karte),alle=vor.concat(tokens.filter(x=>vor.indexOf(x)<0));
+      const setze=nv=>{k.haus=nv.join(' · ');scheduleSave();neu();};
+      const cw=document.createElement('div');cw.setAttribute('data-fs-haus','1');cw.style.cssText='display:flex;flex-wrap:wrap;gap:6px;';
+      alle.forEach(x=>{const gew=tokens.indexOf(x)>=0,c=chip(x,gew,()=>setze(_fsHausToggle(alle,tokens,x)));c.setAttribute('data-fs-haus-chip',x);c.setAttribute('aria-pressed',gew?'true':'false');cw.appendChild(c);});
+      const fr=chip('✎ andere …',false,()=>{
+        const n=_fsEingabe('Haus / Eingang – z. B. „9 – Eingang links“ oder „Hinterhaus“','',bericht);
+        if(n===null)return;
+        const c=String(n).replace(/\s*·\s*/g,' ').replace(/\s+/g,' ').trim();
+        if(c)setze(tokens.indexOf(c)>=0?tokens:tokens.concat([c]));
+      });
+      fr.setAttribute('data-fs-haus-frei','1');fr.style.borderStyle='dashed';cw.appendChild(fr);
+      s1.appendChild(zeile('Haus / Eingang',cw));
+      const ang=_fsHausAngebot(bericht,karte);
+      if(ang){
+        const a=document.createElement('div');a.setAttribute('data-fs-haus-angebot','1');
+        a.style.cssText='margin:0 0 10px;padding:9px 12px;border-radius:10px;border:2px solid '+FS_FARBE+';background:rgba(31,95,139,.12);font-size:var(--fs13,13px);color:var(--text);';
+        const tx=document.createElement('div');tx.appendChild(document.createTextNode(ang.text+' '));
+        const bf=document.createElement('b');bf.textContent=ang.neu;tx.appendChild(bf);
+        const bt=document.createElement('div');bt.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
+        const ja=chip('Übernehmen',true,()=>{k.objektAdresse=ang.neu;scheduleSave();neu();});ja.setAttribute('data-fs-haus-ja','1');
+        const nein=chip('Nein, so lassen',false,()=>{k.hausAdrNein=k.haus;scheduleSave();neu();});nein.setAttribute('data-fs-haus-nein','1');
+        bt.append(ja,nein);a.append(tx,bt);s1.appendChild(a);
+      }
+    }
+    {
+      /* „↻ Aus der Karte neu holen“: füllt Leeres; steht im Protokoll etwas anderes als an der Karte, wird vorher gefragt – nie still überschreiben */
+      const z=document.createElement('div');z.style.cssText='margin:0 0 10px;';
+      z.appendChild(knopf('↻ Aus der Karte neu holen','data-fs-auskarte','',()=>{
+        const res=_fsApAusKarteHolen(bericht,currentTask()||t,txt=>_fsFrage(txt,bericht));
+        scheduleSave();neu();
+        toast((res.ergaenzt+res.uebernommen)>0?'✓ Aus der Karte übernommen':(res.abweichungen.length?'Alles bleibt, wie es im Protokoll steht':'Alles wie in der Karte'),'info',3000);
+      }));
+      s1.appendChild(z);
+    }
     s1.appendChild(zeile('Wohnung / Lage',eingabe(k,'wohnung','z. B. 1. OG links','wohnung')));
     {
       const w=document.createElement('div');
-      const mieter=_fsApMieter(currentTask()||t);
+      const angebot=_fsApBewohnerAngebot(karte),mieter=angebot.liste;
       if(mieter.length){
-        const liste=document.createElement('div');liste.setAttribute('data-fs-ap-mieterliste','1');liste.style.cssText='display:flex;flex-direction:column;gap:6px;margin-bottom:8px;';
+        const liste=document.createElement('div');liste.setAttribute(angebot.art==='mieter'?'data-fs-ap-mieterliste':'data-fs-ap-eigentuemerliste','1');liste.style.cssText='display:flex;flex-direction:column;gap:6px;margin-bottom:8px;';
         mieter.forEach((p,i)=>{
           const an=_fsApMieterGewaehlt(bericht,p);
-          const b=document.createElement('button');b.type='button';b.setAttribute('data-fs-ap-mieter',String(i));b.setAttribute('data-an',an?'1':'0');
+          const b=document.createElement('button');b.type='button';b.setAttribute(angebot.art==='mieter'?'data-fs-ap-mieter':'data-fs-ap-eigentuemer',String(i));b.setAttribute('data-an',an?'1':'0');
           b.style.cssText='display:flex;gap:10px;align-items:center;width:100%;text-align:left;font-family:inherit;cursor:pointer;border-radius:10px;min-height:var(--fsh44,44px);padding:8px 12px;'+(an?'border:2px solid '+FS_FARBE+';background:'+FS_FARBE+';color:#fff;':'border:2px solid var(--border);background:var(--bg3);color:var(--text);');
           const m=document.createElement('span');m.textContent=an?'✓':'○';m.style.cssText='flex:0 0 auto;width:20px;text-align:center;font-weight:700;';
           const x=document.createElement('span');x.style.cssText='flex:1;min-width:0;';
@@ -16195,12 +16456,13 @@ function _openAufstellprotokoll(existingIdx){
           liste.appendChild(b);
         });
         w.appendChild(liste);
+        if(angebot.art==='eigentuemer')w.appendChild(klein('An der Karte steht kein Mieter. Wohnt der Eigentümer selbst dort, tippe ihn an – sonst bitte von Hand eintragen.','data-fs-ap-eigentuemerhinweis')); /* F112: nie von selbst gewählt */
       }else w.appendChild(klein('An der Karte steht kein Kontakt mit der Rolle „Mieter“ – bitte von Hand eintragen.','data-fs-ap-ohnemieter'));
       w.appendChild(reihe(eingabe(k,'bewohner','Name','bewohner','',null,'2 1 180px'),eingabe(k,'bewohnerTel','Telefon','bewohnerTel','',null,'1 1 130px'),eingabe(k,'bewohnerMail','E-Mail','bewohnerMail','',()=>{if(anZeile)anZeile.textContent=anText();},'2 1 180px')));
       w.appendChild(klein('Die Karte bleibt, wie sie ist. Was du hier änderst, gilt nur für dieses Protokoll.'));
       s1.appendChild(zeile('Bewohner',w));
     }
-    s1.appendChild(zeile('Beim Aufstellen anwesend',eingabe(k,'anwesend','','anwesend')));
+    s1.appendChild(zeile('Beim Aufstellen anwesend',anwesendListe(k,'aufstellen')));
     body.appendChild(s1);
 
     /* ── ② Gerät ── */
@@ -16333,7 +16595,7 @@ function _openAufstellprotokoll(existingIdx){
       if(abholAuf){
         const inn=document.createElement('div');inn.style.cssText='padding:0 12px 12px;';
         inn.appendChild(zeile('Abgeholt',reihe('am',eingabe(a,'datum','','abholDatum','date',kopfzeile,'1 1 150px'),'um',eingabe(a,'uhr','','abholUhr','time',null,'0 1 110px'),'Uhr',knopf('jetzt','data-fs-ap-abholjetzt','font-weight:400;',()=>{const j=jetzt();if(!j.datum)return;a.datum=j.datum;a.uhr=j.uhr;scheduleSave();neu();}))));
-        inn.appendChild(zeile('Anwesend',eingabe(a,'anwesend','','abholAnwesend')));
+        inn.appendChild(zeile('Anwesend',anwesendListe(a,'abholung')));
         inn.appendChild(zeile('Gerät an derselben Stelle',reihe(wahl(a,'stelle',FS_AP_JANEIN,'abholStelle'),a.stelle==='nein'?eingabe(a,'stelleText','sondern …','abholStelleText','',null,'1 1 180px'):null)));
         inn.appendChild(zeile('Gerät abgedeckt / verstellt',reihe(wahl(a,'verstellt',FS_AP_JANEIN,'abholVerstellt'),a.verstellt==='ja'?eingabe(a,'verstelltText','und zwar …','abholVerstelltText','',null,'1 1 180px'):null)));
         inn.appendChild(zeile('Anzeige zeigt noch „Rec“',wahl(a,'rec',FS_AP_JANEIN,'abholRec')));
@@ -16365,7 +16627,7 @@ function _openAufstellprotokoll(existingIdx){
         const inn=document.createElement('div');inn.style.cssText='padding:0 12px 12px;';
         const hin=document.createElement('div');hin.style.cssText=GELB+'margin-bottom:10px;';hin.textContent='Der Text des Datenschutz-Blatts ist ein Vorschlag und soll rechtlich geprüft werden. Was hier leer bleibt, steht gelb im PDF.';inn.appendChild(hin);
         const merken=()=>{_fsApDsMerken(ds);};
-        inn.appendChild(zeile('Auftraggeber (bekommt die Werte)',eingabe(k,'auftraggeber','aus der Karte','auftraggeber')));
+        inn.appendChild(klein('Der Auftraggeber, der die Werte bekommt, steht oben bei ① Vor Ort.','data-fs-ap-dsauftraggeber'));
         inn.appendChild(zeile('Aufbewahrungsfrist',eingabe(ds,'frist','Frist eintragen, z. B. „… Jahre nach Abschluss des Auftrags“','dsFrist','',merken)));
         inn.appendChild(zeile('Aufsichtsbehörde',eingabe(ds,'behoerde','zuständige Behörde eintragen','dsBehoerde','',merken)));
         inn.appendChild(zeile('Gerichtsauftrag',wahl(ds,'gerichtsauftrag',FS_AP_JANEIN,'dsGerichtsauftrag')));
@@ -16495,7 +16757,7 @@ async function _fsApPdfDoc(bericht,task,was){
     }
     kap('Einverständnis des Bewohners');
     absatz(_fsApSignGueltig(bericht.unterschriftBewohner)?'Unterschrieben'+((typeof _fsRaSignZeitText==='function'&&_fsRaSignZeitText(bericht.unterschriftBewohner))?' am '+_fsRaSignZeitText(bericht.unterschriftBewohner):'')+' – siehe Blatt „Einverständnis“.':'Noch nicht unterschrieben – siehe Blatt „Einverständnis“.',9,4.4,false);
-    doc.setFontSize(7.5);doc.setTextColor(110,110,120);platz(6);doc.text('Nur Feststellungen. Dieses Blatt bleibt in der Akte; der Bewohner bekommt die Einverständnis und die Datenschutz-Hinweise.',M,y+4);y+=7;schwarz();
+    doc.setFontSize(7.5);doc.setTextColor(110,110,120);platz(4);doc.text('Nur Feststellungen. Dieses Blatt bleibt in der Akte; der Bewohner bekommt die Einverständnis und die Datenschutz-Hinweise.',M,y+4);y+=7;schwarz();
 
     /* ── Blatt 2: Abholung (leer = Zettel zum Ausfüllen von Hand) ── */
     blatt('Blatt 2 – Abholung');
@@ -16518,7 +16780,7 @@ async function _fsApPdfDoc(bericht,task,was){
   blatt('Einverständnis');
   briefkopf();
   titel('Einverständnis zur Messung von Lufttemperatur und Luftfeuchte',nurMieter?'Ihr Exemplar':'');
-  zwei([['Auftrag',_fsApKurz(k.auftrag)||'______'],['Objekt (Anschrift)',objekt||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],['Bewohner',_fsApKurz(k.bewohner)||'______'],
+  zwei([['Auftrag',_fsApKurz(k.auftrag)||'______'],['Objekt (Anschrift)',_fsApObjektMitHaus(k,task&&task.adresse)||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],['Bewohner',_fsApKurz(k.bewohner)||'______'],
     ['Gerät',[_fsApKurz(g.name)||FS_AP_GERAET,_fsApKurz(g.serie)?'Serien-Nr. '+_fsApKurz(g.serie):''].filter(Boolean).join(' · ')],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten']]);
   y+=5;
   absatz(_fsApEinverstaendnisText(bericht),11.5,6,false);
