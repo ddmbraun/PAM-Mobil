@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F112';
+const PAM_FORMULARE_VERSION='F113';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -14782,14 +14782,14 @@ function _fsLzKurz(roh,A,datei){
     rohStart:A.rohStart,rohN:A.rohN,start:A.leer?null:A.start,ende:A.leer?null:A.ende,n:A.n,wegN:A.wegN,luecken:roh.luecken.length,
     kenn:A.leer?null:{t:k(A.kenn.t),h:k(A.kenn.h),a:k(A.kenn.a),d:k(A.kenn.d)},anstiege:A.leer?0:A.anstiege.liste.length};
 }
-/* Vorschlag aus der „Datenlogger-Beschreibung“ der App (z. B. „AB123 Küche Nordwand“): beginnt sie mit dem Auftrag der Karte oder mit einer Nummer,
-   ist das erste Wort der Auftrag und der Rest der Messort – sonst ist alles der Messort. Nur ein Vorschlag, eingesetzt wird erst auf einen Tipp. */
-function _fsLzVorschlag(beschreibung,auftragKarte){
+/* Vorschlag aus der „Datenlogger-Beschreibung“ der App: beginnt sie mit einem Auftrags-Kürzel (das erste Wort enthält eine Ziffer, z. B. „AB123 Küche“),
+   ist das erste Wort der Auftrag. F113: Der Messort kommt NICHT mehr aus dieser Beschreibung – dort steht oft die Adresse des Objekts („HvS 5b“); den Messort holt
+   die Langzeitmessung aus dem Aufstellprotokoll. Nur ein Vorschlag, eingesetzt wird erst auf einen Tipp. */
+function _fsLzVorschlag(beschreibung){
   const s=String(beschreibung||'').replace(/\s+/g,' ').trim();if(!s)return null;
-  const teile=s.split(' '),erstes=teile[0],karte=String(auftragKarte||'').toLowerCase();
-  const wieNummer=/\d/.test(erstes)&&/^[A-Za-zÄÖÜäöü0-9][A-Za-zÄÖÜäöü0-9\/_.-]{2,}$/.test(erstes);
-  if(teile.length>1&&((karte&&karte.indexOf(erstes.toLowerCase())>=0)||wieNummer))return {auftrag:erstes,messort:teile.slice(1).join(' ')};
-  return {auftrag:'',messort:s};
+  const teile=s.split(' '),erstes=teile[0];
+  if(teile.length>1&&/\d/.test(erstes)&&/^[A-Za-zÄÖÜäöü0-9][A-Za-zÄÖÜäöü0-9\/_.-]{2,}$/.test(erstes))return {auftrag:erstes};
+  return null;
 }
 /* ── F110: Kurven und Säulen. EIN Bild = Liste einfacher Teile; daraus wird SVG (Formular, Kundendatei) oder werden Striche im PDF – dieselbe Rechnung.
    Teile: ['l',x1,y1,x2,y2,farbe,breite] Linie · ['p',[[x,y],…],farbe,breite] Linienzug · ['t',x,y,text,anker(s|m|e),groesse,fett,farbe,hof] Text ·
@@ -14974,6 +14974,86 @@ function _fsLzAusKarteHolen(b,t,frage){
 }
 /* F112: Haus / Eingang hinter der Anschrift („… · Haus 9“) – dieselbe Schreibweise wie in den anderen Protokollen */
 function _fsLzObjektMitHaus(k,adresseKarte){return [String((k&&k.objektAdresse)||'').trim()||String(adresseKarte||'').trim(),(typeof _fsHausText==='function')?_fsHausText(k&&k.haus):''].filter(Boolean).join(' · ');}
+/* ── F113: Die Langzeitmessung nimmt Messort, Haus / Eingang und die Fotos vom Aufstellort aus dem Aufstellprotokoll DERSELBEN Karte.
+   Zuordnung über die Seriennummer des Loggers: PAM findet das Protokoll selbst; bei keinem oder mehreren Treffern wählt man aus einer Liste.
+   Gefüllt wird nur Leeres; steht schon etwas anderes da, wird vorher gefragt – ⛔ nie still überschreiben. Fotos: dieselbe Drive-Datei (keine Kopie), nie doppelt.
+   NICHT übernommen: Fotos der Abholung, Bewohner, Anwesende. Reine Rechnungen – die Prüfung führt sie aus. ── */
+function _fsLzSerieNorm(s){return String(s===undefined||s===null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,'');} /* Groß/Klein, Leerzeichen und Striche zählen nicht */
+function _fsLzApListe(t){return ((t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[]).filter(x=>x&&x.art==='aufstell');}
+function _fsLzApFinden(b,t){
+  const alle=_fsLzApListe(t),serie=_fsLzSerieNorm(b&&b.logger&&b.logger.serie);
+  return {alle:alle,serie:serie,treffer:serie?alle.filter(a=>_fsLzSerieNorm((a.geraet||{}).serie)===serie):[]};
+}
+/* Welches Aufstellprotokoll? art: 'keins' (an der Karte gibt es keins) · 'eins' (ap; passt=false: die Seriennummern sind verschieden) · 'liste' (liste = zur Auswahl).
+   selbst=true (gleich nach dem Einlesen der Logger-Datei): nur EIN Treffer über die Seriennummer gilt als gefunden – sonst die Liste. */
+function _fsLzApWahl(b,t,selbst){
+  const f=_fsLzApFinden(b,t);
+  if(!f.alle.length)return {art:'keins',liste:[]};
+  if(f.treffer.length===1)return {art:'eins',ap:f.treffer[0],passt:true,liste:[]};
+  if(!selbst&&f.alle.length===1){const ap=f.alle[0],s=_fsLzSerieNorm((ap.geraet||{}).serie);return {art:'eins',ap:ap,passt:!f.serie||!s||s===f.serie,liste:[]};}
+  return {art:'liste',liste:f.treffer.length>1?f.treffer:f.alle};
+}
+/* Messort als Satz: „Schlafzimmer, Innenwand, 150 cm über dem Boden“ (Raum, Stelle, Höhe aus dem Aufstellprotokoll) */
+function _fsLzApMessort(ap){
+  const o=(ap&&ap.ort)||{},k=s=>String(s===undefined||s===null?'':s).replace(/\s+/g,' ').trim(),h=k(o.hoehe).replace(/\s*cm$/i,'');
+  return [k(o.raum),k(o.stelle),h?h+' cm über dem Boden':''].filter(Boolean).join(', ');
+}
+const FS_LZ_APFELDER=[['messort','Messort'],['haus','Haus / Eingang']];
+function _fsLzApWerte(ap){return {messort:_fsLzApMessort(ap),haus:String((ap&&ap.kopf&&ap.kopf.haus)||'').replace(/\s+/g,' ').trim()};}
+function _fsLzApAbweichungen(b,ap){
+  if(!b||!b.kopf||!ap)return [];
+  const v=_fsLzApWerte(ap);
+  return FS_LZ_APFELDER.map(f=>({key:f[0],name:f[1],alt:String(b.kopf[f[0]]||'').trim(),neu:v[f[0]]})).filter(x=>x.alt&&x.neu&&x.alt!==x.neu);
+}
+/* Fotos vom Aufstellort mit ✓ – so zählt auch das Aufstellprotokoll selbst (alles außer „Abholung“) */
+function _fsLzApFotos(ap){return ((ap&&Array.isArray(ap.fotos))?ap.fotos:[]).filter(f=>f&&f.inReport===true&&f.apTeil!=='abholung');}
+function _fsLzApFotosNehmen(b,ap){
+  const r={neu:0,schonDa:0,ohneDrive:0};
+  if(!b)return r;
+  if(!Array.isArray(b.fotos))b.fotos=[];
+  const ids=x=>[x&&x.driveId,x&&x.editedDriveId].filter(Boolean).map(String);
+  _fsLzApFotos(ap).forEach(f=>{
+    const mine=ids(f);
+    if(!f.driveId){r.ohneDrive+=1;return;} /* noch nicht in Drive (Handy ohne Netz) – darauf kann das Protokoll nicht verweisen */
+    if(b.fotos.some(x=>ids(x).some(i=>mine.indexOf(i)>=0))){r.schonDa+=1;return;}
+    const e={driveId:String(f.driveId),name:f.name||'Foto',inReport:true,localUrl:null};
+    const th=f.thumbnail||'';if(th&&String(th).slice(0,5)!=='blob:')e.thumbnail=th;
+    if(f.editedDriveId){e.editedDriveId=f.editedDriveId;if(f.editedName)e.editedName=f.editedName;}
+    if(f.caption)e.caption=f.caption;
+    b.fotos.push(e);r.neu+=1;
+  });
+  return r;
+}
+/* Holt aus dem Aufstellprotokoll ap. frage(text) liefert true oder false. Gibt zurück, was gefüllt wurde. */
+function _fsLzAusApHolen(b,ap,frage){
+  const res={ergaenzt:[],uebernommen:[],abweichungen:[],fotos:{neu:0,schonDa:0,ohneDrive:0}};
+  if(!b||!b.kopf||!ap)return res;
+  const v=_fsLzApWerte(ap);
+  FS_LZ_APFELDER.forEach(f=>{if(v[f[0]]&&String(b.kopf[f[0]]||'').trim()===''){b.kopf[f[0]]=v[f[0]];res.ergaenzt.push(f[1]);}});
+  res.abweichungen=_fsLzApAbweichungen(b,ap);
+  if(res.abweichungen.length&&typeof frage==='function'&&frage('Diese Angaben weichen vom Aufstellprotokoll ab:\n\n'+res.abweichungen.map(x=>x.name+'\n   im Protokoll: '+x.alt+'\n   im Aufstellprotokoll: '+x.neu).join('\n\n')+'\n\nOK = aus dem Aufstellprotokoll übernehmen\nAbbrechen = so lassen')===true){
+    res.abweichungen.forEach(x=>{b.kopf[x.key]=x.neu;res.uebernommen.push(x.name);});
+  }
+  res.fotos=_fsLzApFotosNehmen(b,ap);
+  return res;
+}
+/* Eine Zeile, die sagt, was geschehen ist – nichts geschieht ohne dass es dasteht */
+function _fsLzApZeile(res,ap){
+  const g=(ap&&ap.geraet)||{},s=String(g.serie||'').trim(),wo='Aus dem Aufstellprotokoll'+(s?' (Serien-Nr. '+s+')':'');
+  const teile=res.ergaenzt.concat(res.uebernommen),nf=res.fotos.neu;
+  if(nf)teile.push(nf+(nf===1?' Foto':' Fotos'));
+  let z=teile.length?wo+' übernommen: '+teile.join(', ')+'.':(res.abweichungen.length?wo+': alles bleibt, wie es im Protokoll steht.':wo+': nichts Neues.');
+  const od=res.fotos.ohneDrive;
+  if(od)z+=' '+od+(od===1?' Foto liegt':' Fotos liegen')+' noch nicht in Drive und '+(od===1?'fehlt':'fehlen')+' hier.';
+  return z;
+}
+/* Ein Aufstellprotokoll in der Auswahlliste: „vom 02.12.2026 · Serien-Nr. 12345678 · Schlafzimmer · Start 02.12.2026“ */
+function _fsLzApKurzText(ap){
+  const g=(ap&&ap.geraet)||{},o=(ap&&ap.ort)||{},k=s=>String(s===undefined||s===null?'':s).replace(/\s+/g,' ').trim();
+  return [k(ap&&ap.datum)?'vom '+k(ap.datum):'',k(g.serie)?'Serien-Nr. '+k(g.serie):'keine Serien-Nr.',k(o.raum),k(g.startDatum)?'Start '+k(g.startDatum):''].filter(Boolean).join(' · ');
+}
+/* Die Bereiche der Langzeitmessung zum Zuklappen (F113) – gemerkt je Gerät, nicht am Protokoll */
+const FS_LZ_BEREICHE=['ort','datei','geraet','ergebnis','tag','fest','ausgabe'];
 function _fsLzNeuerBericht(t){
   const h=new Date(),p=n=>('0'+n).slice(-2);
   const b=_fsLzVervollstaendigen({id:'lz_'+Date.now(),vorlage:'wartungsprotokoll',art:'langzeit',titel:FS_LZ_TITEL,datum:p(h.getDate())+'.'+p(h.getMonth()+1)+'.'+h.getFullYear(),createdAt:h.toISOString(),
@@ -15116,12 +15196,51 @@ function _openLangzeitmessung(existingIdx){
   const KLEIN='font-size:var(--fs12,12px);color:var(--text2);line-height:1.4;';
   /* nur im offenen Formular, nichts davon wird gespeichert */
   let dateien=null,dateienOben=false,ordnerFehlt=false,listeLaedt=false,listeFehler='',datenLaedt=false,datenFehler='',tagNr=-1,kwZeigen=false;
+  let apListe=null,apInfo=''; /* F113: Auswahlliste der Aufstellprotokolle und die Zeile „Aus dem Aufstellprotokoll übernommen: …“ – nur im offenen Formular */
   const D=()=>_fsLzDaten.get(bericht.id)||null;
 
-  const abschnitt=(titel,attr)=>{
+  /* F113: jeder Bereich lässt sich zuklappen. Gemerkt je GERÄT im Browser-Speicher (wie im Begehungsprotokoll), NICHT am Protokoll – sonst käme es aufs andere Gerät mit.
+     Das PDF zeigt immer alles. Standard: alles aufgeklappt. Zugeklappt steht neben der Überschrift eine Kurzfassung (auch was noch fehlt). */
+  const istZu=k=>_fsZuLesen(bericht.id).indexOf('b:'+k)>=0;
+  const abschnitt=(titel,attr,k,kurzFn)=>{
     const s=document.createElement('div');s.style.cssText='padding:14px 14px 4px;';if(attr)s.setAttribute(attr,'1');
-    const h=document.createElement('div');h.style.cssText='font-size:var(--fs13,13px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');border-left:4px solid '+FS_FARBE+';padding-left:8px;margin-bottom:8px;';h.textContent=titel;
+    const zu=!!k&&istZu(k);
+    const h=document.createElement(k?'button':'div');
+    h.style.cssText='font-size:var(--fs13,13px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');border-left:4px solid '+FS_FARBE+';padding-left:8px;margin-bottom:8px;'
+      +(k?'display:flex;align-items:center;gap:8px;width:100%;text-align:left;cursor:pointer;font-family:inherit;background:transparent;border-top:none;border-right:none;border-bottom:none;border-radius:0;min-height:var(--fsh,40px);padding-top:0;padding-bottom:0;margin-top:0;':'');
+    if(!k)h.textContent=titel;
+    else{
+      h.type='button';h.setAttribute('data-fs-lz-blockkopf',k);h.setAttribute('aria-expanded',zu?'false':'true');
+      const pf=document.createElement('span');pf.textContent=zu?'▸':'▾';pf.style.cssText='width:16px;flex-shrink:0;';
+      const tt=document.createElement('span');tt.textContent=titel;tt.style.cssText='flex:1;min-width:0;';
+      h.append(pf,tt);
+      if(zu){const kz=document.createElement('span');kz.setAttribute('data-fs-lz-blockkurz',k);kz.textContent=kurzFn?kurzFn():'';kz.style.cssText='flex:0 1 auto;max-width:55%;font-size:var(--fs12,12px);font-weight:600;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';h.appendChild(kz);}
+      h.onclick=()=>{_fsZuMehrere(bericht.id,['b:'+k],!zu);neu();const el=body.querySelector('['+attr+']');if(el&&el.scrollIntoView){try{el.scrollIntoView({block:'nearest'});}catch(e){}}};
+      s._zu=zu;
+    }
     s.appendChild(h);return s;
+  };
+  /* zugeklappt: nur die Überschrift bleibt (der Inhalt ist schon gebaut und wird verworfen – so bleibt der Aufbau unten unverändert) */
+  const ablegen=s=>{if(s._zu){while(s.children.length>1)s.removeChild(s.children[s.children.length-1]);}body.appendChild(s);};
+  const leiste=bk=>{
+    const w=document.createElement('div');w.setAttribute('data-fs-lz-leiste','1');
+    w.style.cssText='position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:1px solid var(--border);padding:6px 14px;display:flex;gap:8px;align-items:center;';
+    const offene=bk.filter(k=>!istZu(k)).length;
+    const b=document.createElement('button');b.type='button';b.setAttribute('data-fs-lz-alles','1');b.textContent=offene?'▸ Alles zu':'▾ Alles auf';
+    b.style.cssText='flex:0 0 auto;padding:6px 12px;min-height:var(--fsh,40px);border-radius:18px;font-size:var(--fs13,13px);cursor:pointer;font-family:inherit;border:2px solid var(--border);background:transparent;color:var(--text);font-weight:600;';
+    b.onclick=()=>{_fsZuMehrere(bericht.id,FS_LZ_BEREICHE.map(k=>'b:'+k),!!offene);neu();};
+    w.appendChild(b);return w;
+  };
+  const kurz=k=>{
+    const kp=bericht.kopf,lg=bericht.logger,nf=(bericht.fotos||[]).filter(f=>f&&f.inReport===true).length;
+    if(k==='ort')return [String(kp.messort||'').trim()||'Messort fehlt',nf?nf+(nf===1?' Foto':' Fotos'):''].filter(Boolean).join(' · ');
+    if(k==='datei')return (datenFehler||listeFehler)?'⚠ Fehler beim Holen aus Drive':(lg?'✓ '+(lg.datei||'eingelesen'):'noch keine Datei');
+    if(k==='geraet')return lg?[lg.geraet,lg.serie?'Serien-Nr. '+lg.serie:''].filter(Boolean).join(' · '):'';
+    if(k==='ergebnis')return lg?(lg.n?lg.n+' Werte':'nichts auszuwerten'):'';
+    if(k==='tag')return bericht.tage.length+' von '+FS_LZ_TAGE_MAX+' Tagen im PDF';
+    if(k==='fest')return String(bericht.bemerkung||'').trim()?'ausgefüllt':'noch leer';
+    if(k==='ausgabe')return [bericht.pdfSperre?'nur zum Drucken':'Kopieren erlaubt',String(bericht.kundeKennwort||'').length>=FS_LZ_KW_MIN?'Kennwort gesetzt':'Kennwort noch nicht gesetzt'].join(' · ');
+    return '';
   };
   const zeile=(label,inhalt)=>{
     const r=document.createElement('div');r.style.cssText='display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:8px;';
@@ -15161,7 +15280,19 @@ function _openLangzeitmessung(existingIdx){
     if(!r.ok){datenFehler=r.fehler;toast('⚠ '+r.fehler,'error',6000);neu();return;}
     tagNr=-1;dateien=null;scheduleSave();
     toast('✓ Logger-Datei eingelesen – '+bericht.logger.n+' Werte','success',3500);
+    try{apNachEinlesen();}catch(e){console.warn('[Langzeit] Aufstellprotokoll:',e);}
     neu();
+  }
+  /* F113: Aufstellprotokoll holen. Gleich nach dem Einlesen sucht PAM es selbst (Seriennummer); sonst Liste. */
+  function apNehmen(ap){
+    const res=_fsLzAusApHolen(bericht,ap,txt=>_fsFrage(txt,bericht));
+    apListe=null;apInfo=_fsLzApZeile(res,ap);scheduleSave();
+    toast('✓ '+apInfo,'info',5000);
+  }
+  function apNachEinlesen(){
+    const w=_fsLzApWahl(bericht,currentTask()||t,true);
+    if(w.art==='eins')apNehmen(w.ap);
+    else if(w.art==='liste'){apListe=w.liste;apInfo='';}
   }
   async function datenNachladen(erzwingen){
     if(!bericht.logger||datenLaedt||(D()&&!erzwingen))return;
@@ -15174,9 +15305,10 @@ function _openLangzeitmessung(existingIdx){
   function _lzRender(){
     body.innerHTML='';kopfzeile();
     const lg=bericht.logger,daten=D(),A=daten?daten.aus:null,roh=daten?daten.roh:null;
+    body.appendChild(leiste(['ort','datei'].concat(lg?['geraet','ergebnis']:[],(lg&&lg.n)?['tag']:[],['fest','ausgabe']))); /* F113: nur die Bereiche, die gerade da sind, zählen für „Alles zu / auf“ */
 
     /* ── ① Ort ── */
-    const s1=abschnitt('① Ort','data-fs-lz-ort');
+    const s1=abschnitt('① Ort','data-fs-lz-ort','ort',()=>kurz('ort'));
     const karte=currentTask()||t;
     {
       /* F112: Auftraggeber als Auswahl – wie „Vor Ort“ im Begehungsprotokoll */
@@ -15224,13 +15356,31 @@ function _openLangzeitmessung(existingIdx){
     }
     {
       /* „↻ Aus der Karte neu holen“: füllt Leeres; steht im Protokoll etwas anderes als an der Karte, wird vorher gefragt – nie still überschreiben */
-      const z=document.createElement('div');z.style.cssText='margin:0 0 10px;';
+      const z=document.createElement('div');z.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;';
       z.appendChild(knopf('↻ Aus der Karte neu holen','data-fs-auskarte','',()=>{
         const res=_fsLzAusKarteHolen(bericht,currentTask()||t,txt=>_fsFrage(txt,bericht));
         scheduleSave();neu();
         toast((res.ergaenzt+res.uebernommen)>0?'✓ Aus der Karte übernommen':(res.abweichungen.length?'Alles bleibt, wie es im Protokoll steht':'Alles wie in der Karte'),'info',3000);
       }));
+      /* F113: Messort, Haus / Eingang und die Fotos vom Aufstellort aus dem Aufstellprotokoll der Karte – auch vor dem Einlesen der Logger-Datei */
+      z.appendChild(knopf('↻ Aus dem Aufstellprotokoll holen','data-fs-lz-ausap','',()=>{
+        const w=_fsLzApWahl(bericht,currentTask()||t,false);
+        if(w.art==='keins'){apListe=null;apInfo='';toast('An dieser Karte gibt es noch kein Aufstellprotokoll.','info',4000);neu();return;}
+        if(w.art==='liste'){apListe=w.liste;apInfo='';neu();return;}
+        if(!w.passt&&!_fsFrage('Die Seriennummer im Aufstellprotokoll ('+String((w.ap.geraet||{}).serie||'').trim()+') passt nicht zum Logger ('+String((bericht.logger&&bericht.logger.serie)||'')+').\n\nTrotzdem daraus übernehmen?',bericht))return;
+        apNehmen(w.ap);neu();
+      }));
       s1.appendChild(z);
+      if(Array.isArray(apListe)&&apListe.length){
+        const box=document.createElement('div');box.setAttribute('data-fs-lz-apliste','1');box.style.cssText='border:2px solid '+FS_FARBE+';border-radius:10px;padding:8px 12px;margin:0 0 10px;background:rgba(31,95,139,.08);';
+        const q=document.createElement('div');q.style.cssText='font-size:var(--fs13,13px);font-weight:700;margin-bottom:6px;';
+        q.textContent=(lg&&lg.serie)?'Zu welchem Aufstellprotokoll gehört diese Messung? (Serien-Nr. '+lg.serie+' – kein eindeutiger Treffer)':'Aus welchem Aufstellprotokoll soll ich holen?';
+        box.appendChild(q);
+        apListe.forEach((ap,i)=>{const b=knopf(_fsLzApKurzText(ap),'data-fs-lz-apwahl','width:100%;text-align:left;margin-bottom:6px;font-weight:600;',()=>{apNehmen(ap);neu();});b.setAttribute('data-fs-lz-apwahl',String(i));box.appendChild(b);});
+        box.appendChild(knopf('Keins davon','data-fs-lz-apkeins','font-weight:400;',()=>{apListe=null;neu();}));
+        s1.appendChild(box);
+      }
+      if(apInfo)s1.appendChild(klein(apInfo,'data-fs-lz-apinfo'));
     }
     s1.appendChild(zeile('Messort (Raum, Stelle)',eingabe(bericht.kopf.messort,'z. B. Schlafzimmer, Innenwand, 1,5 m über dem Boden','messort',v=>{bericht.kopf.messort=v;kopfzeile();})));
     {
@@ -15243,10 +15393,10 @@ function _openLangzeitmessung(existingIdx){
       fw.append(fotoGrid,fr);
       s1.appendChild(zeile('Foto vom Standort',fw));
     }
-    body.appendChild(s1);
+    ablegen(s1);
 
     /* ── ② Logger-Datei ── */
-    const s2=abschnitt('② Logger-Datei (aus dem Ordner „'+FS_LZ_ORDNER+'“)','data-fs-lz-datei');
+    const s2=abschnitt('② Logger-Datei (aus dem Ordner „'+FS_LZ_ORDNER+'“)','data-fs-lz-datei','datei',()=>kurz('datei'));
     if(lg){
       const z=document.createElement('div');z.setAttribute('data-fs-lz-gewaehlt','1');
       z.style.cssText='border:2px solid '+FS_FARBE+';border-radius:10px;padding:8px 12px;margin-bottom:8px;background:rgba(31,95,139,.08);';
@@ -15290,28 +15440,28 @@ function _openLangzeitmessung(existingIdx){
       s2.appendChild(klein('Nur eine Logger-Datei je Protokoll. Zwei Räume = zwei Protokolle.'));
       if(!dateienOben)s2.appendChild(knopf('Datei nicht dabei? Oben in „Meine Ablage“ nachsehen','data-fs-lz-oben','font-weight:400;font-size:var(--fs13,13px);margin-bottom:8px;',()=>listeHolen(true)));
     }
-    body.appendChild(s2);
+    ablegen(s2);
 
     /* ── ③ Vom Gerät übernommen (nicht änderbar) ── */
     if(lg){
-      const s3=abschnitt('③ Vom Gerät übernommen (nicht änderbar)','data-fs-lz-geraet');
+      const s3=abschnitt('③ Vom Gerät übernommen (nicht änderbar)','data-fs-lz-geraet','geraet',()=>kurz('geraet'));
       s3.appendChild(zeile('Gerät',fest([lg.geraet,lg.serie?'Serien-Nr. '+lg.serie:'',lg.firmware?'Firmware '+lg.firmware:''].filter(Boolean).join(' · '))));
       s3.appendChild(zeile('Name in der App',fest(lg.name||'– (in der Datei steht kein Name)')));
       {
+        /* F113: die Beschreibung wird nur ANGEZEIGT (dort steht oft die Adresse des Objekts, z. B. „HvS 5b“) – der Messort kommt aus dem Aufstellprotokoll.
+           Nur ein Auftrags-Kürzel am Anfang („AB123 …“) wird noch als Auftrag vorgeschlagen, und nur solange der Auftrag leer ist. */
         const w=document.createElement('div');w.appendChild(fest(lg.beschreibung||'–','data-fs-lz-beschreibung'));
-        const vs=_fsLzVorschlag(lg.beschreibung,_fsLzKarte(currentTask()||t).auftrag||bericht.kopf.auftrag);
+        w.appendChild(klein('So steht es im Logger – nur zur Ansicht. Den Messort holt PAM aus dem Aufstellprotokoll.','data-fs-lz-beschreibung-hinweis'));
+        const vs=bericht.kopf.auftrag.trim()?null:_fsLzVorschlag(lg.beschreibung);
         if(vs){
-          const passt=(!vs.messort||bericht.kopf.messort.trim()===vs.messort)&&(!vs.auftrag||bericht.kopf.auftrag.trim()!=='');
           const vr=document.createElement('div');vr.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;';
           const vt=document.createElement('span');vt.style.cssText=KLEIN+'flex:1 1 200px;';
-          vt.textContent='Vorschlag: '+[vs.auftrag?'Auftrag „'+vs.auftrag+'“':'',vs.messort?'Messort „'+vs.messort+'“':''].filter(Boolean).join(' · ')+(passt?' – übernommen':'');
+          vt.textContent='Vorschlag: Auftrag „'+vs.auftrag+'“';
           vr.appendChild(vt);
-          if(!passt)vr.appendChild(knopf('übernehmen','data-fs-lz-vorschlag','',()=>{
-            if(vs.messort)bericht.kopf.messort=vs.messort;
-            if(vs.auftrag&&!bericht.kopf.auftrag.trim())bericht.kopf.auftrag=vs.auftrag; /* der Auftrag aus der Karte bleibt stehen */
+          vr.appendChild(knopf('übernehmen','data-fs-lz-vorschlag','',()=>{
+            if(!bericht.kopf.auftrag.trim())bericht.kopf.auftrag=vs.auftrag; /* der Auftrag aus der Karte bleibt stehen */
             scheduleSave();neu();
           }));
-          vr.appendChild(knopf('ändern','data-fs-lz-vorschlagaendern','font-weight:400;',()=>{const e=body.querySelector('[data-fs-lz="messort"]');if(e){if(e.scrollIntoView)e.scrollIntoView({block:'center'});if(e.focus)e.focus();}}));
           w.appendChild(vr);
         }
         s3.appendChild(zeile('Beschreibung aus der App',w));
@@ -15322,12 +15472,12 @@ function _openLangzeitmessung(existingIdx){
       if(A&&A.alarm)s3.appendChild(zeile('Alarmgrenzen am Gerät',fest(_fsLzAlarmText(A))));
       if(roh){const hw=[_fsLzLueckenText(roh)].concat(roh.warnungen||[]).filter(Boolean);if(hw.length){const f=fest(hw.join(' · '),'data-fs-lz-hinweise');f.style.borderColor='#d9480f';s3.appendChild(zeile('Hinweise zur Datei',f));}}
       else if(lg.luecken)s3.appendChild(zeile('Hinweise zur Datei',fest(lg.luecken+(lg.luecken===1?' Lücke':' Lücken')+' in der Messreihe')));
-      body.appendChild(s3);
+      ablegen(s3);
     }
 
     /* ── ④ Ergebnis ── */
     if(lg){
-      const s4=abschnitt('④ Ergebnis','data-fs-lz-ergebnis');
+      const s4=abschnitt('④ Ergebnis','data-fs-lz-ergebnis','ergebnis',()=>kurz('ergebnis'));
       const zeilen=A?_fsLzErgebnisZeilen(A):(lg.kenn?[['Lufttemperatur',lg.kenn.t,'°C',FS_LZ_FARBE.temp],['Relative Luftfeuchte',lg.kenn.h,'%',FS_LZ_FARBE.feuchte],['Absolute Luftfeuchte',lg.kenn.a,'g/m³',FS_LZ_FARBE.abs],['Taupunkt',lg.kenn.d,'°C',FS_LZ_FARBE.tau]].filter(x=>x[1]).map(x=>({name:x[0],farbe:x[3],min:_fsLzK(x[1][0])+' '+x[2],minZeit:'',max:_fsLzK(x[1][1])+' '+x[2],maxZeit:'',mittel:_fsLzK(x[1][2])+' '+x[2],berechnet:x[0]==='Absolute Luftfeuchte'||x[0]==='Taupunkt'})):[]);
       if(!zeilen.length)s4.appendChild(klein('Nach dem Weglassen der ersten Stunde bleibt kein Messwert übrig.','data-fs-lz-leer'));
       else{
@@ -15345,12 +15495,12 @@ function _openLangzeitmessung(existingIdx){
         s4.appendChild(satz);
         s4.appendChild(klein('Tagesverlauf, Feuchte-Anstiege und die Dauer je Feuchtebereich stehen im PDF auf Seite 2.'));
       }
-      body.appendChild(s4);
+      ablegen(s4);
     }
 
     /* ── ⑤ Einen Tag genauer ansehen ── */
     if(lg&&lg.n){
-      const s5=abschnitt('⑤ Einen Tag genauer ansehen (höchstens '+FS_LZ_TAGE_MAX+' Tage mit Kurven im PDF)','data-fs-lz-tag');
+      const s5=abschnitt('⑤ Einen Tag genauer ansehen (höchstens '+FS_LZ_TAGE_MAX+' Tage mit Kurven im PDF)','data-fs-lz-tag','tag',()=>kurz('tag'));
       if(!A)s5.appendChild(klein(datenLaedt?'⏳ Die Messwerte werden geholt …':'Die Kurven brauchen die Logger-Datei aus Drive.','data-fs-lz-ohnedaten'));
       else{
         if(tagNr<0||tagNr>=A.tage.length)tagNr=A.startTag;
@@ -15385,18 +15535,18 @@ function _openLangzeitmessung(existingIdx){
         hk.setAttribute('data-an',imPdf?'1':'0');
         s5.appendChild(hk);
       }
-      body.appendChild(s5);
+      ablegen(s5);
     }
 
     /* ── ⑥ Feststellungen ── */
-    const s6=abschnitt('⑥ Feststellungen','data-fs-lz-feststellungen');
+    const s6=abschnitt('⑥ Feststellungen','data-fs-lz-feststellungen','fest',()=>kurz('fest'));
     const ta=document.createElement('textarea');ta.rows=4;ta.value=bericht.bemerkung||'';ta.placeholder='Freier Text – nur Feststellungen. Keine Bewertung, keine Empfehlung.';ta.setAttribute('data-fs-lz','bemerkung');
     ta.style.cssText=FELD+'resize:vertical;';
     ta.oninput=()=>{bericht.bemerkung=ta.value;scheduleSave();};
-    s6.appendChild(ta);body.appendChild(s6);
+    s6.appendChild(ta);ablegen(s6);
 
     /* ── Speichern, PDF, Kundendatei ── */
-    const s7=abschnitt('Speichern, PDF, Kundendatei','data-fs-lz-ausgabe');
+    const s7=abschnitt('Speichern, PDF, Kundendatei','data-fs-lz-ausgabe','ausgabe',()=>kurz('ausgabe'));
     const sp=knopf((bericht.pdfSperre?'☑':'☐')+' PDF nur zum Drucken: Kopieren ist gesperrt','data-fs-lz-sperre','width:100%;text-align:left;margin-bottom:8px;',()=>{bericht.pdfSperre=!bericht.pdfSperre;scheduleSave();neu();});
     sp.setAttribute('data-an',bericht.pdfSperre?'1':'0');
     s7.appendChild(sp);
@@ -15412,7 +15562,7 @@ function _openLangzeitmessung(existingIdx){
     }
     s7.appendChild(knopf('💾 Speichern','data-fs-lz-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
     if(!_fsAmPc())s7.appendChild(klein('Speichert auch von selbst. Das PDF und die Kundendatei erstellst du am PC.','data-fs-lz-nurpc'));
-    body.appendChild(s7);
+    ablegen(s7);
   }
   if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsLzVervollstaendigen(bericht);neu();});
   _lzRender();
@@ -16190,6 +16340,8 @@ function _fsApAufbau(b){
   return {blatt1,blatt2,angaben:_fsApText(a.angaben).trim(),sonst:_fsApText(a.sonst).trim(),abgeholt:!!_fsApKurz(a.datum)};
 }
 /* ── F111: Das Formular – PC, Handy und Tablet (eine Fassung). PDF, Mail und Ausdruck gibt es nur am PC (wie bei allen Formularen). ── */
+/* F113: die Bereiche des Formulars zum Zuklappen (gemerkt je Gerät, nicht am Protokoll) */
+const FS_AP_BEREICHE=['auftrag','geraet','ort','raum','besprochen','einverstaendnis','versand'];
 /* Briefkopf zur Laufzeit aus PAM Desktop (⚙ Einstellungen). Am Handy/Tablet gibt es ihn nicht – dort entsteht auch kein PDF. */
 function _fsApFirma(){
   try{if(typeof _pamFirma==='function'){const f=_pamFirma();if(f&&typeof f==='object')return f;}}catch(e){console.warn('[Aufstellprotokoll] Briefkopf:',e);}
@@ -16242,10 +16394,52 @@ function _openAufstellprotokoll(existingIdx){
   /* nur im offenen Formular, nichts davon wird gespeichert */
   let abholAuf=!!_fsApKurz(bericht.abholung.datum),dsAuf=false,dsTextAuf=false;
 
-  const abschnitt=(titel,attr)=>{
+  /* F113: jeder Bereich lässt sich zuklappen – dieselbe Bedienung wie im Begehungsprotokoll. Gemerkt je GERÄT im Browser-Speicher, NICHT am Protokoll
+     (sonst käme es aufs andere Gerät mit). Das PDF zeigt immer alles. Standard: alles aufgeklappt. Zugeklappt steht neben der Überschrift eine Kurzfassung –
+     auch was noch offen ist (Unterschrift, Datenschutz-Blatt). Die zwei Kästen unten (Abholung, Datenschutz-Blatt) klappen wie bisher von Hand und mit „Alles zu / auf“. */
+  const istZu=k=>_fsZuLesen(bericht.id).indexOf('b:'+k)>=0;
+  const abschnitt=(titel,attr,k,kurzFn)=>{
     const s=document.createElement('div');s.style.cssText='padding:14px 14px 4px;';if(attr)s.setAttribute(attr,'1');
-    const h=document.createElement('div');h.style.cssText='font-size:var(--fs13,13px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');border-left:4px solid '+FS_FARBE+';padding-left:8px;margin-bottom:8px;';h.textContent=titel;
+    const zu=!!k&&istZu(k);
+    const h=document.createElement(k?'button':'div');
+    h.style.cssText='font-size:var(--fs13,13px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');border-left:4px solid '+FS_FARBE+';padding-left:8px;margin-bottom:8px;'
+      +(k?'display:flex;align-items:center;gap:8px;width:100%;text-align:left;cursor:pointer;font-family:inherit;background:transparent;border-top:none;border-right:none;border-bottom:none;border-radius:0;min-height:var(--fsh,40px);padding-top:0;padding-bottom:0;margin-top:0;':'');
+    if(!k)h.textContent=titel;
+    else{
+      h.type='button';h.setAttribute('data-fs-ap-blockkopf',k);h.setAttribute('aria-expanded',zu?'false':'true');
+      const pf=document.createElement('span');pf.textContent=zu?'▸':'▾';pf.style.cssText='width:16px;flex-shrink:0;';
+      const tt=document.createElement('span');tt.textContent=titel;tt.style.cssText='flex:1;min-width:0;';
+      h.append(pf,tt);
+      if(zu){const kz=document.createElement('span');kz.setAttribute('data-fs-ap-blockkurz',k);kz.textContent=kurzFn?kurzFn():'';kz.style.cssText='flex:0 1 auto;max-width:55%;font-size:var(--fs12,12px);font-weight:600;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';h.appendChild(kz);}
+      h.onclick=()=>{_fsZuMehrere(bericht.id,['b:'+k],!zu);neu();const el=body.querySelector('['+attr+']');if(el&&el.scrollIntoView){try{el.scrollIntoView({block:'nearest'});}catch(e){}}};
+      s._zu=zu;
+    }
     s.appendChild(h);return s;
+  };
+  /* zugeklappt: nur die Überschrift bleibt (der Inhalt ist schon gebaut und wird verworfen – so bleibt der Aufbau unten unverändert) */
+  const ablegen=s=>{if(s._zu){while(s.children.length>1)s.removeChild(s.children[s.children.length-1]);}body.appendChild(s);};
+  const leiste=()=>{
+    const w=document.createElement('div');w.setAttribute('data-fs-ap-leiste','1');
+    w.style.cssText='position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:1px solid var(--border);padding:6px 14px;display:flex;gap:8px;align-items:center;';
+    const offene=FS_AP_BEREICHE.filter(k=>!istZu(k)).length+(abholAuf?1:0)+(dsAuf?1:0);
+    const b=document.createElement('button');b.type='button';b.setAttribute('data-fs-ap-alles','1');b.textContent=offene?'▸ Alles zu':'▾ Alles auf';
+    b.style.cssText='flex:0 0 auto;padding:6px 12px;min-height:var(--fsh,40px);border-radius:18px;font-size:var(--fs13,13px);cursor:pointer;font-family:inherit;border:2px solid var(--border);background:transparent;color:var(--text);font-weight:600;';
+    b.onclick=()=>{_fsZuMehrere(bericht.id,FS_AP_BEREICHE.map(k=>'b:'+k),!!offene);abholAuf=!offene;dsAuf=!offene;neu();};
+    w.appendChild(b);return w;
+  };
+  const kurz=k=>{
+    const kp=bericht.kopf,g=bericht.geraet,o=bericht.ort,r=bericht.raum,ev=bericht.einverstaendnis,z=x=>_fsApKurz(x);
+    if(k==='auftrag'){
+      const n=['auftrag','auftraggeber','objektAdresse','bewohner'].filter(x=>z(kp[x])).length,na=(kp.anwesende||[]).filter(p=>p&&z(p.name)).length;
+      return n+' von 4 ausgefüllt · '+(na?na+(na===1?' Person':' Personen')+' anwesend':'Anwesende noch leer');
+    }
+    if(k==='geraet')return [z(g.serie)?'Serien-Nr. '+z(g.serie):'Serien-Nr. fehlt',z(g.startDatum)?'Start '+z(g.startDatum)+(z(g.startUhr)?' '+z(g.startUhr):''):'noch nicht gestartet'].join(' · ');
+    if(k==='ort'){const nf=_fsApFotoNummern(bericht).aufstellen.length;return [z(o.raum)||'Raum fehlt',z(o.stelle),z(o.hoehe)?z(o.hoehe)+' cm':'',nf?nf+(nf===1?' Foto':' Fotos'):''].filter(Boolean).join(' · ');}
+    if(k==='raum')return (z(r.temp)||z(r.feuchte))?[z(r.temp)?z(r.temp)+' °C':'',z(r.feuchte)?z(r.feuchte)+' %':''].filter(Boolean).join(' · '):'noch leer';
+    if(k==='besprochen')return FS_AP_BESPROCHEN.filter(p=>bericht.besprochen[p.k]===true).length+' von '+FS_AP_BESPROCHEN.length+' abgehakt';
+    if(k==='einverstaendnis')return [_fsApSignGueltig(bericht.unterschriftBewohner)?'Bewohner unterschrieben':'Unterschrift Bewohner offen',_fsApSignGueltig(bericht.unterschriftSv)?'Sachverständiger eingesetzt':'Sachverständiger offen'].join(' · ');
+    if(k==='versand'){const off=_fsApOffen(bericht);return off.length?'Datenschutz-Blatt: '+off.length+(off.length===1?' Stelle':' Stellen')+' offen':'Datenschutz-Blatt vollständig';}
+    return '';
   };
   const zeile=(label,inhalt)=>{
     const r=document.createElement('div');r.style.cssText='display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:8px;';
@@ -16380,8 +16574,10 @@ function _openAufstellprotokoll(existingIdx){
     let anZeile=null;
     const anText=()=>_fsApKurz(k.bewohnerMail)?'An: '+_fsApKurz(k.bewohnerMail):'An: – der Bewohner hat keine E-Mail-Adresse. Dann „🖨 Ausdruck für den Mieter“ nehmen und beim nächsten Termin mitbringen.';
 
+    body.appendChild(leiste()); /* F113: Alles zu / Alles auf */
+
     /* ── ① Vor Ort – Auftrag und Personen (F112: wie „Vor Ort“ im Begehungsprotokoll) ── */
-    const s1=abschnitt('① Vor Ort – Auftrag und Personen','data-fs-ap-auftrag');
+    const s1=abschnitt('① Vor Ort – Auftrag und Personen','data-fs-ap-auftrag','auftrag',()=>kurz('auftrag'));
     const karte=currentTask()||t;
     {
       const sel=document.createElement('select');sel.style.cssText=FELD;sel.setAttribute('data-fs-ap-auftraggeber','1');
@@ -16463,10 +16659,10 @@ function _openAufstellprotokoll(existingIdx){
       s1.appendChild(zeile('Bewohner',w));
     }
     s1.appendChild(zeile('Beim Aufstellen anwesend',anwesendListe(k,'aufstellen')));
-    body.appendChild(s1);
+    ablegen(s1);
 
     /* ── ② Gerät ── */
-    const s2=abschnitt('② Gerät','data-fs-ap-geraet');
+    const s2=abschnitt('② Gerät','data-fs-ap-geraet','geraet',()=>kurz('geraet'));
     s2.appendChild(zeile('Gerät',reihe(fest(_fsApKurz(g.name)||FS_AP_GERAET),'Serien-Nr.',eingabe(g,'serie','steht auf dem Gerät','serie','',()=>_fsApSerieMerken(g.serie),'1 1 140px'))));
     s2.appendChild(zeile('Messtakt',reihe('alle',eingabe(g,'takt',FS_AP_TAKT,'takt','zahl',null,'0 1 70px'),'Minuten')));
     s2.appendChild(zeile('Gestartet',reihe('am',eingabe(g,'startDatum','','startDatum','date',alt=>{const altAb=g.abholung;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);neu();},'1 1 150px'),'um',eingabe(g,'startUhr','','startUhr','time',kopfzeile,'0 1 110px'),'Uhr',
@@ -16474,10 +16670,10 @@ function _openAufstellprotokoll(existingIdx){
     s2.appendChild(zeile('Anzeige zeigt „Rec“',wahl(g,'rec',FS_AP_JANEIN,'rec')));
     s2.appendChild(zeile('Dauer und Abholung',reihe(eingabe(g,'dauerTage',FS_AP_TAGE,'dauerTage','zahl',alt=>{const altAb=g.abholung;if(_fsApAbholungNachziehen(bericht,g.startDatum,alt)){_fsApZeitraumNachziehen(bericht,g.startDatum,altAb);neu();}},'0 1 70px'),'Tage · Abholung am',eingabe(g,'abholung','','abholungGeplant','date',alt=>{_fsApZeitraumNachziehen(bericht,g.startDatum,alt);neu();},'1 1 150px'))));
     s2.appendChild(klein('Der Tag der Abholung ist ein Vorschlag: Start + Dauer. Trägst du selbst einen Tag ein, bleibt deiner stehen.'));
-    body.appendChild(s2);
+    ablegen(s2);
 
     /* ── ③ Aufstellort ── */
-    const s3=abschnitt('③ Aufstellort','data-fs-ap-ort');
+    const s3=abschnitt('③ Aufstellort','data-fs-ap-ort','ort',()=>kurz('ort'));
     s3.appendChild(zeile('Raum',eingabe(o,'raum','z. B. Schlafzimmer','raum','',kopfzeile)));
     s3.appendChild(zeile('Stelle',wahl(o,'stelle',FS_AP_STELLEN,'stelle')));
     s3.appendChild(zeile('Höhe über Boden',reihe(eingabe(o,'hoehe','','hoehe','zahl',null,'0 1 90px'),'cm')));
@@ -16493,26 +16689,26 @@ function _openAufstellprotokoll(existingIdx){
       fw.append(fotoGrid,fr,klein(_fsApFotoText(fn.aufstellen)?'Auf dem Blatt steht: '+_fsApFotoText(fn.aufstellen)+'. Die Nummer zählt die Fotos mit ✓.':'Das Foto bekommt die nächste Foto-Nummer; sie steht auf dem Blatt.','data-fs-ap-fotonr'));
       s3.appendChild(zeile('Foto vom Aufstellort',fw));
     }
-    body.appendChild(s3);
+    ablegen(s3);
 
     /* ── ④ Raum beim Aufstellen ── */
-    const s4=abschnitt('④ Raum beim Aufstellen','data-fs-ap-raum');
+    const s4=abschnitt('④ Raum beim Aufstellen','data-fs-ap-raum','raum',()=>kurz('raum'));
     s4.appendChild(zeile('Anzeige am Gerät',reihe(eingabe(r,'temp','','temp','zahl',null,'0 1 80px'),'°C ·',eingabe(r,'feuchte','','feuchte','zahl',null,'0 1 80px'),'% rel. Feuchte um',eingabe(r,'uhr','','raumUhr','time',null,'0 1 110px'),'Uhr',
       knopf('jetzt','data-fs-ap-raumjetzt','font-weight:400;',()=>{const j=jetzt();if(!j.uhr)return;r.uhr=j.uhr;scheduleSave();neu();}))));
     s4.appendChild(zeile('Heizkörper',reihe('Thermostat auf Stufe',eingabe(r,'thermostat','','thermostat','',null,'0 1 80px'),wahl(r,'heizkoerper',FS_AP_HEIZ,'heizkoerper'))));
     s4.appendChild(zeile('Fenster',wahl(r,'fenster',FS_AP_FENSTER,'fenster')));
     s4.appendChild(zeile('Sonst gesehen',textfeld(r,'sonst','Nur Feststellungen.','raumSonst',2)));
-    body.appendChild(s4);
+    ablegen(s4);
 
     /* ── ⑤ Mit dem Bewohner besprochen ── */
-    const s5=abschnitt('⑤ Mit dem Bewohner besprochen (feste Liste, zum Abhaken)','data-fs-ap-besprochen');
+    const s5=abschnitt('⑤ Mit dem Bewohner besprochen (feste Liste, zum Abhaken)','data-fs-ap-besprochen','besprochen',()=>kurz('besprochen'));
     const takt=_fsApKurz(g.takt)||FS_AP_TAKT,tel=_fsApKurz(_fsApFirma().tel);
     FS_AP_BESPROCHEN.forEach(p=>{s5.appendChild(haken(bericht.besprochen[p.k]===true,p.t(takt,tel),p.k,()=>{bericht.besprochen[p.k]=!bericht.besprochen[p.k];scheduleSave();neu();}));});
     if(FS_AP_BESPROCHEN.some(p=>!bericht.besprochen[p.k]))s5.appendChild(knopf('Alle abhaken','data-fs-ap-alle','font-weight:400;',()=>{FS_AP_BESPROCHEN.forEach(p=>{bericht.besprochen[p.k]=true;});scheduleSave();neu();}));
-    body.appendChild(s5);
+    ablegen(s5);
 
     /* ── ⑥ Einverständnis und Unterschriften ── */
-    const s6=abschnitt('⑥ Einverständnis und Unterschriften (am Tablet)','data-fs-ap-einverstaendnis');
+    const s6=abschnitt('⑥ Einverständnis und Unterschriften (am Tablet)','data-fs-ap-einverstaendnis','einverstaendnis',()=>kurz('einverstaendnis'));
     if(_fsApSignGueltig(bericht.unterschriftBewohner)){ /* unterschrieben: der Zeitraum steht fest – der Bewohner hat genau diesen Satz unterschrieben */
       s6.appendChild(zeile('Zeitraum',fest('vom '+(_fsApKurz(ev.von)||'–')+' bis etwa '+(_fsApKurz(ev.bis)||'–'),'data-fs-ap-evfest')));
       s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest. Zum Ändern zuerst die Unterschrift des Bewohners entfernen.'));
@@ -16567,10 +16763,10 @@ function _openAufstellprotokoll(existingIdx){
     }
     s6.appendChild(zeile('Ort, Datum',reihe(eingabe(bericht,'unterschriftOrt',(typeof _fsUsOrt==='function'&&_fsUsOrt())?'Ort – zuletzt '+_fsUsOrt():'Ort','unterschriftOrt','',()=>{if(typeof _fsUsOrt==='function'&&_fsApKurz(bericht.unterschriftOrt))_fsUsOrt(bericht.unterschriftOrt);},'2 1 160px'),eingabe(bericht,'unterschriftDatum','','unterschriftDatum','date',null,'1 1 150px'))));
     s6.appendChild(klein('Das Aufstellprotokoll selbst bleibt in der Akte. Der Bewohner bekommt die Einverständnis-Seite und die Datenschutz-Hinweise.','data-fs-ap-nurzwei'));
-    body.appendChild(s6);
+    ablegen(s6);
 
     /* ── ⑦ Versand und Ausdruck ── */
-    const s7=abschnitt('⑦ Versand und Ausdruck','data-fs-ap-versand');
+    const s7=abschnitt('⑦ Versand und Ausdruck','data-fs-ap-versand','versand',()=>kurz('versand'));
     {
       const offen=_fsApOffen(bericht);
       const box=document.createElement('div');box.setAttribute('data-fs-ap-mailbox','1');box.style.cssText='border:2px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:var(--fs14,14px);line-height:1.5;';
@@ -16586,7 +16782,7 @@ function _openAufstellprotokoll(existingIdx){
       s7.appendChild(knopf('💾 Speichern','data-fs-ap-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
       if(!_fsAmPc())s7.appendChild(klein('Speichert auch von selbst. Akte-PDF, Mail und Ausdruck machst du am PC.','data-fs-ap-nurpc'));
     }
-    body.appendChild(s7);
+    ablegen(s7);
 
     /* ── Abholung (Blatt 2 – wird später ausgefüllt) ── */
     {
