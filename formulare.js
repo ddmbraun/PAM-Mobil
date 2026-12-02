@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F113';
+const PAM_FORMULARE_VERSION='F114';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -14531,6 +14531,7 @@ const FS_LZ_ZURUECK=5;       // „wieder unten“: höchstens so viele Punkte �
 const FS_LZ_TAGE_MAX=3;      // Tage mit Kurven im PDF
 const FS_LZ_KW_MIN=8;        // Mindestlänge des Kennworts der Kundendatei
 const FS_LZ_RUNDEN=600000;   // PBKDF2-Runden der Kundendatei
+const FS_LZ_ZEIT={daten:20000,foto:20000,ablage:45000,krypto:30000}; // F114: Zeitgrenze je wartendem Schritt (Millisekunden) – danach kommt eine Meldung statt einer stillen Sanduhr
 const FS_LZ_FARBE={temp:'#eb6834',feuchte:'#2a78d6',tau:'#1baf7a',abs:'#6250d6'};
 const FS_LZ_WT=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const FS_LZ_KLASSEN=[[0,40,'unter 40 %'],[40,50,'40 bis unter 50 %'],[50,60,'50 bis unter 60 %'],[60,70,'60 bis unter 70 %'],[70,80,'70 bis unter 80 %'],[80,101,'80 % und mehr']];
@@ -15134,6 +15135,33 @@ async function _fsLzEinlesen(bericht,task,datei){
   }
   return {ok:true,roh,aus};
 }
+/* ── F114: Fortschritt und Zeitgrenze beim Erstellen von PDF und Kundendatei. Anlass: beim Erstellen kam nur die Sanduhr, nichts passierte, keine Meldung.
+   Jeder wartende Schritt (Messwerte holen, Fotos holen, Ablage in Drive, Verschlüsseln) hat einen Namen und eine Zeitgrenze (FS_LZ_ZEIT). Der Name steht am
+   Knopf und in einer Zeile über den Knöpfen, die stehen bleibt – ein Hinweis unten im Bild war nach drei Sekunden weg. Die Zeitgrenze bricht die Anfrage
+   NICHT ab, sie hört nur auf zu warten; eine spät fertige Ablage kann deshalb zusätzlich in Drive erscheinen. ── */
+const _fsLzAnzeige={knopf:null,zeile:null,bleibt:false,schritt:''};
+function _fsLzMeld(text,fehler){
+  try{
+    const k=_fsLzAnzeige.knopf,z=_fsLzAnzeige.zeile;
+    if(text&&!fehler)_fsLzAnzeige.schritt=String(text).replace(/\s*…$/,'');
+    if(k&&text&&!fehler)k.textContent='⏳ '+text;
+    if(z){z.textContent=text||'';z.style.display=text?'block':'none';z.style.color=fehler?'var(--red)':'var(--text2)';}
+  }catch(e){console.warn('[Langzeit] Anzeige:',e);}
+  return new Promise(ok=>setTimeout(ok,20)); /* kurz Luft lassen, damit der Text gezeichnet wird, bevor die nächste Arbeit beginnt */
+}
+/* Meldung, die stehen bleibt (bis zum nächsten Klick auf einen Knopf) und zusätzlich als Hinweis erscheint. ms===0: nur die Zeile, kein Hinweis. */
+function _fsLzSag(text,art,ms){
+  _fsLzAnzeige.bleibt=true;
+  _fsLzMeld(text,art==='error');
+  if(ms!==0)toast(text,art,ms);
+}
+function _fsLzMitZeit(v,ms,schritt){
+  return new Promise((ok,nein)=>{
+    const u=setTimeout(()=>{const e=new Error('„'+schritt+'“ dauert länger als '+Math.round(ms/1000)+' Sekunden');e.zeit=true;e.schritt=schritt;nein(e);},ms);
+    Promise.resolve(v).then(x=>{clearTimeout(u);ok(x);},e=>{clearTimeout(u);nein(e);});
+  });
+}
+function _fsLzGrund(e){return (e&&e.message)||String(e);}
 /* Die Messwerte eines Protokolls: aus dem Speicher, sonst aus Drive (erst die Kopie an der Karte, dann das Original). Wirft, wenn beides scheitert. */
 async function _fsLzDatenHolen(bericht,neu){
   if(!bericht||!bericht.logger)return null;
@@ -15142,7 +15170,7 @@ async function _fsLzDatenHolen(bericht,neu){
   let letzter=null;
   for(const id of ids){
     try{
-      const roh=_fsLzLesen(await _fsDriveText(id));
+      const roh=_fsLzLesen(await _fsLzMitZeit(_fsDriveText(id),FS_LZ_ZEIT.daten,'Messwerte aus Drive holen'));
       if(!roh.ok){letzter=new Error(roh.fehler);continue;}
       const D={roh,aus:_fsLzAuswerten(roh)};_fsLzDaten.set(bericht.id,D);return D;
     }catch(e){letzter=e;}
@@ -15577,13 +15605,22 @@ function _openLangzeitmessung(existingIdx){
   }
   const footer=document.createElement('div');
   footer.style.cssText='position:fixed;bottom:0;left:0;right:0;padding:12px 14px;background:var(--bg2);border-top:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap;z-index:99999;';
+  body.style.paddingBottom='140px'; /* F114: die Zeile über den Knöpfen braucht Platz, damit das Ende des Formulars frei bleibt */
+  const meld=document.createElement('div');meld.setAttribute('data-fs-lz-meldung','1');meld.setAttribute('role','status');
+  meld.style.cssText='flex:1 1 100%;display:none;font-size:var(--fs13,13px);font-weight:600;line-height:1.4;color:var(--text2);'; /* F114: Schritt, Fehler und Ergebnis beim Erstellen – bleibt stehen, bis der nächste Knopf gedrückt wird */
   const fk=(text,attr,haupt,fn)=>{
     const k=document.createElement('button');k.type='button';k.textContent=text;k.setAttribute(attr,'1');
     k.style.cssText=(haupt?'flex:1 1 180px;background:'+FS_FARBE+';color:#fff;border:none;font-weight:700;':'background:var(--bg3);border:1px solid var(--border);color:var(--text);font-weight:600;')+'padding:12px;border-radius:8px;font-size:var(--fs15,15px);cursor:pointer;font-family:inherit;';
-    k.onclick=async()=>{if(k.disabled)return;k.disabled=true;const alt=k.textContent;k.textContent='⏳ …';try{await fn();}finally{k.disabled=false;k.textContent=alt;}};
+    k.onclick=async()=>{
+      if(k.disabled)return;k.disabled=true;const alt=k.textContent;k.textContent='⏳ …';
+      _fsLzAnzeige.knopf=k;_fsLzAnzeige.zeile=meld;_fsLzAnzeige.bleibt=false;_fsLzAnzeige.schritt='';_fsLzMeld('');
+      try{await fn();}
+      finally{if(_fsLzAnzeige.knopf===k)_fsLzAnzeige.knopf=null;k.disabled=false;k.textContent=alt;if(!_fsLzAnzeige.bleibt)_fsLzMeld('');}
+    };
     return k;
   };
   footer.append(
+    meld,
     fk('📄 PDF erstellen','data-fs-lz-pdf',true,()=>_fsLzPdf(bericht,currentTask()||t)),
     fk('🔒 Kundendatei erstellen','data-fs-lz-kunde',false,()=>_fsLzKundeErstellen(bericht,currentTask()||t)),
     fk('👁 Vorschau','data-fs-vorschau',false,()=>_fsVorschau(bericht,currentTask()||t)),
@@ -15734,15 +15771,21 @@ async function _fsLzPdfDoc(bericht,task,D,sperre){
     headStyles:{fillColor:farbe,fontSize:7,fontStyle:'bold',halign:'right',cellPadding:1.2},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.2,halign:'right'},
     columnStyles:{0:{cellWidth:40,halign:'left'}},didParseCell:d=>{if(d&&d.section==='head'&&d.column&&d.column.index===0)d.cell.styles.halign='left';}});
   y=doc.lastAutoTable.finalY+5;
+  let fotosFehlen=0; /* F114: wie viele Fotos nicht ins PDF kamen (Drive antwortet nicht oder Foto nicht lesbar) – sie stehen als „Bild fehlt“ im PDF */
   {
     const fotos=(bericht.fotos||[]).filter(f=>f&&f.inReport===true&&(f.editedDriveId||f.driveId||f.localUrl||f.localKey));
     if(fotos.length){
       const fotoB=85,fotoH=62;
       platz(fotoH+26); /* Überschrift und erstes Foto bleiben zusammen auf einer Seite */
       kap('Foto vom Standort');
-      let col=0,nr=0;
+      let col=0,nr=0,fotoAus=false;
       for(const f of fotos){
-        let pf=null;try{pf=await _fsFotoFuerPdf(f);}catch(e){pf=null;}
+        let pf=null;
+        if(!fotoAus){ /* F114: antwortet Drive bei einem Foto nicht rechtzeitig, wird für die übrigen nicht noch einmal gewartet */
+          await _fsLzMeld('Foto '+(nr+1)+' von '+fotos.length+' holen …');
+          try{pf=await _fsLzMitZeit(_fsFotoFuerPdf(f),FS_LZ_ZEIT.foto,'Foto '+(nr+1)+' holen');}catch(e){pf=null;if(e&&e.zeit){fotoAus=true;console.warn('[Langzeit] Foto:',e);}}
+        }
+        if(!(pf&&pf.dataUrl))fotosFehlen++;
         nr++;
         if(col===0)platz(fotoH+9);
         const x=M+col*(fotoB+6),bm=(pf&&typeof _fsPdfBildMass==='function')?_fsPdfBildMass(pf,fotoB,fotoH):{w:fotoB,h:fotoH,dx:0,dy:0};
@@ -15752,6 +15795,7 @@ async function _fsLzPdfDoc(bericht,task,D,sperre){
         col=(col+1)%2;if(col===0)y+=fotoH+8;
       }
       if(col===1)y+=fotoH+8;
+      await _fsLzMeld('PDF zeichnen …');
     }
   }
   kap('Feststellungen');
@@ -15762,29 +15806,39 @@ async function _fsLzPdfDoc(bericht,task,D,sperre){
   }
   const seiten=doc.internal.getNumberOfPages();
   for(let p=1;p<=seiten;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(150,150,150);doc.text('Seite '+p+' von '+seiten,W/2,292,{align:'center'});doc.text('Langzeitmessung Raumklima'+(k.auftrag?' · '+k.auftrag:''),M,292);}
-  return {doc:doc};
+  return {doc:doc,fotosFehlen:fotosFehlen};
 }
 /* PDF erstellen und im Dokumente-Ordner der Karte ablegen (wie die anderen Formulare). In der Vorschau: ohne Sperre, nichts wird abgelegt. */
 async function _fsLzPdf(bericht,task){
-  if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
+  if(!window.jspdf){_fsLzSag('PDF-Bibliothek lädt noch …','error');return null;}
   try{
+    _fsLzAnzeige.schritt='';
     _fsLzVervollstaendigen(bericht);
-    if(!bericht.logger){toast('Bitte zuerst eine Logger-Datei einlesen','info',4000);return null;}
+    if(!bericht.logger){_fsLzSag('Bitte zuerst eine Logger-Datei einlesen','info',4000);return null;}
+    await _fsLzMeld('Messwerte holen …');
     let D=null;
-    try{D=await _fsLzDatenHolen(bericht,false);}catch(e){console.warn('[Langzeit] Messwerte:',e);toast('⚠ Die Logger-Datei ließ sich nicht aus Drive holen – ohne sie gibt es kein PDF','error',6000);return null;}
-    if(!D||!D.aus||D.aus.leer){toast('Nichts auszuwerten – die Messung ist kürzer als eine Stunde','info',5000);return null;}
+    try{D=await _fsLzDatenHolen(bericht,false);}catch(e){console.warn('[Langzeit] Messwerte:',e);_fsLzSag('⚠ Die Logger-Datei ließ sich nicht aus Drive holen ('+_fsLzGrund(e)+') – ohne sie gibt es kein PDF','error',9000);return null;}
+    if(!D||!D.aus||D.aus.leer){_fsLzSag('Nichts auszuwerten – die Messung ist kürzer als eine Stunde','info',5000);return null;}
     const vorschau=(typeof _fsVorschauModus!=='undefined'&&_fsVorschauModus);
     const sperre=bericht.pdfSperre!==false&&!vorschau;
+    await _fsLzMeld('PDF zeichnen …');
     const fertig=await _fsLzPdfDoc(bericht,task,D,sperre);
+    await _fsLzMeld('PDF fertigstellen …');
     const blob=fertig.doc.output('blob');
-    if(vorschau&&typeof _fsVorschauFenster==='function'){_fsVorschauFenster(blob,'Vorschau_'+_fsPdfName(bericht,new Date()));return blob;} /* 👁 Vorschau – nichts nach Drive, nichts ersetzt */
+    const fotoHinweis=fertig.fotosFehlen?' ⚠ '+(fertig.fotosFehlen===1?'1 Foto fehlt':fertig.fotosFehlen+' Fotos fehlen')+' im PDF (Drive hat sie nicht geliefert) – steht dort als „Bild fehlt“.':'';
+    if(vorschau&&typeof _fsVorschauFenster==='function'){_fsVorschauFenster(blob,'Vorschau_'+_fsPdfName(bericht,new Date()));if(fotoHinweis)_fsLzSag('Vorschau geöffnet.'+fotoHinweis,'error',9000);return blob;} /* 👁 Vorschau – nichts nach Drive, nichts ersetzt */
     _fsPdfBlobs[bericht.id]=blob;
     const name=_fsPdfName(bericht,new Date());
     toast(sperre?'✓ PDF erstellt – nur zum Drucken, Kopieren ist gesperrt':'✓ PDF erstellt (ohne Sperre)','success',4500);
-    const inDrive=await _fsPdfNachDrive(blob,name,bericht,task);
+    await _fsLzMeld('In Drive ablegen …');
+    let inDrive=false,spaet=false;
+    try{inDrive=await _fsLzMitZeit(_fsPdfNachDrive(blob,name,bericht,task),FS_LZ_ZEIT.ablage,'PDF in Drive ablegen');}catch(e){spaet=!!(e&&e.zeit);inDrive=false;console.warn('[Langzeit] Ablage:',e);}
     if(!inDrive){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);}
+    if(spaet)_fsLzSag('⚠ Das Ablegen in Drive dauert zu lange – das PDF liegt bei den Downloads. Erscheint es später doch noch im Dokumente-Ordner der Karte, ist es doppelt; dann eines löschen.'+fotoHinweis,'error',14000);
+    else if(inDrive)_fsLzSag('✓ PDF fertig – liegt im Dokumente-Ordner der Karte.'+fotoHinweis,fotoHinweis?'error':'success',fotoHinweis?9000:0);
+    else _fsLzSag('✓ PDF fertig – liegt bei den Downloads, nicht in Drive.'+fotoHinweis,fotoHinweis?'error':'info',fotoHinweis?9000:0);
     return blob;
-  }catch(e){console.error('[Langzeit] PDF:',e);toast('PDF-Fehler: '+((e&&e.message)||e),'error');return null;}
+  }catch(e){console.error('[Langzeit] PDF:',e);_fsLzSag('PDF-Fehler: '+_fsLzGrund(e)+(_fsLzAnzeige.schritt?' (bei: '+_fsLzAnzeige.schritt+')':''),'error',9000);return null;}
 }
 /* ── F110: Kundendatei – EINE HTML-Datei für den Kunden, mit Kennwort verschlüsselt (wie das Muster vom 30.11.2026).
    Inhalt: AES-256-GCM · Schlüssel: PBKDF2-SHA256 mit 600.000 Runden, 16 Byte Salz, 12 Byte IV · das Prüfstück hängt am Ende der Daten (Web Crypto).
@@ -15993,28 +16047,44 @@ async function _fsLzKundeNachDrive(blob,name,bericht,t){
 /* Kundendatei erstellen (nur am PC): Bericht bauen, verschlüsseln, Gegenprobe mit demselben Kennwort, ablegen. Gibt die fertige Datei als Text zurück. */
 async function _fsLzKundeErstellen(bericht,task){
   try{
+    _fsLzAnzeige.schritt='';
     _fsLzVervollstaendigen(bericht);
-    if(!bericht.logger){toast('Bitte zuerst eine Logger-Datei einlesen','info',4000);return null;}
+    if(!bericht.logger){_fsLzSag('Bitte zuerst eine Logger-Datei einlesen','info',4000);return null;}
     const kennwort=String(bericht.kundeKennwort||'');
-    if(kennwort.length<FS_LZ_KW_MIN){toast('Bitte zuerst das Kennwort für die Kundendatei eintragen – mindestens '+FS_LZ_KW_MIN+' Zeichen','info',6000);return null;}
+    if(kennwort.length<FS_LZ_KW_MIN){_fsLzSag('Bitte zuerst das Kennwort für die Kundendatei eintragen – mindestens '+FS_LZ_KW_MIN+' Zeichen','info',6000);return null;}
+    await _fsLzMeld('Messwerte holen …');
     let D=null;
-    try{D=await _fsLzDatenHolen(bericht,false);}catch(e){console.warn('[Langzeit] Messwerte:',e);toast('⚠ Die Logger-Datei ließ sich nicht aus Drive holen – ohne sie gibt es keine Kundendatei','error',6000);return null;}
-    if(!D||!D.aus||D.aus.leer){toast('Nichts auszuwerten – die Messung ist kürzer als eine Stunde','info',5000);return null;}
+    try{D=await _fsLzDatenHolen(bericht,false);}catch(e){console.warn('[Langzeit] Messwerte:',e);_fsLzSag('⚠ Die Logger-Datei ließ sich nicht aus Drive holen ('+_fsLzGrund(e)+') – ohne sie gibt es keine Kundendatei','error',9000);return null;}
+    if(!D||!D.aus||D.aus.leer){_fsLzSag('Nichts auszuwerten – die Messung ist kürzer als eine Stunde','info',5000);return null;}
     const firma=(typeof _pamFirma==='function')?(_pamFirma()||{}):{};
-    const fotos=[];
-    for(const f of (bericht.fotos||[]).filter(x=>x&&x.inReport===true).slice(0,2)){try{const pf=await _fsFotoFuerPdf(f);if(pf&&pf.dataUrl)fotos.push({dataUrl:pf.dataUrl});}catch(e){console.warn('[Langzeit] Foto:',e);}}
+    const fotos=[],fl=(bericht.fotos||[]).filter(x=>x&&x.inReport===true).slice(0,2);
+    let fotosFehlen=0,fotoAus=false;
+    for(const f of fl){
+      if(fotoAus){fotosFehlen++;continue;} /* F114: ein Foto kam nicht rechtzeitig – für die übrigen wird nicht noch einmal gewartet */
+      await _fsLzMeld('Foto '+(fotos.length+fotosFehlen+1)+' von '+fl.length+' holen …');
+      try{const pf=await _fsLzMitZeit(_fsFotoFuerPdf(f),FS_LZ_ZEIT.foto,'Foto '+(fotos.length+fotosFehlen+1)+' holen');if(pf&&pf.dataUrl)fotos.push({dataUrl:pf.dataUrl});else fotosFehlen++;}
+      catch(e){fotosFehlen++;if(e&&e.zeit)fotoAus=true;console.warn('[Langzeit] Foto:',e);}
+    }
+    const fotoHinweis=fotosFehlen?' ⚠ '+(fotosFehlen===1?'1 Foto fehlt':fotosFehlen+' Fotos fehlen')+' in der Datei (Drive hat sie nicht geliefert).':'';
     const innen=_fsLzKundeInnen(bericht,D,firma,fotos);
     let pack;
+    await _fsLzMeld('Verschlüsseln …');
     try{
-      pack=await _fsLzVerschluesseln(innen,kennwort);
-      if((await _fsLzEntschluesseln(pack,kennwort))!==innen)throw new Error('Die Gegenprobe ist fehlgeschlagen.'); /* geht die Datei mit diesem Kennwort wieder auf? */
-    }catch(e){console.error('[Langzeit] Verschlüsseln:',e);toast('⚠ Die Kundendatei ließ sich nicht verschlüsseln: '+((e&&e.message)||e),'error',8000);return null;}
+      pack=await _fsLzMitZeit(_fsLzVerschluesseln(innen,kennwort),FS_LZ_ZEIT.krypto,'Verschlüsseln');
+      if((await _fsLzMitZeit(_fsLzEntschluesseln(pack,kennwort),FS_LZ_ZEIT.krypto,'Gegenprobe'))!==innen)throw new Error('Die Gegenprobe ist fehlgeschlagen.'); /* geht die Datei mit diesem Kennwort wieder auf? */
+    }catch(e){console.error('[Langzeit] Verschlüsseln:',e);_fsLzSag('⚠ Die Kundendatei ließ sich nicht verschlüsseln: '+_fsLzGrund(e),'error',9000);return null;}
     const huelle=_fsLzKundeHuelle(pack),blob=new Blob([huelle],{type:'text/html'}),name=_fsLzKundeName(bericht,new Date());
-    const inDrive=await _fsLzKundeNachDrive(blob,name,bericht,task);
-    if(inDrive)toast('✓ Kundendatei im Dokumente-Ordner der Karte – Datei per Mail, Kennwort am Telefon','success',6000);
-    else{const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast('✓ Kundendatei erstellt – liegt bei den Downloads (Drive nicht verbunden oder kein Ordner an der Karte)','info',7000);}
+    await _fsLzMeld('In Drive ablegen …');
+    let inDrive=false,spaet=false;
+    try{inDrive=await _fsLzMitZeit(_fsLzKundeNachDrive(blob,name,bericht,task),FS_LZ_ZEIT.ablage,'Kundendatei in Drive ablegen');}catch(e){spaet=!!(e&&e.zeit);inDrive=false;console.warn('[Langzeit] Ablage:',e);}
+    if(inDrive)_fsLzSag('✓ Kundendatei im Dokumente-Ordner der Karte – Datei per Mail, Kennwort am Telefon.'+fotoHinweis,fotoHinweis?'error':'success',6000);
+    else{
+      const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+      if(spaet)_fsLzSag('⚠ Das Ablegen in Drive dauert zu lange – die Kundendatei liegt bei den Downloads. Erscheint sie später doch noch im Dokumente-Ordner der Karte, ist sie doppelt; dann eine löschen.'+fotoHinweis,'error',14000);
+      else _fsLzSag('✓ Kundendatei erstellt – liegt bei den Downloads (Drive nicht verbunden oder kein Ordner an der Karte).'+fotoHinweis,fotoHinweis?'error':'info',7000);
+    }
     return huelle;
-  }catch(e){console.error('[Langzeit] Kundendatei:',e);toast('Fehler bei der Kundendatei: '+((e&&e.message)||e),'error');return null;}
+  }catch(e){console.error('[Langzeit] Kundendatei:',e);_fsLzSag('Fehler bei der Kundendatei: '+_fsLzGrund(e)+(_fsLzAnzeige.schritt?' (bei: '+_fsLzAnzeige.schritt+')':''),'error',9000);return null;}
 }
 
 /* ══ F111: AUFSTELLPROTOKOLL (Datenlogger beim Bewohner) – eigenes Formular „📝 Aufstellprotokoll“ ═════════════════════════════════════════
