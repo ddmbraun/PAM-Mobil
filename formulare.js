@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F116';
+const PAM_FORMULARE_VERSION='F117';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -14696,18 +14696,23 @@ function _fsLzAuswerten(roh){
     if(H10[i]-H10[i-1]<FS_LZ_SPRUNG*10||Z[i][0]-Z[i-1][0]>takt*1.5)continue;
     const ziel=H10[i-1]+FS_LZ_ZURUECK*10;let j=i;
     while(j<n&&H10[j]>ziel)j++;
-    an.push({ts:Z[i][0],vor:Z[i-1][2],nach:Z[i][2],zurueck:j<n?(j-i+1)*takt:null});
+    /* F117: die Dauer aus den echten Uhrzeiten (vom Wert vor dem Anstieg bis zum ersten Wert, der wieder unten ist) – ohne Lücke dasselbe wie Anzahl × Messtakt.
+       luecke = zwischen Anstieg und „wieder unten“ fehlen Messwerte: wann die Feuchte wirklich unten war, ist nicht gemessen – die Dauer ist dann nur eine Obergrenze
+       und zählt weder für „meist nach …“ noch für „am längsten …“. */
+    let lk=false;for(let q=i+1;q<=j&&q<n;q++){if(Z[q][0]-Z[q-1][0]>takt*1.5){lk=true;break;}}
+    an.push({ts:Z[i][0],vor:Z[i-1][2],nach:Z[i][2],zurueck:j<n?Z[j][0]-Z[i-1][0]:null,luecke:j<n&&lk});
   }
   const anStd=new Array(24).fill(0);an.forEach(a=>{anStd[_fsLzOrt(a.ts).h]++;});
-  const dauern=an.map(a=>a.zurueck).filter(v=>v!==null).sort((a,b)=>a-b);
+  const dauern=an.filter(a=>!a.luecke).map(a=>a.zurueck).filter(v=>v!==null).sort((a,b)=>a-b);
   const median=dauern.length?((dauern.length%2)?dauern[(dauern.length-1)/2]:(dauern[dauern.length/2-1]+dauern[dauern.length/2])/2):null;
-  A.anstiege={liste:an,jeStd:anStd,median,laengste:dauern.length?dauern[dauern.length-1]:null,
+  A.anstiege={liste:an,jeStd:anStd,median,laengste:dauern.length?dauern[dauern.length-1]:null,mitLuecke:an.filter(a=>a.luecke).length,
     top:an.map((a,i)=>({a,i})).sort((x,y)=>(Math.round(y.a.nach*10)-Math.round(y.a.vor*10))-(Math.round(x.a.nach*10)-Math.round(x.a.vor*10))||x.i-y.i).slice(0,5).map(x=>x.a)};
   /* Dauer je Feuchtebereich; ab 80 %: Summe, wie oft erreicht, längste Dauer am Stück */
   A.klassen=FS_LZ_KLASSEN.map(k=>{const c=H10.filter(v=>v>=k[0]*10&&v<k[1]*10).length;return {name:k[2],sek:c*takt,anteil:100*c/n};});
-  let best=0,cur=0,bestStart=null,curStart=null,mal=0,vor=false,c80=0;
-  Z.forEach((r,i)=>{const ist=H10[i]>=800;if(ist){c80++;if(!vor)mal++;if(cur===0)curStart=r[0];cur++;if(cur>best){best=cur;bestStart=curStart;}}else cur=0;vor=ist;});
-  A.ab80={sek:c80*takt,mal,laengste:best*takt,laengsteStart:bestStart};
+  let best=0,cur=0,bestStart=null,curStart=null,mal=0,vor=false,c80=0,lk80=0;
+  /* F117: „am Stück“ endet an einer Lücke in der Messreihe – was in der Lücke war, ist nicht gemessen (luecken = so oft unterbricht eine Lücke eine Phase ab 80 %) */
+  Z.forEach((r,i)=>{const ist=H10[i]>=800;if(ist&&vor&&r[0]-Z[i-1][0]>takt*1.5){cur=0;lk80++;}if(ist){c80++;if(!vor)mal++;if(cur===0)curStart=r[0];cur++;if(cur>best){best=cur;bestStart=curStart;}}else cur=0;vor=ist;});
+  A.ab80={sek:c80*takt,mal,laengste:best*takt,laengsteStart:bestStart,luecken:lk80};
   /* Tagesübersicht je Kalendertag (Ortszeit) */
   const tage=[],proTag=new Map();
   alle.forEach(i=>{if(!proTag.has(tagIso[i])){proTag.set(tagIso[i],[]);tage.push(tagIso[i]);}proTag.get(tagIso[i]).push(i);});
@@ -14751,11 +14756,17 @@ function _fsLzErgebnisZeilen(A){
   const z=(name,k,einheit,farbe,berechnet)=>k?{name,farbe,berechnet:!!berechnet,min:_fsLzK(k.min)+' '+einheit,minZeit:_fsLzZeitpunkt(k.minZeit,k.minMal),max:_fsLzK(k.max)+' '+einheit,maxZeit:_fsLzZeitpunkt(k.maxZeit,k.maxMal),mittel:_fsLzK(k.mittel)+' '+einheit}:null;
   return [z('Lufttemperatur',A.kenn.t,'°C',FS_LZ_FARBE.temp),z('Relative Luftfeuchte',A.kenn.h,'%',FS_LZ_FARBE.feuchte),z('Absolute Luftfeuchte',A.kenn.a,'g/m³',FS_LZ_FARBE.abs,true),z('Taupunkt',A.kenn.d,'°C',FS_LZ_FARBE.tau,true)].filter(Boolean);
 }
+/* F117: die Spalte „wieder unten nach“ in der Liste der stärksten Anstiege. Liegt eine Lücke dazwischen, ist die Dauer nur eine Obergrenze. */
+function _fsLzZurueckText(a){
+  if(!a||a.zurueck===null||a.zurueck===undefined)return 'bis Messende nicht';
+  return a.luecke?'spätestens nach '+_fsLzDauer(a.zurueck)+' (Lücke)':_fsLzDauer(a.zurueck);
+}
 function _fsLzAnstiegSatz(A){
   if(!A||A.leer)return '';
   const an=A.anstiege,n=an.liste.length;
   let s='Die relative Feuchte ist '+n+'-mal innerhalb von '+_fsLzTaktKurz(A.takt)+' um '+FS_LZ_SPRUNG+' Prozentpunkte oder mehr gestiegen.';
   if(an.median!==null)s+=' Danach war sie meist nach '+_fsLzDauer(an.median)+' wieder unten, am längsten dauerte es '+_fsLzDauer(an.laengste); /* endet auf „Std.“ bzw. „Min.“ – kein zweiter Punkt */
+  if(an.mitLuecke)s+=' Bei '+an.mitLuecke+(an.mitLuecke===1?' Anstieg':' Anstiegen')+' liegt eine Lücke in der Messreihe dazwischen – wann die Feuchte dort wieder unten war, ist nicht gemessen.'; /* F117 */
   return s;
 }
 function _fsLzTagesverlaufSatz(A){
@@ -14767,7 +14778,8 @@ function _fsLzAb80Satz(A){
   if(!A||A.leer)return '';
   const x=A.ab80;
   if(!x.mal)return '80 % und mehr: nicht erreicht.';
-  return '80 % und mehr: insgesamt '+_fsLzStunden(x.sek)+', '+x.mal+'-mal erreicht, am Stück höchstens '+_fsLzDauer(x.laengste)+(x.laengsteStart!==null?' (ab '+_fsLzDatumUhr(x.laengsteStart,false)+').':'');
+  return '80 % und mehr: insgesamt '+_fsLzStunden(x.sek)+', '+x.mal+'-mal erreicht, am Stück höchstens '+_fsLzDauer(x.laengste)+(x.laengsteStart!==null?' (ab '+_fsLzDatumUhr(x.laengsteStart,false)+').':'')
+    +(x.luecken?' '+(x.luecken===1?'Eine Lücke in der Messreihe unterbricht':x.luecken+' Lücken in der Messreihe unterbrechen')+' eine solche Phase – was in der Lücke war, ist nicht gemessen.':''); /* F117 */
 }
 function _fsLzTagSatz(d){
   if(!d)return '';
@@ -15727,7 +15739,7 @@ async function _fsLzPdfDoc(bericht,task,D,sperre){
   kurve(_fsLzBildAnstiege(A,100),'Anzahl der Anstiege je Uhrzeit',false);
   platz(36);bildtitel('Die 5 stärksten Anstiege');
   doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},head:[['Zeitpunkt','Feuchte vorher','Feuchte danach','Wieder unten nach']],
-    body:A.anstiege.top.length?A.anstiege.top.map(a=>[_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts),_fsLzK(a.vor)+' %',_fsLzK(a.nach)+' %',a.zurueck===null?'bis Messende nicht':_fsLzDauer(a.zurueck)]):[['keine','','','']],
+    body:A.anstiege.top.length?A.anstiege.top.map(a=>[_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts),_fsLzK(a.vor)+' %',_fsLzK(a.nach)+' %',_fsLzZurueckText(a)]):[['keine','','','']],
     headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold',cellPadding:1.1},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.1}});
   y=doc.lastAutoTable.finalY+3;
   kasten(FS_LZ_ERKL.anstiege(A.takt));
@@ -15943,7 +15955,7 @@ function _fsLzKundeInnen(bericht,D,firma,fotos){
     +'<table class="tab"><tr><th></th><th>Lufttemperatur</th><th>Relative Feuchte</th><th>Absolute Feuchte</th></tr>'+gz('Nachts (22 bis 6 Uhr)',v.nacht)+gz('Tagsüber (6 bis 22 Uhr)',v.tag)+'</table>'+erkl(FS_LZ_ERKL.saeulen));
   o.push('<h4>Feuchte-Anstiege</h4><p class="satz">'+H(_fsLzAnstiegSatz(A))+'</p>'+kurve(_fsLzBildAnstiege(A),'Anzahl der Anstiege je Uhrzeit')+'<div class="chart-titel">Die 5 stärksten Anstiege</div>'
     +'<table class="tab"><tr><th>Zeitpunkt</th><th>Feuchte vorher</th><th>Feuchte danach</th><th>Wieder unten nach</th></tr>'
-    +(A.anstiege.top.length?A.anstiege.top.map(a=>'<tr><td>'+H(_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts))+'</td><td>'+H(_fsLzK(a.vor))+' %</td><td>'+H(_fsLzK(a.nach))+' %</td><td>'+H(a.zurueck===null?'bis Messende nicht':_fsLzDauer(a.zurueck))+'</td></tr>').join(''):'<tr><td colspan="4">keine</td></tr>')+'</table>'+erkl(FS_LZ_ERKL.anstiege(A.takt)));
+    +(A.anstiege.top.length?A.anstiege.top.map(a=>'<tr><td>'+H(_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts))+'</td><td>'+H(_fsLzK(a.vor))+' %</td><td>'+H(_fsLzK(a.nach))+' %</td><td>'+H(_fsLzZurueckText(a))+'</td></tr>').join(''):'<tr><td colspan="4">keine</td></tr>')+'</table>'+erkl(FS_LZ_ERKL.anstiege(A.takt)));
   const mx=Math.max.apply(null,A.klassen.map(x=>x.sek))||1;
   o.push('<h4>Wie lange welche Feuchte</h4><div class="klassen">'+A.klassen.map(x=>'<div>'+H(x.name)+'</div><div class="kl-balken"><span style="width:'+Math.max(0.6,x.sek/mx*100).toFixed(1)+'%"></span></div><div class="kl-wert">'+H(_fsLzStunden(x.sek))+' <span class="klein">('+H(_fsLzK(x.anteil,0))+' %)</span></div>').join('')+'</div>'
     +'<p class="satz">'+H(_fsLzAb80Satz(A))+'</p>'+erkl(FS_LZ_ERKL.balken)+'<div class="pfuss">'+H(FS_LZ_ERKL.fuss(lg.datei))+'</div></div>');
@@ -16364,6 +16376,32 @@ function _fsApOffen(b){
 }
 /* ein eingetragener Text ohne Punkt, Semikolon oder Komma am Ende – der Satz setzt seinen eigenen Punkt dahinter */
 function _fsApOhnePunkt(v){return _fsApKurz(v).replace(/[\s.;,]+$/,'');}
+/* F117: Was auf der Seite „Einverständnis“ aus dem Protokoll steht (Bezeichnung und Wert) – reine Rechnung.
+   ⛔ Hat der Bewohner unterschrieben, bleibt das Blatt, wie es war: das Formular sperrt diese Felder (_fsApBlattFest), und der Stand beim Unterschreiben wird an der
+   Unterschrift gemerkt (blatt). Weicht das Blatt später doch ab (anderes Gerät, ältere Fassung), fragt PAM vor dem PDF nach (_fsApBlattFrage).
+   Unterschriften von vor F117 haben keinen gemerkten Stand – dort wird nichts verglichen, die Felder sind aber genauso gesperrt. */
+const FS_AP_BLATTFELDER=[['auftraggeber','Auftraggeber'],['auftrag','Auftrag'],['bewohner','Bewohner/in'],['wohnung','Wohnung'],['raum','Messraum'],['zeit','Messzeit'],['takt','Messtakt'],['frist','Speicherdauer'],['behoerde','Aufsichtsbehörde']];
+function _fsApBlattStand(b){
+  const k=(b&&b.kopf)||{},g=(b&&b.geraet)||{},o=(b&&b.ort)||{},e=(b&&b.einverstaendnis)||{},d=(b&&b.datenschutz)||{};
+  return {auftraggeber:_fsApKurz(k.auftraggeber),auftrag:_fsApKurz(k.auftrag),bewohner:_fsApKurz(k.bewohner),
+    wohnung:[_fsApObjektMitHaus(k,''),_fsApKurz(k.wohnung)].filter(Boolean).join(', '),raum:_fsApKurz(o.raum),
+    zeit:'vom '+_fsApKurz(e.von)+' bis etwa '+_fsApKurz(e.bis),takt:_fsApKurz(g.takt)||FS_AP_TAKT,frist:_fsApOhnePunkt(d.frist),behoerde:_fsApOhnePunkt(d.behoerde)};
+}
+function _fsApBlattFest(b){return !!b&&_fsApSignGueltig(b.unterschriftBewohner);}
+function _fsApBlattMerken(b){if(_fsApBlattFest(b))b.unterschriftBewohner.blatt=_fsApBlattStand(b);}
+/* Die Angaben, die seit der Unterschrift anders sind: [{name, alt, neu}]. Leer, wenn alles stimmt, nicht unterschrieben ist oder kein Stand gemerkt wurde. */
+function _fsApBlattAbweichung(b){
+  if(!_fsApBlattFest(b))return [];
+  const alt=b.unterschriftBewohner.blatt;if(!alt||typeof alt!=='object')return [];
+  const neu=_fsApBlattStand(b);
+  return FS_AP_BLATTFELDER.filter(f=>typeof alt[f[0]]==='string'&&alt[f[0]]!==neu[f[0]]).map(f=>({name:f[1],alt:alt[f[0]],neu:neu[f[0]]}));
+}
+/* Vor einem PDF: weicht das Blatt von dem ab, was unterschrieben wurde, wird gefragt. true = weitermachen. */
+function _fsApBlattFrage(b){
+  const ab=_fsApBlattAbweichung(b);if(!ab.length)return true;
+  return _fsFrage('Das Blatt weicht von dem ab, was der Bewohner unterschrieben hat:\n\n'+ab.map(x=>'• '+x.name+'\n   unterschrieben: '+(x.alt||'(leer)')+'\n   jetzt: '+(x.neu||'(leer)')).join('\n')
+    +'\n\nSo stünde ein anderer Text über der Unterschrift. Besser: die Angaben zurückstellen oder neu unterschreiben lassen.\n\nTrotzdem erstellen?',b)===true;
+}
 /* Das Datenschutz-Blatt (F115) als Liste {frage, absaetze:[{text, platz[]}]} – zwei Blöcke, dahinter kommt die Einwilligung (_fsApEinverstaendnisText).
    platz = Stellen, die gelb gedruckt werden (noch offen). firma = Briefkopf (nur am PC). Wortlaut: der eigene Entwurf des Sachverständigen, ergänzt um Kontaktdaten und Fotos. */
 function _fsApDatenschutz(b,firma){
@@ -16429,7 +16467,7 @@ function _openAufstellprotokoll(existingIdx){
     t.pruefberichte.push(bericht);scheduleSave();
   }
   _fsApVervollstaendigen(bericht);
-  if(!neuAngelegt&&_fsApAusKarte(bericht,t,false))scheduleSave();
+  if(!neuAngelegt&&!_fsApBlattFest(bericht)&&_fsApAusKarte(bericht,t,false))scheduleSave(); /* F117: nach der Unterschrift füllt auch die Karte nichts mehr nach */
 
   const GID='_wpMobOverlay';const old=document.getElementById(GID);if(old)old.remove(); /* derselbe Fenstername wie das Dachprotokoll: die PC-Umgebung richtet das Fenster darüber aus */
   const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-aufstell','1');
@@ -16647,9 +16685,18 @@ function _openAufstellprotokoll(existingIdx){
 
     body.appendChild(leiste()); /* F113: Alles zu / Alles auf */
 
+    /* F117: Hat der Bewohner unterschrieben, bleibt alles, was auf seinem Blatt steht, wie es ist – die Felder sind gesperrt, bis die Unterschrift entfernt wird.
+       sperre(e) nimmt einem Feld oder Knopf auch seine Wirkung (nicht nur das Aussehen). Telefon und E-Mail des Bewohners stehen nicht auf dem Blatt und bleiben frei. */
+    const festB=_fsApBlattFest(bericht);
+    const sperre=e=>{
+      if(festB&&e){e.disabled=true;e.onclick=null;e.oninput=null;e.onchange=null;e.setAttribute('data-fs-ap-gesperrt','1');e.title='Unterschrieben – zum Ändern zuerst bei ⑥ die Unterschrift des Bewohners entfernen';e.style.opacity='0.6';e.style.cursor='not-allowed';}
+      return e;
+    };
+
     /* ── ① Vor Ort – Auftrag und Personen (F112: wie „Vor Ort“ im Begehungsprotokoll) ── */
     const s1=abschnitt('① Vor Ort – Auftrag und Personen','data-fs-ap-auftrag','auftrag',()=>kurz('auftrag'));
     const karte=currentTask()||t;
+    if(festB){const h=document.createElement('div');h.setAttribute('data-fs-ap-festhinweis','1');h.style.cssText=GELB+'margin-bottom:10px;';h.textContent='🔒 Der Bewohner hat unterschrieben. Was auf seinem Blatt steht (Auftraggeber, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Zeitraum, Speicherdauer, Behörde), ist gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen – danach muss neu unterschrieben werden.';s1.appendChild(h);}
     {
       const sel=document.createElement('select');sel.style.cssText=FELD;sel.setAttribute('data-fs-ap-auftraggeber','1');
       const akt=_fsApKurz(k.auftraggeber),liste=_fsAuftraggeberWahl(karte);
@@ -16663,25 +16710,25 @@ function _openAufstellprotokoll(existingIdx){
         if(sel.value==='__frei'){const n=_fsEingabe('Auftraggeber',akt,bericht);if(n!==null&&String(n).trim()){k.auftraggeber=String(n).replace(/\s+/g,' ').trim();scheduleSave();}neu();return;}
         k.auftraggeber=sel.value;scheduleSave();
       };
-      s1.appendChild(zeile('Auftraggeber',sel));
+      s1.appendChild(zeile('Auftraggeber',sperre(sel)));
     }
-    s1.appendChild(zeile('Auftrag',eingabe(k,'auftrag','aus der Karte','auftrag','',kopfzeile)));
-    s1.appendChild(zeile('Objekt (Anschrift)',eingabe(k,'objektAdresse','aus der Karte','objektAdresse')));
+    s1.appendChild(zeile('Auftrag',sperre(eingabe(k,'auftrag','aus der Karte','auftrag','',kopfzeile))));
+    s1.appendChild(zeile('Objekt (Anschrift)',sperre(eingabe(k,'objektAdresse','aus der Karte','objektAdresse'))));
     {
       /* Haus / Eingang: Knöpfe aus den Hausnummern der Karte, dazu „✎ andere …“; die Objekt-Adresse ändert sich NIE von selbst – nur über „Übernehmen“ */
       const tokens=_fsHausTokens(k.haus),vor=_fsHausChips(bericht,karte),alle=vor.concat(tokens.filter(x=>vor.indexOf(x)<0));
       const setze=nv=>{k.haus=nv.join(' · ');scheduleSave();neu();};
       const cw=document.createElement('div');cw.setAttribute('data-fs-haus','1');cw.style.cssText='display:flex;flex-wrap:wrap;gap:6px;';
-      alle.forEach(x=>{const gew=tokens.indexOf(x)>=0,c=chip(x,gew,()=>setze(_fsHausToggle(alle,tokens,x)));c.setAttribute('data-fs-haus-chip',x);c.setAttribute('aria-pressed',gew?'true':'false');cw.appendChild(c);});
+      alle.forEach(x=>{const gew=tokens.indexOf(x)>=0,c=chip(x,gew,()=>setze(_fsHausToggle(alle,tokens,x)));c.setAttribute('data-fs-haus-chip',x);c.setAttribute('aria-pressed',gew?'true':'false');cw.appendChild(sperre(c));});
       const fr=chip('✎ andere …',false,()=>{
         const n=_fsEingabe('Haus / Eingang – z. B. „9 – Eingang links“ oder „Hinterhaus“','',bericht);
         if(n===null)return;
         const c=String(n).replace(/\s*·\s*/g,' ').replace(/\s+/g,' ').trim();
         if(c)setze(tokens.indexOf(c)>=0?tokens:tokens.concat([c]));
       });
-      fr.setAttribute('data-fs-haus-frei','1');fr.style.borderStyle='dashed';cw.appendChild(fr);
+      fr.setAttribute('data-fs-haus-frei','1');fr.style.borderStyle='dashed';cw.appendChild(sperre(fr));
       s1.appendChild(zeile('Haus / Eingang',cw));
-      const ang=_fsHausAngebot(bericht,karte);
+      const ang=festB?null:_fsHausAngebot(bericht,karte); /* F117: nach der Unterschrift wird die Anschrift nicht mehr zum Übernehmen angeboten */
       if(ang){
         const a=document.createElement('div');a.setAttribute('data-fs-haus-angebot','1');
         a.style.cssText='margin:0 0 10px;padding:9px 12px;border-radius:10px;border:2px solid '+FS_FARBE+';background:rgba(31,95,139,.12);font-size:var(--fs13,13px);color:var(--text);';
@@ -16696,14 +16743,14 @@ function _openAufstellprotokoll(existingIdx){
     {
       /* „↻ Aus der Karte neu holen“: füllt Leeres; steht im Protokoll etwas anderes als an der Karte, wird vorher gefragt – nie still überschreiben */
       const z=document.createElement('div');z.style.cssText='margin:0 0 10px;';
-      z.appendChild(knopf('↻ Aus der Karte neu holen','data-fs-auskarte','',()=>{
+      z.appendChild(sperre(knopf('↻ Aus der Karte neu holen','data-fs-auskarte','',()=>{
         const res=_fsApAusKarteHolen(bericht,currentTask()||t,txt=>_fsFrage(txt,bericht));
         scheduleSave();neu();
         toast((res.ergaenzt+res.uebernommen)>0?'✓ Aus der Karte übernommen':(res.abweichungen.length?'Alles bleibt, wie es im Protokoll steht':'Alles wie in der Karte'),'info',3000);
-      }));
+      })));
       s1.appendChild(z);
     }
-    s1.appendChild(zeile('Wohnung / Lage',eingabe(k,'wohnung','z. B. 1. OG links','wohnung')));
+    s1.appendChild(zeile('Wohnung / Lage',sperre(eingabe(k,'wohnung','z. B. 1. OG links','wohnung'))));
     {
       const w=document.createElement('div');
       const angebot=_fsApBewohnerAngebot(karte),mieter=angebot.liste;
@@ -16720,12 +16767,12 @@ function _openAufstellprotokoll(existingIdx){
           z2.textContent=[p.tel||'keine Telefonnummer an der Karte',p.mail||'keine E-Mail-Adresse an der Karte'].join(' · ');
           x.append(z1,z2);b.append(m,x);
           b.onclick=()=>{if(an)return;_fsApMieterSetzen(bericht,p);scheduleSave();neu();};
-          liste.appendChild(b);
+          liste.appendChild(sperre(b));
         });
         w.appendChild(liste);
         if(angebot.art==='eigentuemer')w.appendChild(klein('An der Karte steht kein Mieter. Wohnt der Eigentümer selbst dort, tippe ihn an – sonst bitte von Hand eintragen.','data-fs-ap-eigentuemerhinweis')); /* F112: nie von selbst gewählt */
       }else w.appendChild(klein('An der Karte steht kein Kontakt mit der Rolle „Mieter“ – bitte von Hand eintragen.','data-fs-ap-ohnemieter'));
-      w.appendChild(reihe(eingabe(k,'bewohner','Name','bewohner','',null,'2 1 180px'),eingabe(k,'bewohnerTel','Telefon','bewohnerTel','',null,'1 1 130px'),eingabe(k,'bewohnerMail','E-Mail','bewohnerMail','',()=>{if(anZeile)anZeile.textContent=anText();},'2 1 180px')));
+      w.appendChild(reihe(sperre(eingabe(k,'bewohner','Name','bewohner','',null,'2 1 180px')),eingabe(k,'bewohnerTel','Telefon','bewohnerTel','',null,'1 1 130px'),eingabe(k,'bewohnerMail','E-Mail','bewohnerMail','',()=>{if(anZeile)anZeile.textContent=anText();},'2 1 180px')));
       w.appendChild(klein('Die Karte bleibt, wie sie ist. Was du hier änderst, gilt nur für dieses Protokoll.'));
       s1.appendChild(zeile('Bewohner',w));
     }
@@ -16735,7 +16782,7 @@ function _openAufstellprotokoll(existingIdx){
     /* ── ② Gerät ── */
     const s2=abschnitt('② Gerät','data-fs-ap-geraet','geraet',()=>kurz('geraet'));
     s2.appendChild(zeile('Gerät',reihe(fest(_fsApKurz(g.name)||FS_AP_GERAET),'Serien-Nr.',eingabe(g,'serie','steht auf dem Gerät','serie','',()=>_fsApSerieMerken(g.serie),'1 1 140px'))));
-    s2.appendChild(zeile('Messtakt',reihe('alle',eingabe(g,'takt',FS_AP_TAKT,'takt','zahl',null,'0 1 70px'),'Minuten')));
+    s2.appendChild(zeile('Messtakt',reihe('alle',sperre(eingabe(g,'takt',FS_AP_TAKT,'takt','zahl',null,'0 1 70px')),'Minuten')));
     s2.appendChild(zeile('Gestartet',reihe('am',eingabe(g,'startDatum','','startDatum','date',alt=>{const altAb=g.abholung;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);neu();},'1 1 150px'),'um',eingabe(g,'startUhr','','startUhr','time',kopfzeile,'0 1 110px'),'Uhr',
       knopf('▶ jetzt','data-fs-ap-startjetzt','',()=>{const j=jetzt(),alt=g.startDatum,altAb=g.abholung;if(!j.datum)return;g.startDatum=j.datum;g.startUhr=j.uhr;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);scheduleSave();neu();}))));
     s2.appendChild(zeile('Anzeige zeigt „Rec“',wahl(g,'rec',FS_AP_JANEIN,'rec')));
@@ -16745,7 +16792,7 @@ function _openAufstellprotokoll(existingIdx){
 
     /* ── ③ Aufstellort ── */
     const s3=abschnitt('③ Aufstellort','data-fs-ap-ort','ort',()=>kurz('ort'));
-    s3.appendChild(zeile('Raum',eingabe(o,'raum','z. B. Schlafzimmer','raum','',kopfzeile)));
+    s3.appendChild(zeile('Raum',sperre(eingabe(o,'raum','z. B. Schlafzimmer','raum','',kopfzeile))));
     s3.appendChild(zeile('Stelle',wahl(o,'stelle',FS_AP_STELLEN,'stelle')));
     s3.appendChild(zeile('Höhe über Boden',reihe(eingabe(o,'hoehe','','hoehe','zahl',null,'0 1 90px'),'cm')));
     s3.appendChild(zeile('Abstände',reihe('Außenwand',eingabe(o,'abstAussenwand','','abstAussenwand','zahl',null,'0 1 80px'),'cm · Heizkörper',eingabe(o,'abstHeizkoerper','','abstHeizkoerper','zahl',null,'0 1 80px'),'m · Fenster',eingabe(o,'abstFenster','','abstFenster','zahl',null,'0 1 80px'),'m')));
@@ -16782,7 +16829,7 @@ function _openAufstellprotokoll(existingIdx){
     const s6=abschnitt('⑥ Einverständnis und Unterschriften (am Tablet)','data-fs-ap-einverstaendnis','einverstaendnis',()=>kurz('einverstaendnis'));
     if(_fsApSignGueltig(bericht.unterschriftBewohner)){ /* unterschrieben: der Zeitraum steht fest – der Bewohner hat genau diese Seite unterschrieben */
       s6.appendChild(zeile('Zeitraum',fest('vom '+(_fsApKurz(ev.von)||'–')+' bis etwa '+(_fsApKurz(ev.bis)||'–'),'data-fs-ap-evfest')));
-      s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest. Zum Ändern zuerst die Unterschrift des Bewohners entfernen.'));
+      s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest, ebenso alles andere auf dem Blatt (Auftraggeber, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Speicherdauer, Behörde). Zum Ändern zuerst die Unterschrift des Bewohners entfernen – danach muss neu unterschrieben werden.','data-fs-ap-festsatz'));
     }else s6.appendChild(zeile('Zeitraum',reihe('vom',eingabe(ev,'von','','evVon','date',neu,'1 1 150px'),'bis etwa',eingabe(ev,'bis','','evBis','date',neu,'1 1 150px'))));
     {
       /* F115: die Datenschutz-Hinweise stehen AUFGEKLAPPT über dem Einverständnis-Satz, solange nicht unterschrieben ist – der Bewohner liest sie, bevor er unterschreibt.
@@ -16814,10 +16861,10 @@ function _openAufstellprotokoll(existingIdx){
         w.appendChild(signBild(u,'data-fs-ap-signbild-bewohner'));
         w.appendChild(klein([u.name,(typeof _fsRaSignZeitText==='function'&&_fsRaSignZeitText(u))?'unterschrieben am '+_fsRaSignZeitText(u):''].filter(Boolean).join(' · ')||'unterschrieben'));
         w.appendChild(reihe(
-          knopf('Neu unterschreiben','data-fs-ap-sign-bewohner-neu','',()=>{if(zeitraumDa()&&_fsFrage('Die vorhandene Unterschrift des Bewohners ersetzen?',bericht))_fsRaSignFenster(bericht,()=>neu(),{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}),
-          knopf('Entfernen','data-fs-ap-sign-bewohner-weg','color:var(--text2);',()=>{if(!_fsFrage('Die Unterschrift des Bewohners entfernen?',bericht))return;bericht.unterschriftBewohner=null;scheduleSave();neu();})));
+          knopf('Neu unterschreiben','data-fs-ap-sign-bewohner-neu','',()=>{if(zeitraumDa()&&_fsFrage('Die vorhandene Unterschrift des Bewohners ersetzen?',bericht))_fsRaSignFenster(bericht,()=>{_fsApBlattMerken(bericht);scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}),
+          knopf('Entfernen','data-fs-ap-sign-bewohner-weg','color:var(--text2);',()=>{if(!_fsFrage('Die Unterschrift des Bewohners entfernen?\n\nDanach lassen sich die Angaben auf dem Blatt wieder ändern – der Bewohner muss dann neu unterschreiben. Ein schon abgelegtes unterschriebenes Blatt bleibt im Dokumente-Ordner liegen.',bericht))return;bericht.unterschriftBewohner=null;scheduleSave();neu();})));
       }else{
-        w.appendChild(knopf('✍ Bewohner unterschreibt auf dem Tablet','data-fs-ap-sign-bewohner',HAUPT+'width:100%;min-height:52px;font-size:var(--fs16,16px);',()=>{if(!zeitraumDa())return;_fsRaSignFenster(bericht,()=>{if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}));
+        w.appendChild(knopf('✍ Bewohner unterschreibt auf dem Tablet','data-fs-ap-sign-bewohner',HAUPT+'width:100%;min-height:52px;font-size:var(--fs16,16px);',()=>{if(!zeitraumDa())return;_fsRaSignFenster(bericht,()=>{_fsApBlattMerken(bericht);if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}));
         w.appendChild(klein('Der Bewohner liest die Hinweise und den Satz oben und unterschreibt mit dem Finger oder dem Stift.'));
       }
       s6.appendChild(zeile('Unterschrift Bewohner',w));
@@ -16861,6 +16908,7 @@ function _openAufstellprotokoll(existingIdx){
         z(hvl.length===1?'An: '+hvl[0]:(hvl.length?'An: an der Karte stehen mehrere Adressen ('+hvl.join(', ')+') – PAM fragt nach der Adresse.':'An: an der Karte steht keine Hausverwaltung mit E-Mail-Adresse – PAM fragt nach der Adresse.')).setAttribute('data-fs-ap-hvan','1');
         z('Dasselbe Blatt, dasselbe Fenster. Gedacht für die Unterschrift am Tablet; hat der Mieter auf Papier unterschrieben, schickst du den Scan über „📎 Dokument senden …“ an der Karte.');
         const wannHv=(bericht.hvMailZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.hvMailZeit}):'';
+        if(hvl.length===1&&!_fsApIstHv(karte,hvl[0]))z('Das ist die Adresse des Auftraggebers – an der Karte steht keine Hausverwaltung mit E-Mail-Adresse. PAM fragt vorher, ob die Mail dorthin gehen soll.').setAttribute('data-fs-ap-hvag','1'); /* F117 */
         if(wannHv)z('Mail-Entwurf an die Hausverwaltung zuletzt angelegt: '+wannHv+' – ob er abgeschickt ist, steht in Outlook.').setAttribute('data-fs-ap-hvzeit','1');
       }
       s7.appendChild(box);
@@ -16910,8 +16958,9 @@ function _openAufstellprotokoll(existingIdx){
         const hin=document.createElement('div');hin.style.cssText=GELB+'margin-bottom:10px;';hin.textContent='Der Text des Datenschutz-Blatts ist ein Vorschlag und soll rechtlich geprüft werden. Was hier leer bleibt, steht gelb im PDF.';inn.appendChild(hin);
         const merken=()=>{_fsApDsMerken(ds);};
         inn.appendChild(klein('Der Auftraggeber, der die Werte bekommt, steht oben bei ① Vor Ort.','data-fs-ap-dsauftraggeber'));
-        inn.appendChild(zeile('Speicherdauer (Frist)',eingabe(ds,'frist','z. B. Einzelmesswerte: … Jahre ab Messende; Bericht: … Jahre ab Auftragsschluss; Erklärung: … Jahre ab …','dsFrist','',merken)));
-        inn.appendChild(zeile('Aufsichtsbehörde',eingabe(ds,'behoerde','Name und Anschrift der zuständigen Behörde („… beschweren, zum Beispiel bei: …“)','dsBehoerde','',merken)));
+        if(festB)inn.appendChild(klein('🔒 Unterschrieben – Speicherdauer und Behörde stehen auf dem Blatt des Bewohners und sind gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen.','data-fs-ap-dsfest'));
+        inn.appendChild(zeile('Speicherdauer (Frist)',sperre(eingabe(ds,'frist','z. B. Einzelmesswerte: … Jahre ab Messende; Bericht: … Jahre ab Auftragsschluss; Erklärung: … Jahre ab …','dsFrist','',merken))));
+        inn.appendChild(zeile('Aufsichtsbehörde',sperre(eingabe(ds,'behoerde','Name und Anschrift der zuständigen Behörde („… beschweren, zum Beispiel bei: …“)','dsBehoerde','',merken))));
         inn.appendChild(klein('Speicherdauer und Behörde merkt sich dieses Gerät für das nächste Protokoll – am PC und am Tablet je einmal eintragen.'));
         ks.appendChild(inn);
       }
@@ -16937,7 +16986,7 @@ function _openAufstellprotokoll(existingIdx){
     return b;
   };
   footer.append(
-    fk('📄 Akte-PDF erstellen','data-fs-ap-pdf',true,()=>_fsApPdf(bericht,currentTask()||t)),
+    fk('📄 Akte-PDF erstellen','data-fs-ap-pdf',true,async()=>{if(!_fsApBlattFrage(bericht))return;await _fsApPdf(bericht,currentTask()||t);}),
     fk('✉ Mail an den Mieter vorbereiten','data-fs-ap-mail',false,async()=>{await _fsApMail(bericht,currentTask()||t);neu();}),
     fk('✉ Mail an die Hausverwaltung vorbereiten','data-fs-ap-mailhv',false,async()=>{await _fsApMailHv(bericht,currentTask()||t);neu();}),
     fk('🖨 Ausdruck für den Mieter','data-fs-ap-druck',false,async()=>{await _fsApAusdruck(bericht,currentTask()||t);neu();}),
@@ -16954,8 +17003,9 @@ const FS_AP_GELB=[255,243,191];
 /* F115: Schriftgröße und Zeilenabstand (mm) auf der einen Seite: [Datenschutz-Absätze, Zeilenabstand, Einwilligung, Zeilenabstand] – so passt auch die Fassung mit allen gelben Stellen auf EINE Seite */
 const FS_AP_PDF_TEXT=[9.6,4.4,10.2,4.9];
 function _fsApMieterName(bericht,zeit){return _fsPdfName(bericht,zeit).replace(/^Aufstellprotokoll/,'Einverstaendnis_Datenschutz');}
-/* Eine Mail-Adresse gilt wie im Fenster „✉ Dokument senden“: ein @ nicht vorn, dahinter ein Name mit Punkt, kein Leerzeichen, kein Punkt am Ende */
-function _fsApMailOk(v){const a=_fsApKurz(v),i=a.indexOf('@');return i>0&&a.indexOf(' ')<0&&a.indexOf('.',i+2)>i&&a.charAt(a.length-1)!=='.';}
+/* Eine Mail-Adresse gilt, wenn sie EINE Adresse ist: genau ein @ nicht vorn, dahinter ein Name mit Punkt, kein Leerzeichen, kein Punkt am Anfang oder Ende.
+   F117: zwei Adressen in einem Feld (Semikolon, Komma), spitze Klammern, ein doppeltes @ und zwei Punkte hintereinander werden abgelehnt. */
+function _fsApMailOk(v){const a=_fsApKurz(v),i=a.indexOf('@');return i>0&&i===a.lastIndexOf('@')&&!/[\s;,<>()"]/.test(a)&&a.indexOf('..')<0&&a.indexOf('.',i+2)>i&&a.charAt(i+1)!=='.'&&a.charAt(a.length-1)!=='.'&&a.charAt(0)!=='.';}
 /* Baut das Dokument. was = 'akte' | 'mieter'. Gibt {doc, seiten:[Namen der Blätter]} zurück – das Dokument steht in einer Hülle, damit das Warten
    auf diese Funktion nie am Dokument selbst hängt. */
 async function _fsApPdfDoc(bericht,task,was){
@@ -17150,8 +17200,18 @@ async function _fsApMieterNachDrive(blob,name,bericht,t){
     const ordner=(typeof _fsLzKartenOrdner==='function')?_fsLzKartenOrdner(t):'';
     if(!ordner)return false;
     const kopfzeile={Authorization:'Bearer '+gdriveToken};
+    /* F117: Ein unterschriebenes Blatt im Ordner wird nie überschrieben. mieterDriveSign merkt, welche Unterschrift das abgelegte Blatt trägt ('' = keine).
+       Liegt dasselbe unterschriebene Blatt schon da, bleibt es liegen; ist das neue Blatt ein anderes, kommt es als zweite Datei daneben.
+       Nur ein Blatt OHNE Unterschrift wird wie bisher ersetzt. Protokolle von vor F117 kennen das Merkfeld nicht – dort wird vorsichtshalber nichts ersetzt. */
+    const abw=_fsApBlattAbweichung(bericht).length>0;
+    const sign=_fsApBlattFest(bericht)?String(bericht.unterschriftBewohner.zeit||'unterschrieben'):'';
+    const lag=bericht.mieterDriveSign;
     let id='';
-    if(bericht.mieterDriveId){
+    if(bericht.mieterDriveId&&sign&&lag===sign&&!abw){
+      const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(bericht.mieterDriveId)+'?fields=id,trashed',{headers:kopfzeile});
+      if(r.ok){const d=await r.json();if(d&&d.id&&!d.trashed)return true;}
+    }
+    if(bericht.mieterDriveId&&lag===''){
       const r=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+encodeURIComponent(bericht.mieterDriveId)+'?uploadType=media',{method:'PATCH',headers:Object.assign({'Content-Type':'application/pdf'},kopfzeile),body:blob});
       if(r.ok){
         id=bericht.mieterDriveId;
@@ -17167,7 +17227,7 @@ async function _fsApMieterNachDrive(blob,name,bericht,t){
       id=(await r.json()).id||'';
       if(!id)throw new Error('ohne Kennung');
     }
-    bericht.mieterDriveId=id;bericht.mieterName=name;
+    bericht.mieterDriveId=id;bericht.mieterName=name;bericht.mieterDriveSign=sign+(sign&&abw?'|abweichend':'');
     if(typeof _fsAnhangEintragen==='function')_fsAnhangEintragen(t,id,name);
     scheduleSave();
     return true;
@@ -17196,6 +17256,7 @@ function _fsApZeigen(blob,name,bericht){
 /* 🖨 Ausdruck für den Mieter: dasselbe PDF wie in der Mail, im neuen Tab zum Drucken */
 async function _fsApAusdruck(bericht,task){
   try{
+    if(!_fsApBlattFrage(bericht))return null; /* F117 */
     const r=await _fsApMieterPdf(bericht,task);if(!r)return null;
     if(!_fsApZeigen(r.blob,r.name,bericht))_fsApSpeichern(r.blob,r.name);
     toast(r.inDrive?'✓ Blatt für den Mieter erstellt und im Dokumente-Ordner abgelegt – im neuen Tab drucken':'✓ Blatt für den Mieter erstellt – im neuen Tab drucken','success',5500);
@@ -17218,6 +17279,7 @@ async function _fsApMail(bericht,task){
    NUR die eine übergebene Adresse. zeitFeld = wo im Protokoll vermerkt wird, wann der Entwurf angelegt wurde ('mieterMailZeit' | 'hvMailZeit').
    Gibt 'ok', 'abbruch', 'gespeichert' (Notweg ohne das Fenster) oder null zurück. */
 async function _fsApMailSenden(bericht,task,an,zeitFeld,fuerHv){
+  if(!_fsApBlattFrage(bericht))return null; /* F117: weicht das Blatt von dem ab, was unterschrieben wurde, wird vorher gefragt */
   const r=await _fsApMieterPdf(bericht,task,fuerHv);if(!r)return null;
   if(typeof _dsOeffnen==='function'){
     const b64=_fsLzB64(new Uint8Array(await r.blob.arrayBuffer()));
@@ -17246,6 +17308,12 @@ function _fsApHvAdressen(task){
   });
   return aus;
 }
+/* F117: Gehört die Adresse zu einem Kontakt mit Rolle „Hausverwaltung“? Die Adresse eines Auftraggebers (Versicherung, Eigentümer …) ist keine –
+   dorthin geht die Erklärung nur nach Rückfrage. */
+function _fsApIstHv(task,adresse){
+  const s=_fsApKurz(adresse).toLowerCase();
+  return !!s&&_fsApKontakteJetzt(task).some(kt=>!!kt&&kt.rolle==='hausverwaltung'&&_fsApKurz(kt.email).toLowerCase()===s);
+}
 /* F116: ✉ Mail an die Hausverwaltung vorbereiten – derselbe Weg wie beim Mieter (dasselbe PDF, dasselbe Fenster, abgeschickt wird von Hand), nur die Adresse der
    Hausverwaltung ist gewählt. Steht an der Karte keine oder mehr als eine Adresse, fragt PAM nach der Adresse (und wählt keine von selbst). Das Aufstellprotokoll geht nie mit. */
 async function _fsApMailHv(bericht,task){
@@ -17253,8 +17321,12 @@ async function _fsApMailHv(bericht,task){
     _fsApVervollstaendigen(bericht);
     const liste=_fsApHvAdressen(task);
     let an=(liste.length===1)?liste[0]:'';
+    if(an&&!_fsApIstHv(task,an)){ /* F117: die einzige Adresse gehört dem Auftraggeber, nicht einer Hausverwaltung – erst fragen */
+      const wer=_fsApKurz((_fsApKontakteJetzt(task).filter(x=>!!x&&_fsApKurz(x.email).toLowerCase()===an.toLowerCase())[0]||{}).name);
+      if(!_fsFrage('An der Karte steht keine Hausverwaltung mit E-Mail-Adresse.\n\nAn den Auftraggeber '+(wer?wer+' ('+an+')':an)+' senden?\n\nOK = an diese Adresse\nAbbrechen = andere Adresse eintippen',bericht))an='';
+    }
     if(!an){
-      const e=_fsEingabe('Diese Erklärung geht an die Hausverwaltung.\n\n'+(liste.length?'An der Karte stehen mehrere Adressen von Hausverwaltung oder Auftraggeber: '+liste.join(', ')+'.':'An der Karte steht keine Hausverwaltung mit E-Mail-Adresse.')+'\n\nBitte die E-Mail-Adresse eintippen:','',bericht);
+      const e=_fsEingabe('Diese Erklärung geht an die Hausverwaltung.\n\n'+(liste.length>1?'An der Karte stehen mehrere Adressen von Hausverwaltung oder Auftraggeber: '+liste.join(', ')+'.':'An der Karte steht keine Hausverwaltung mit E-Mail-Adresse.')+'\n\nBitte die E-Mail-Adresse eintippen:','',bericht);
       if(e===null||e===undefined)return null;
       an=_fsApKurz(e);
       if(!an)return null;
