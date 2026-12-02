@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F117';
+const PAM_FORMULARE_VERSION='F118';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -16234,6 +16234,28 @@ function _fsApAusKarteHolen(b,t,frage){
   }
   return {ergaenzt:ergaenzt,uebernommen:uebernommen,abweichungen:ab};
 }
+/* F118: Die Hausverwaltung für das Blatt „Einverständnis“. Zur Auswahl stehen die Kontakte der Karte mit Rolle „Hausverwaltung“ – Name, dazu Telefon
+   (sonst E-Mail), je Name einmal. ⛔ Das Kartenfeld „Auftraggeber / Hausverwaltung“ zählt hier NICHT: dort kann auch eine Versicherung oder ein Eigentümer stehen.
+   Nichts wird geraten: nur bei GENAU EINER Hausverwaltung trägt PAM sie in ein neues Protokoll ein – sonst wählt man selbst. */
+function _fsApHvWahl(t){
+  const aus=[];
+  ((t&&Array.isArray(t.kontakte))?t.kontakte:[]).forEach(kt=>{
+    if(!kt||String(kt.rolle||'')!=='hausverwaltung')return;
+    const name=_fsApKurz(kt.name||kt.firma);if(!name)return;
+    const tel=_fsApKurz(kt.tel||kt.tel2),kontakt=tel?'Tel. '+tel:_fsApKurz(kt.email);
+    const da=aus.find(x=>x.name.toLowerCase()===name.toLowerCase());
+    if(!da)aus.push({name:name,kontakt:kontakt});
+    else if(!da.kontakt&&kontakt)da.kontakt=kontakt;
+  });
+  return aus;
+}
+function _fsApHvGewaehlt(b,p){return !!b&&!!b.kopf&&!!p&&_fsApKurz(b.kopf.hausverwaltung).toLowerCase()===_fsApKurz(p.name).toLowerCase();}
+function _fsApHvSetzen(b,p){
+  if(!b||!p)return false;
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  b.kopf.hausverwaltung=_fsApKurz(p.name);b.kopf.hausverwaltungKontakt=_fsApKurz(p.kontakt); /* auch leer: der Kontakt der vorigen Verwaltung soll nicht stehen bleiben */
+  return true;
+}
 /* F112: Haus / Eingang hinter der Anschrift („… · Haus 9“) – dieselbe Schreibweise wie in den anderen Protokollen */
 function _fsApHausZusatz(k){return (typeof _fsHausText==='function')?_fsHausText(k&&k.haus):'';}
 function _fsApObjektMitHaus(k,adresseKarte){return [_fsApKurz(k&&k.objektAdresse)||_fsApKurz(adresseKarte),_fsApHausZusatz(k)].filter(Boolean).join(' · ');}
@@ -16303,7 +16325,7 @@ function _fsApSignGueltig(u){return !!u&&typeof u==='object'&&Array.isArray(u.st
 function _fsApVervollstaendigen(b){
   if(!b)return b;
   const teil=(name,felder)=>{if(!b[name]||typeof b[name]!=='object'||Array.isArray(b[name]))b[name]={};felder.forEach(f=>{b[name][f]=_fsApText(b[name][f]);});return b[name];};
-  teil('kopf',['auftrag','objektAdresse','haus','hausAdrNein','wohnung','auftraggeber','bewohner','bewohnerTel','bewohnerMail','anwesend']);
+  teil('kopf',['auftrag','objektAdresse','haus','hausAdrNein','wohnung','auftraggeber','hausverwaltung','hausverwaltungKontakt','bewohner','bewohnerTel','bewohnerMail','anwesend']); /* F118: Hausverwaltung mit Telefon oder E-Mail */
   const g=teil('geraet',['name','serie','takt','startDatum','startUhr','rec','dauerTage','abholung']);
   if(!g.name)g.name=FS_AP_GERAET;if(!_fsApKurz(g.takt))g.takt=FS_AP_TAKT;if(!_fsApKurz(g.dauerTage))g.dauerTage=FS_AP_TAGE;
   if(FS_AP_JANEIN.indexOf(g.rec)<0)g.rec='';
@@ -16337,6 +16359,8 @@ function _fsApNeuerBericht(t){
   _fsApAusKarte(b,t,false);
   const m=_fsApMieter(t);
   if(m.length===1)_fsApMieterSetzen(b,m[0]); /* genau ein Mieter an der Karte: der ist es – bei mehreren wählt man selbst */
+  const hv=_fsApHvWahl(t);
+  if(hv.length===1)_fsApHvSetzen(b,hv[0]); /* F118: genau eine Hausverwaltung an der Karte: die ist es – bei mehreren wählt man selbst */
   return b;
 }
 
@@ -16372,18 +16396,42 @@ function _fsApOffen(b){
   if(!_fsApKurz(d.frist))aus.push({k:'frist',t:'Frist eintragen'});
   if(!_fsApKurz(d.behoerde))aus.push({k:'behoerde',t:'zuständige Behörde eintragen'});
   if(!_fsApKurz(k.auftraggeber))aus.push({k:'auftraggeber',t:'Auftraggeber eintragen'});
+  const hv=_fsApBlattHv(b);
+  if(hv.name&&!hv.kontakt)aus.push({k:'hvKontakt',t:FS_AP_HV_OFFEN}); /* F118: eine Hausverwaltung ohne Telefon oder E-Mail */
   return aus;
 }
+/* F118: Die Hausverwaltung, wie sie auf dem Blatt „Einverständnis“ steht: {name, kontakt, auchEmpfaenger}. Ohne Namen steht sie nicht auf dem Blatt (name '').
+   auchEmpfaenger = jemand anderes ist Auftraggeber – dann steht sie auch im Satz „Empfänger“.
+   ⛔ Ein Blatt, das VOR F118 unterschrieben wurde, bleibt, wie es war (ohne Hausverwaltung, alte Überschrift) – der Bewohner hat genau das unterschrieben.
+   Erkannt wird es am gemerkten Stand der Unterschrift: erst seit F118 steht dort die Angabe „hausverwaltung“ (auch leer). */
+const FS_AP_HV_OFFEN='Telefon oder E-Mail der Hausverwaltung eintragen';
+function _fsApVorF118(b){
+  if(!_fsApBlattFest(b))return false;
+  const s=b.unterschriftBewohner.blatt;
+  return !(s&&typeof s==='object'&&typeof s.hausverwaltung==='string');
+}
+function _fsApBlattHv(b){
+  const k=(b&&b.kopf)||{},name=_fsApVorF118(b)?'':_fsApKurz(k.hausverwaltung);
+  if(!name)return {name:'',kontakt:'',auchEmpfaenger:false};
+  return {name:name,kontakt:_fsApOhnePunkt(k.hausverwaltungKontakt),auchEmpfaenger:name.toLowerCase()!==_fsApKurz(k.auftraggeber).toLowerCase()};
+}
+/* „die Hausverwaltung Muster GmbH“ – steht „verwaltung“ schon im Namen, kommt das Wort nicht noch einmal davor */
+function _fsApHvMitWort(name){return (/verwaltung/i.test(name)?'':'die Hausverwaltung ')+name;}
+/* Die Überschrift der Seite: seit F118 „Wohnung“ (auch Eigentümer wohnen selbst dort); ein vorher unterschriebenes Blatt behält „Mietwohnung“ */
+function _fsApBlattTitel(b){return 'Einverständnis zur Raumklimamessung in der '+(_fsApVorF118(b)?'Mietwohnung':'Wohnung');}
 /* ein eingetragener Text ohne Punkt, Semikolon oder Komma am Ende – der Satz setzt seinen eigenen Punkt dahinter */
 function _fsApOhnePunkt(v){return _fsApKurz(v).replace(/[\s.;,]+$/,'');}
 /* F117: Was auf der Seite „Einverständnis“ aus dem Protokoll steht (Bezeichnung und Wert) – reine Rechnung.
    ⛔ Hat der Bewohner unterschrieben, bleibt das Blatt, wie es war: das Formular sperrt diese Felder (_fsApBlattFest), und der Stand beim Unterschreiben wird an der
    Unterschrift gemerkt (blatt). Weicht das Blatt später doch ab (anderes Gerät, ältere Fassung), fragt PAM vor dem PDF nach (_fsApBlattFrage).
    Unterschriften von vor F117 haben keinen gemerkten Stand – dort wird nichts verglichen, die Felder sind aber genauso gesperrt. */
-const FS_AP_BLATTFELDER=[['auftraggeber','Auftraggeber'],['auftrag','Auftrag'],['bewohner','Bewohner/in'],['wohnung','Wohnung'],['raum','Messraum'],['zeit','Messzeit'],['takt','Messtakt'],['frist','Speicherdauer'],['behoerde','Aufsichtsbehörde']];
+const FS_AP_BLATTFELDER=[['auftraggeber','Auftraggeber'],['hausverwaltung','Hausverwaltung'],['auftrag','Auftrag'],['bewohner','Bewohner/in'],['wohnung','Wohnung'],['raum','Messraum'],['zeit','Messzeit'],['takt','Messtakt'],['frist','Speicherdauer'],['behoerde','Aufsichtsbehörde']];
 function _fsApBlattStand(b){
   const k=(b&&b.kopf)||{},g=(b&&b.geraet)||{},o=(b&&b.ort)||{},e=(b&&b.einverstaendnis)||{},d=(b&&b.datenschutz)||{};
-  return {auftraggeber:_fsApKurz(k.auftraggeber),auftrag:_fsApKurz(k.auftrag),bewohner:_fsApKurz(k.bewohner),
+  /* F118: die Hausverwaltung mit ihrem Kontakt, wie sie auf dem Blatt steht – '' = keine. ⛔ Direkt aus dem Kopf gerechnet, nicht über _fsApBlattHv:
+     beim Merken ist die Unterschrift schon da, der Stand aber noch nicht – _fsApVorF118 hielte das Blatt sonst für ein altes. */
+  const hvName=_fsApKurz(k.hausverwaltung);
+  return {auftraggeber:_fsApKurz(k.auftraggeber),hausverwaltung:hvName?[hvName,_fsApOhnePunkt(k.hausverwaltungKontakt)].filter(Boolean).join(', '):'',auftrag:_fsApKurz(k.auftrag),bewohner:_fsApKurz(k.bewohner),
     wohnung:[_fsApObjektMitHaus(k,''),_fsApKurz(k.wohnung)].filter(Boolean).join(', '),raum:_fsApKurz(o.raum),
     zeit:'vom '+_fsApKurz(e.von)+' bis etwa '+_fsApKurz(e.bis),takt:_fsApKurz(g.takt)||FS_AP_TAKT,frist:_fsApOhnePunkt(d.frist),behoerde:_fsApOhnePunkt(d.behoerde)};
 }
@@ -16408,13 +16456,19 @@ function _fsApDatenschutz(b,firma){
   const k=(b&&b.kopf)||{},d=(b&&b.datenschutz)||{},g=(b&&b.geraet)||{},f=firma||{},takt=_fsApKurz(g.takt)||FS_AP_TAKT,leer='____________';
   const wer=[_fsApKurz(f.zeile1),_fsApKurz(f.zeile2),_fsApKurz(f.zeile3)].filter(Boolean).join(', ');
   const ag=_fsApKurz(k.auftraggeber),frist=_fsApOhnePunkt(d.frist),beh=_fsApOhnePunkt(d.behoerde);
+  /* F118: Ist eine Hausverwaltung eingetragen, nennt die Zeile „Verantwortlich“ beide (die Verwaltung mit Telefon oder E-Mail); der Widerruf geht an die eigene Firma.
+     Ist jemand anderes Auftraggeber, steht die Verwaltung auch im Satz „Empfänger“. Ohne Hausverwaltung ist jeder Satz Zeichen für Zeichen wie vor F118. */
+  const hv=_fsApBlattHv(b),platzWer=wer?[]:['Name und Anschrift aus dem Briefkopf'];
+  const verantwortlich=hv.name
+    ?{text:'Verantwortlich für die Datenverarbeitung: '+(wer||leer)+', und '+_fsApHvMitWort(hv.name)+', '+(hv.kontakt||leer)+'. Kontakt für den Widerruf: '+(_fsApKurz(f.zeile1)||leer)+'.',platz:platzWer.concat(hv.kontakt?[]:[FS_AP_HV_OFFEN])}
+    :{text:'Verantwortlich für die Datenverarbeitung und Kontakt für den Widerruf: '+(wer||leer)+'.',platz:platzWer};
   return [
     {frage:'Was wird gemessen und wer erhält das Ergebnis?',absaetze:[
       {text:'Wegen der gemeldeten Feuchtigkeit zeichnen wir im genannten Raum alle '+takt+' Minuten die Lufttemperatur und die relative Luftfeuchte mit Datum und Uhrzeit auf. Wir werten aus, wie sich beide Werte während der Messzeit verändern.',platz:[]},
-      {text:'Empfänger: Der Auftraggeber '+(ag||leer)+' erhält einen Bericht mit Messkurven und Tageswerten, gegebenenfalls eine Datei mit allen Messwerten.',platz:ag?[]:['Auftraggeber eintragen']}]},
+      {text:'Empfänger: Der Auftraggeber '+(ag||leer)+(hv.auchEmpfaenger?' und '+_fsApHvMitWort(hv.name)+' erhalten':' erhält')+' einen Bericht mit Messkurven und Tageswerten, gegebenenfalls eine Datei mit allen Messwerten.',platz:ag?[]:['Auftraggeber eintragen']}]},
     {frage:'Was geschieht mit meinen Daten?',absaetze:[
-      {text:'Verantwortlich für die Datenverarbeitung und Kontakt für den Widerruf: '+(wer||leer)+'.',platz:wer?[]:['Name und Anschrift aus dem Briefkopf']},
-      {text:'Wir verarbeiten Ihren Namen, Ihre Kontaktdaten, die Wohnungs- und Raumangabe, Fotos vom Aufstellort sowie die Messwerte für die oben beschriebene Messung und Auswertung. Grundlage dafür und für die Weitergabe an den genannten Empfänger ist Ihre freiwillige Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).',platz:[]},
+      verantwortlich,
+      {text:'Wir verarbeiten Ihren Namen, Ihre Kontaktdaten, die Wohnungs- und Raumangabe, Fotos vom Aufstellort sowie die Messwerte für die oben beschriebene Messung und Auswertung. Grundlage dafür und für die Weitergabe an '+(hv.auchEmpfaenger?'die genannten':'den genannten')+' Empfänger ist Ihre freiwillige Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).',platz:[]},
       {text:'Speicherdauer: '+(frist||leer)+'.',platz:frist?[]:['Frist eintragen']},
       {text:'Sie sind für diese freiwillige Messung weder gesetzlich noch vertraglich zur Bereitstellung Ihrer Daten verpflichtet. Sie ist auch nicht für einen Vertragsabschluss erforderlich. Ohne Einwilligung findet die Messung nicht statt. Sie können Ihre Einwilligung jederzeit telefonisch oder per E-Mail beim genannten Kontakt widerrufen. Die Verarbeitung bis dahin bleibt rechtmäßig.',platz:[]},
       {text:'Sie können Auskunft und unter den gesetzlichen Voraussetzungen Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen. Sie können sich bei einer Datenschutzaufsichtsbehörde beschweren, zum Beispiel bei: '+(beh||leer)+'.',platz:beh?[]:['zuständige Behörde eintragen']}]}
@@ -16682,6 +16736,27 @@ function _openAufstellprotokoll(existingIdx){
     /* die Zeile „An: …“ bei ⑦ zieht beim Tippen der E-Mail-Adresse mit (ohne das Formular neu zu zeichnen – das Feld behielte sonst den Zeiger nicht) */
     let anZeile=null;
     const anText=()=>_fsApKurz(k.bewohnerMail)?'An: '+_fsApKurz(k.bewohnerMail):'An: – der Bewohner hat keine E-Mail-Adresse. Dann „🖨 Ausdruck für den Mieter“ nehmen und beim nächsten Termin mitbringen.';
+    /* F118: die Hinweise bei ⑥ und die Zeile unter „Hausverwaltung“ ziehen mit, wenn oben bei ① Auftraggeber oder Hausverwaltung geändert werden – ohne das Formular
+       neu zu zeichnen (das Feld behielte sonst den Zeiger nicht). Der Bewohner soll bei ⑥ genau das lesen, was er unterschreibt. */
+    let dsBox=null,hvZeile=null;
+    const dsFuellen=()=>{
+      if(!dsBox)return;
+      while(dsBox.children.length)dsBox.removeChild(dsBox.children[dsBox.children.length-1]);
+      _fsApDatenschutz(bericht,_fsApFirma()).forEach(x=>{
+        const f=document.createElement('div');f.setAttribute('data-fs-ap-dsfrage','1');f.style.cssText='font-weight:700;margin-top:8px;';f.textContent=x.frage;dsBox.appendChild(f);
+        x.absaetze.forEach(ab=>{
+          const d=document.createElement('div');d.setAttribute('data-fs-ap-dsabsatz','1');d.style.cssText='margin-top:4px;';d.textContent=ab.text;dsBox.appendChild(d);
+          ab.platz.forEach(p=>{const y=document.createElement('div');y.style.cssText=GELB+'display:inline-block;margin-top:4px;';y.textContent=p;dsBox.appendChild(y);});
+        });
+      });
+    };
+    const hvText=()=>{
+      if(_fsApVorF118(bericht))return 'Dieses Blatt ist schon unterschrieben – ohne Hausverwaltung, und so bleibt es. Zum Ändern bei ⑥ die Unterschrift entfernen.';
+      const h=_fsApBlattHv(bericht);
+      if(!h.name)return 'Ist eine Hausverwaltung beteiligt, hier eintragen – dann nennt das Blatt sie neben deiner Firma. Sonst leer lassen.';
+      return (h.auchEmpfaenger?'Auf dem Blatt steht sie neben deiner Firma und als Empfänger neben dem Auftraggeber.':'Auf dem Blatt steht sie neben deiner Firma. Sie ist auch der Auftraggeber.')+(h.kontakt?'':' Es fehlt noch Telefon oder E-Mail.');
+    };
+    const hvNachziehen=()=>{if(hvZeile)hvZeile.textContent=hvText();dsFuellen();};
 
     body.appendChild(leiste()); /* F113: Alles zu / Alles auf */
 
@@ -16696,7 +16771,7 @@ function _openAufstellprotokoll(existingIdx){
     /* ── ① Vor Ort – Auftrag und Personen (F112: wie „Vor Ort“ im Begehungsprotokoll) ── */
     const s1=abschnitt('① Vor Ort – Auftrag und Personen','data-fs-ap-auftrag','auftrag',()=>kurz('auftrag'));
     const karte=currentTask()||t;
-    if(festB){const h=document.createElement('div');h.setAttribute('data-fs-ap-festhinweis','1');h.style.cssText=GELB+'margin-bottom:10px;';h.textContent='🔒 Der Bewohner hat unterschrieben. Was auf seinem Blatt steht (Auftraggeber, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Zeitraum, Speicherdauer, Behörde), ist gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen – danach muss neu unterschrieben werden.';s1.appendChild(h);}
+    if(festB){const h=document.createElement('div');h.setAttribute('data-fs-ap-festhinweis','1');h.style.cssText=GELB+'margin-bottom:10px;';h.textContent='🔒 Der Bewohner hat unterschrieben. Was auf seinem Blatt steht (Auftraggeber, Hausverwaltung, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Zeitraum, Speicherdauer, Behörde), ist gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen – danach muss neu unterschrieben werden.';s1.appendChild(h);}
     {
       const sel=document.createElement('select');sel.style.cssText=FELD;sel.setAttribute('data-fs-ap-auftraggeber','1');
       const akt=_fsApKurz(k.auftraggeber),liste=_fsAuftraggeberWahl(karte);
@@ -16708,9 +16783,28 @@ function _openAufstellprotokoll(existingIdx){
       sel.value=akt;
       sel.onchange=()=>{
         if(sel.value==='__frei'){const n=_fsEingabe('Auftraggeber',akt,bericht);if(n!==null&&String(n).trim()){k.auftraggeber=String(n).replace(/\s+/g,' ').trim();scheduleSave();}neu();return;}
-        k.auftraggeber=sel.value;scheduleSave();
+        k.auftraggeber=sel.value;scheduleSave();hvNachziehen(); /* F118: der Satz „Empfänger“ hängt am Auftraggeber */
       };
       s1.appendChild(zeile('Auftraggeber',sperre(sel)));
+    }
+    {
+      /* F118: Hausverwaltung mit Telefon oder E-Mail. Steht sie hier, nennt das Blatt „Einverständnis“ sie neben der eigenen Firma (und als Empfänger, wenn jemand
+         anderes Auftraggeber ist). Die Knöpfe kommen aus den Kontakten der Karte (Rolle „Hausverwaltung“); nach der Unterschrift ist alles gesperrt. */
+      const w=document.createElement('div');w.setAttribute('data-fs-ap-hv','1');
+      const hvl=_fsApHvWahl(karte);
+      if(hvl.length){
+        const cw=document.createElement('div');cw.setAttribute('data-fs-ap-hvwahl','1');cw.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;';
+        cw.appendChild(wort('An der Karte:'));
+        hvl.forEach((p,i)=>{
+          const an=_fsApHvGewaehlt(bericht,p);
+          const c=chip(p.name,an,()=>{if(an)return;_fsApHvSetzen(bericht,p);scheduleSave();neu();});
+          c.setAttribute('data-fs-ap-hvchip',String(i));c.setAttribute('aria-pressed',an?'true':'false');cw.appendChild(sperre(c));
+        });
+        w.appendChild(cw);
+      }
+      w.appendChild(reihe(sperre(eingabe(k,'hausverwaltung','Name – leer, wenn keine beteiligt ist','hausverwaltung','',hvNachziehen,'2 1 200px')),sperre(eingabe(k,'hausverwaltungKontakt','Telefon oder E-Mail','hausverwaltungKontakt','',hvNachziehen,'1 1 170px'))));
+      hvZeile=klein(hvText(),'data-fs-ap-hvhinweis');w.appendChild(hvZeile);
+      s1.appendChild(zeile('Hausverwaltung',w));
     }
     s1.appendChild(zeile('Auftrag',sperre(eingabe(k,'auftrag','aus der Karte','auftrag','',kopfzeile))));
     s1.appendChild(zeile('Objekt (Anschrift)',sperre(eingabe(k,'objektAdresse','aus der Karte','objektAdresse'))));
@@ -16829,7 +16923,7 @@ function _openAufstellprotokoll(existingIdx){
     const s6=abschnitt('⑥ Einverständnis und Unterschriften (am Tablet)','data-fs-ap-einverstaendnis','einverstaendnis',()=>kurz('einverstaendnis'));
     if(_fsApSignGueltig(bericht.unterschriftBewohner)){ /* unterschrieben: der Zeitraum steht fest – der Bewohner hat genau diese Seite unterschrieben */
       s6.appendChild(zeile('Zeitraum',fest('vom '+(_fsApKurz(ev.von)||'–')+' bis etwa '+(_fsApKurz(ev.bis)||'–'),'data-fs-ap-evfest')));
-      s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest, ebenso alles andere auf dem Blatt (Auftraggeber, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Speicherdauer, Behörde). Zum Ändern zuerst die Unterschrift des Bewohners entfernen – danach muss neu unterschrieben werden.','data-fs-ap-festsatz'));
+      s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest, ebenso alles andere auf dem Blatt (Auftraggeber, Hausverwaltung, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Speicherdauer, Behörde). Zum Ändern zuerst die Unterschrift des Bewohners entfernen – danach muss neu unterschrieben werden.','data-fs-ap-festsatz'));
     }else s6.appendChild(zeile('Zeitraum',reihe('vom',eingabe(ev,'von','','evVon','date',neu,'1 1 150px'),'bis etwa',eingabe(ev,'bis','','evBis','date',neu,'1 1 150px'))));
     {
       /* F115: die Datenschutz-Hinweise stehen AUFGEKLAPPT über dem Einverständnis-Satz, solange nicht unterschrieben ist – der Bewohner liest sie, bevor er unterschreibt.
@@ -16838,13 +16932,7 @@ function _openAufstellprotokoll(existingIdx){
       if(unterschrieben)s6.appendChild(knopf((dsTextAuf?'▾ ':'▸ ')+'Datenschutz-Hinweise zum Lesen zeigen','data-fs-ap-dszeigen','font-weight:400;margin-bottom:8px;',()=>{dsTextAuf=!dsTextAuf;neu();}));
       if(!unterschrieben||dsTextAuf){
         const box=document.createElement('div');box.setAttribute('data-fs-ap-dstext','1');box.style.cssText='border:2px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:var(--fs14,14px);line-height:1.45;';
-        _fsApDatenschutz(bericht,_fsApFirma()).forEach(x=>{
-          const f=document.createElement('div');f.setAttribute('data-fs-ap-dsfrage','1');f.style.cssText='font-weight:700;margin-top:8px;';f.textContent=x.frage;box.appendChild(f);
-          x.absaetze.forEach(ab=>{
-            const d=document.createElement('div');d.setAttribute('data-fs-ap-dsabsatz','1');d.style.cssText='margin-top:4px;';d.textContent=ab.text;box.appendChild(d);
-            ab.platz.forEach(p=>{const y=document.createElement('div');y.style.cssText=GELB+'display:inline-block;margin-top:4px;';y.textContent=p;box.appendChild(y);});
-          });
-        });
+        dsBox=box;dsFuellen(); /* F118: derselbe Aufbau wie bisher – als Funktion, damit die Hinweise beim Tippen oben bei ① mitziehen */
         s6.appendChild(box);
       }
       const kopfEw=document.createElement('div');kopfEw.style.cssText='font-weight:700;margin:8px 0 4px;';kopfEw.textContent='Meine Einwilligung';s6.appendChild(kopfEw);
@@ -16909,6 +16997,7 @@ function _openAufstellprotokoll(existingIdx){
         z('Dasselbe Blatt, dasselbe Fenster. Gedacht für die Unterschrift am Tablet; hat der Mieter auf Papier unterschrieben, schickst du den Scan über „📎 Dokument senden …“ an der Karte.');
         const wannHv=(bericht.hvMailZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.hvMailZeit}):'';
         if(hvl.length===1&&!_fsApIstHv(karte,hvl[0]))z('Das ist die Adresse des Auftraggebers – an der Karte steht keine Hausverwaltung mit E-Mail-Adresse. PAM fragt vorher, ob die Mail dorthin gehen soll.').setAttribute('data-fs-ap-hvag','1'); /* F117 */
+        if(!_fsApVorF118(bericht)&&!_fsApBlattHv(bericht).name)z('Im Blatt steht keine Hausverwaltung – PAM fragt vorher, ob die Mail trotzdem an eine Hausverwaltung gehen soll.').setAttribute('data-fs-ap-hvfehlt','1'); /* F118 */
         if(wannHv)z('Mail-Entwurf an die Hausverwaltung zuletzt angelegt: '+wannHv+' – ob er abgeschickt ist, steht in Outlook.').setAttribute('data-fs-ap-hvzeit','1');
       }
       s7.appendChild(box);
@@ -16957,7 +17046,7 @@ function _openAufstellprotokoll(existingIdx){
         const inn=document.createElement('div');inn.style.cssText='padding:0 12px 12px;';
         const hin=document.createElement('div');hin.style.cssText=GELB+'margin-bottom:10px;';hin.textContent='Der Text des Datenschutz-Blatts ist ein Vorschlag und soll rechtlich geprüft werden. Was hier leer bleibt, steht gelb im PDF.';inn.appendChild(hin);
         const merken=()=>{_fsApDsMerken(ds);};
-        inn.appendChild(klein('Der Auftraggeber, der die Werte bekommt, steht oben bei ① Vor Ort.','data-fs-ap-dsauftraggeber'));
+        inn.appendChild(klein('Der Auftraggeber, der die Werte bekommt, steht oben bei ① Vor Ort – ebenso die Hausverwaltung.','data-fs-ap-dsauftraggeber'));
         if(festB)inn.appendChild(klein('🔒 Unterschrieben – Speicherdauer und Behörde stehen auf dem Blatt des Bewohners und sind gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen.','data-fs-ap-dsfest'));
         inn.appendChild(zeile('Speicherdauer (Frist)',sperre(eingabe(ds,'frist','z. B. Einzelmesswerte: … Jahre ab Messende; Bericht: … Jahre ab Auftragsschluss; Erklärung: … Jahre ab …','dsFrist','',merken))));
         inn.appendChild(zeile('Aufsichtsbehörde',sperre(eingabe(ds,'behoerde','Name und Anschrift der zuständigen Behörde („… beschweren, zum Beispiel bei: …“)','dsBehoerde','',merken))));
@@ -17116,7 +17205,7 @@ async function _fsApPdfDoc(bericht,task,was){
   /* ── F115: EINE Seite – Datenschutz-Hinweise und Einwilligung (in der Akte und für den Bewohner gleich). Wortlaut: eigener Entwurf des Sachverständigen. ── */
   blatt('Einverständnis');
   briefkopf();
-  titel('Einverständnis zur Raumklimamessung in der Mietwohnung','');
+  titel(_fsApBlattTitel(bericht),''); /* F118: „Wohnung“ – ein vorher unterschriebenes Blatt behält „Mietwohnung“ */
   {
     const leer='______',ev=bericht.einverstaendnis||{},von=_fsApKurz(ev.von)||'____________',bis=_fsApKurz(ev.bis)||'____________';
     vier([['Auftraggeber',_fsApKurz(k.auftraggeber)||leer],['Auftrag',_fsApKurz(k.auftrag)||leer],
@@ -17319,6 +17408,10 @@ function _fsApIstHv(task,adresse){
 async function _fsApMailHv(bericht,task){
   try{
     _fsApVervollstaendigen(bericht);
+    /* F118: Steht im Blatt keine Hausverwaltung, wird vorher gefragt – der Bewohner hat dann ein Blatt ohne sie vor sich. Blätter, die vor F118 unterschrieben
+       wurden, kennen die Zeile nicht: dort bleibt es wie bisher (ohne diese Frage). */
+    if(!_fsApVorF118(bericht)&&!_fsApBlattHv(bericht).name
+      &&!_fsFrage('Im Blatt steht keine Hausverwaltung'+(_fsApBlattFest(bericht)?' – so hat es der Bewohner unterschrieben':'')+'.\n\nTrotzdem an eine Hausverwaltung senden?\n\nOK = trotzdem senden\nAbbrechen = nicht senden',bericht))return null;
     const liste=_fsApHvAdressen(task);
     let an=(liste.length===1)?liste[0]:'';
     if(an&&!_fsApIstHv(task,an)){ /* F117: die einzige Adresse gehört dem Auftraggeber, nicht einer Hausverwaltung – erst fragen */
