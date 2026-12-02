@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F114';
+const PAM_FORMULARE_VERSION='F115';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -16089,20 +16089,20 @@ async function _fsLzKundeErstellen(bericht,task){
 
 /* ══ F111: AUFSTELLPROTOKOLL (Datenlogger beim Bewohner) – eigenes Formular „📝 Aufstellprotokoll“ ═════════════════════════════════════════
    Bestellt am 01.12.2026 (Vorschau Version 2, Abschnitt B; Entwurf „Aufstellprotokoll Datenlogger“ vom 01.12.2026; alle Fragen einzeln beantwortet,
-   dann „baue Aufstellprotokoll“). Drei Blätter: 1 Aufstellen · 2 Abholung (wird später ausgefüllt) · 3 Datenschutz-Hinweise zum Behalten; dazu die
-   Einverständnis als eigene Seite. Nur Feststellungen – keine Bewertung.
+   dann „baue Aufstellprotokoll“). Zwei Blätter: 1 Aufstellen · 2 Abholung (wird später ausgefüllt); dazu EINE Seite „Einverständnis“ mit den
+   Datenschutz-Hinweisen und der Einwilligung darauf (F115, 02.12.2026: „nur eine Bestätigung“). Nur Feststellungen – keine Bewertung.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='aufstell' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll und Langzeitmessung). kopf{auftrag, objektAdresse, haus, hausAdrNein, wohnung, auftraggeber, bewohner, bewohnerTel,
    bewohnerMail, anwesend (alter Freitext, bleibt lesbar), anwesende[{name, rolle}] (F112)} · geraet{name, serie, takt, startDatum, startUhr, rec, dauerTage, abholung} · ort{raum, stelle, hoehe, abstAussenwand,
    abstHeizkoerper, abstFenster, sonne} · raum{temp, feuchte, uhr, thermostat, heizkoerper, fenster, sonst} · besprochen{schlüssel:true} ·
    einverstaendnis{von, bis} · unterschriftBewohner / unterschriftSv {striche, v, name, zeit} · unterschriftOrt, unterschriftDatum ·
    abholung{datum, uhr, anwesend, anwesende[{name, rolle}], stelle, stelleText, verstellt, verstelltText, rec, temp, feuchte, datei, dateiName, gestoppt, gestopptUhr, angaben, sonst} ·
-   datenschutz{frist, behoerde, gerichtsauftrag, gericht, grundlage, stand} · fotos[] (je Foto apTeil 'aufstellen' | 'abholung') · mieterDriveId/mieterName.
-   ⛔ Der Bewohner bekommt NUR die Einverständnis und die Datenschutz-Hinweise (ein eigenes PDF) – nie das Aufstellprotokoll. Die Mail wird nur
+   datenschutz{frist, behoerde} (+ gerichtsauftrag, gericht, grundlage, stand: seit F115 nicht mehr benutzt, alte Protokolle behalten sie) · fotos[] (je Foto apTeil 'aufstellen' | 'abholung') · mieterDriveId/mieterName.
+   ⛔ Der Bewohner bekommt NUR diese eine Seite (ein eigenes PDF) – nie das Aufstellprotokoll. Die Mail wird nur
      vorbereitet: PAM Desktop öffnet sein Fenster „✉ Dokument senden“ mit der Adresse des Bewohners und dem PDF; abgeschickt wird von Hand.
-   ⛔ Der Datenschutz-Text ist ein Vorschlag, kein geprüfter Rechtstext. Offene Stellen (Frist, Aufsichtsbehörde, Gerichtsauftrag, Stand des Musters)
-     stehen gelb im PDF, bis sie eingetragen sind; vor dem PDF für den Bewohner fragt PAM nach. Zum Gerichtsauftrag steht hier bewusst KEIN eigener
-     Rechtstext – nur der Hinweis „prüfen lassen“ oder der Satz, der nach der Prüfung eingetragen wird.
+   ⛔ Der Datenschutz-Text ist ein Vorschlag, kein geprüfter Rechtstext. Offene Stellen (Speicherdauer, Aufsichtsbehörde, Auftraggeber)
+     stehen gelb im PDF, bis sie eingetragen sind; vor dem PDF für den Bewohner fragt PAM nach. Speicherdauer und Behörde trägt der Sachverständige je Gerät
+     selbst ein (nicht im Code – die Datei ist öffentlich).
    ⛔ Die alten Funktionen (_fsPdfName, _fsListeZeile, _openWartungsprotokollMobil, _fsWpPdf) prüfen art==='aufstell' INLINE und rufen die neuen
      nur mit typeof-Wache – Prüfungen schneiden sie einzeln aus.
    ⛔ Diese Datei ist öffentlich: kein Name, keine Anschrift, keine Behörde, keine Unterschrift im Code. Briefkopf und Telefon kommen zur Laufzeit
@@ -16117,7 +16117,7 @@ const FS_AP_FENSTER=['zu','gekippt','offen'];
 const FS_AP_JANEIN=['ja','nein'];
 const FS_AP_SERIE_LS='pam_fs_ap_serie';
 const FS_AP_DS_LS='pam_fs_ap_datenschutz';
-const FS_AP_DS_FEST=['frist','behoerde','grundlage','stand']; // gelten für alle Protokolle – werden je Gerät gemerkt; Gerichtsauftrag und Gericht gehören zum einzelnen Auftrag
+const FS_AP_DS_FEST=['frist','behoerde']; // gelten für alle Protokolle – werden je Gerät gemerkt (F115: Rechtsgrundlage, Stand und Gerichtsauftrag sind weggefallen)
 /* Die feste Liste „Mit dem Bewohner besprochen“. t(takt, tel) liefert den Satz; tel = Telefon aus dem Briefkopf (nur am PC bekannt). */
 const FS_AP_BESPROCHEN=[
   {k:'misst',t:takt=>'Das Gerät misst nur Lufttemperatur und Luftfeuchte, alle '+takt+' Minuten. Kein Ton, kein Bild, kein Standort, keine Internet-Verbindung.'},
@@ -16271,7 +16271,7 @@ function _fsApSerieVorschlag(t){
   return lz.length?_fsApKurz(lz[lz.length-1].logger.serie):'';
 }
 function _fsApSerieMerken(v){try{const s=_fsApKurz(v).slice(0,40);if(s&&typeof localStorage!=='undefined')localStorage.setItem(FS_AP_SERIE_LS,s);}catch(e){}}
-/* Die festen Angaben des Datenschutz-Blatts (Frist, Aufsichtsbehörde, Rechtsgrundlage nach der Prüfung, Stand): einmal eintragen, je Gerät gemerkt */
+/* Die festen Angaben des Datenschutz-Blatts (Speicherdauer, Aufsichtsbehörde): einmal eintragen, je Gerät gemerkt */
 function _fsApDsVorgabe(){
   let o=null;
   try{const r=(typeof localStorage!=='undefined')?localStorage.getItem(FS_AP_DS_LS):null;if(r)o=JSON.parse(r);}catch(e){o=null;}
@@ -16307,7 +16307,7 @@ function _fsApVervollstaendigen(b){
   ['datei','gestoppt'].forEach(f=>{if(a[f]!=='ja')a[f]='';});
   /* F112: die Listen „Anwesend“ – leer ergänzt (alte Protokolle haben nur den Freitext, der bleibt stehen); jeder Eintrag {name, rolle} */
   [b.kopf,a].forEach(x=>{x.anwesende=(Array.isArray(x.anwesende)?x.anwesende:[]).filter(p=>p&&typeof p==='object'&&!Array.isArray(p)).map(p=>({name:_fsApText(p.name),rolle:_fsApText(p.rolle)}));});
-  const d=teil('datenschutz',['frist','behoerde','gerichtsauftrag','gericht','grundlage','stand']);
+  const d=teil('datenschutz',['frist','behoerde','gerichtsauftrag','gericht','grundlage','stand']); /* F115: nur frist und behoerde werden noch benutzt – die übrigen bleiben für alte Protokolle lesbar */
   if(FS_AP_JANEIN.indexOf(d.gerichtsauftrag)<0)d.gerichtsauftrag='';
   ['unterschriftBewohner','unterschriftSv'].forEach(f=>{if(!_fsApSignGueltig(b[f]))b[f]=null;else{const u=b[f];u.name=_fsApText(u.name).slice(0,60);u.zeit=_fsApText(u.zeit);u.v=Math.max(0.2,Math.min(20,+u.v||3));}});
   ['unterschriftOrt','unterschriftDatum','datum'].forEach(f=>{b[f]=_fsApText(b[f]);});
@@ -16348,37 +16348,38 @@ function _fsApStatusText(b){
   teile.push(_fsApSignGueltig(b.unterschriftBewohner)?'Einverständnis unterschrieben':'Einverständnis offen');
   return teile.join(' · ');
 }
+/* F115: die Einwilligung – genau dieser Satz steht über der Unterschrift (PDF und Tablet). Zeitraum, Raum und Auftraggeber stehen im Kopf der Seite. */
 function _fsApEinverstaendnisText(b){
-  const e=(b&&b.einverstaendnis)||{},von=_fsApKurz(e.von)||'____________',bis=_fsApKurz(e.bis)||'____________';
-  return 'Ich bin damit einverstanden, dass in meiner Wohnung vom '+von+' bis etwa '+bis+' ein Datenlogger Lufttemperatur und Luftfeuchte aufzeichnet und dass die Werte für den oben genannten Auftrag ausgewertet werden. '
-    +'Die Datenschutz-Hinweise habe ich bekommen. Ich kann mein Einverständnis jederzeit widerrufen; dann wird das Gerät abgeholt.';
+  return 'Ich bin mit der Aufstellung des Datenloggers am vereinbarten Ort und im genannten Zeitraum einverstanden. '
+    +'Ich willige freiwillig ein, dass die meiner Wohnung zugeordneten Daten wie oben beschrieben erhoben, ausgewertet und die genannten Ergebnisse weitergegeben werden. '
+    +'Mit meiner Unterschrift erkenne ich keine Schadensursache an.';
 }
 /* Was im Datenschutz-Blatt noch offen ist – diese Stellen stehen gelb im PDF. Reine Rechnung. */
 function _fsApOffen(b){
-  const d=(b&&b.datenschutz)||{},aus=[];
+  const d=(b&&b.datenschutz)||{},k=(b&&b.kopf)||{},aus=[];
   if(!_fsApKurz(d.frist))aus.push({k:'frist',t:'Frist eintragen'});
   if(!_fsApKurz(d.behoerde))aus.push({k:'behoerde',t:'zuständige Behörde eintragen'});
-  if(d.gerichtsauftrag!=='ja'&&d.gerichtsauftrag!=='nein')aus.push({k:'gericht',t:'Gerichtsauftrag: ja oder nein?'});
-  else if(d.gerichtsauftrag==='ja'&&!_fsApKurz(d.grundlage))aus.push({k:'grundlage',t:'Rechtsgrundlage bei Gerichtsauftrag – prüfen lassen'});
-  if(!_fsApKurz(d.stand))aus.push({k:'stand',t:'Datum nach Prüfung'});
+  if(!_fsApKurz(k.auftraggeber))aus.push({k:'auftraggeber',t:'Auftraggeber eintragen'});
   return aus;
 }
-/* Das Datenschutz-Blatt als Liste {frage, text, platz[]}. platz = Stellen, die gelb gedruckt werden (noch offen). firma = Briefkopf (nur am PC). */
+/* ein eingetragener Text ohne Punkt, Semikolon oder Komma am Ende – der Satz setzt seinen eigenen Punkt dahinter */
+function _fsApOhnePunkt(v){return _fsApKurz(v).replace(/[\s.;,]+$/,'');}
+/* Das Datenschutz-Blatt (F115) als Liste {frage, absaetze:[{text, platz[]}]} – zwei Blöcke, dahinter kommt die Einwilligung (_fsApEinverstaendnisText).
+   platz = Stellen, die gelb gedruckt werden (noch offen). firma = Briefkopf (nur am PC). Wortlaut: der eigene Entwurf des Sachverständigen, ergänzt um Kontaktdaten und Fotos. */
 function _fsApDatenschutz(b,firma){
-  const k=(b&&b.kopf)||{},d=(b&&b.datenschutz)||{},g=(b&&b.geraet)||{},f=firma||{},takt=_fsApKurz(g.takt)||FS_AP_TAKT;
-  const wer=[_fsApKurz(f.zeile1),_fsApKurz(f.zeile2),_fsApKurz(f.zeile3)].filter(Boolean).join(' · ');
-  const gericht=d.gerichtsauftrag==='ja',offenGericht=d.gerichtsauftrag!=='ja'&&d.gerichtsauftrag!=='nein';
-  const grundlage=_fsApKurz(d.grundlage);
+  const k=(b&&b.kopf)||{},d=(b&&b.datenschutz)||{},g=(b&&b.geraet)||{},f=firma||{},takt=_fsApKurz(g.takt)||FS_AP_TAKT,leer='____________';
+  const wer=[_fsApKurz(f.zeile1),_fsApKurz(f.zeile2),_fsApKurz(f.zeile3)].filter(Boolean).join(', ');
+  const ag=_fsApKurz(k.auftraggeber),frist=_fsApOhnePunkt(d.frist),beh=_fsApOhnePunkt(d.behoerde);
   return [
-    {frage:'Wer ist verantwortlich?',text:wer,platz:wer?[]:['Name und Anschrift aus dem Briefkopf']},
-    {frage:'Was wird aufgezeichnet?',text:'Lufttemperatur und relative Luftfeuchte, alle '+takt+' Minuten, mit Datum und Uhrzeit. Daraus werden die absolute Luftfeuchte und der Taupunkt berechnet. Es werden keine Töne, Bilder oder Standorte aufgezeichnet. Das Gerät hat keine Internet-Verbindung.',platz:[]},
-    {frage:'Wozu?',text:'Für den Auftrag '+(_fsApKurz(k.auftrag)||'____________')+': um festzustellen, wie sich Temperatur und Luftfeuchte in der Wohnung über die Messzeit verhalten.',platz:[]},
-    {frage:'Auf welcher Grundlage?',text:grundlage||'Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).',platz:(!grundlage&&(gericht||offenGericht))?['bei Gerichtsauftrag anders – prüfen lassen']:[]},
-    {frage:'Wer bekommt die Werte?',text:'Der Auftraggeber'+(_fsApKurz(k.auftraggeber)?' '+_fsApKurz(k.auftraggeber):'')+((gericht&&_fsApKurz(d.gericht))?' und das Gericht ('+_fsApKurz(d.gericht)+')':'')+'.',
-      platz:[!_fsApKurz(k.auftraggeber)?'Auftraggeber aus der Akte eintragen':'',(offenGericht||(gericht&&!_fsApKurz(d.gericht)))?'ggf. weitere Beteiligte, z. B. Gericht – prüfen lassen':''].filter(Boolean)},
-    {frage:'Wie lange werden die Werte aufbewahrt?',text:'Zusammen mit den Unterlagen zum Auftrag'+(_fsApKurz(d.frist)?', '+_fsApKurz(d.frist)+'.':'.'),platz:_fsApKurz(d.frist)?[]:['Frist eintragen']},
-    {frage:'Was passiert, wenn Sie widerrufen?',text:'Sie können Ihr Einverständnis jederzeit widerrufen, formlos, z. B. per Telefon oder E-Mail. Dann wird das Gerät abgeholt. Die bis dahin aufgezeichneten Werte dürfen weiter verwendet werden.',platz:[]},
-    {frage:'Ihre Rechte',text:'Sie können Auskunft über die gespeicherten Werte verlangen, außerdem Berichtigung, Löschung oder Einschränkung, soweit das Gesetz es vorsieht. Sie können sich bei der Datenschutz-Aufsichtsbehörde beschweren'+(_fsApKurz(d.behoerde)?': '+_fsApKurz(d.behoerde)+'.':'.'),platz:_fsApKurz(d.behoerde)?[]:['zuständige Behörde eintragen']}
+    {frage:'Was wird gemessen und wer erhält das Ergebnis?',absaetze:[
+      {text:'Wegen der gemeldeten Feuchtigkeit zeichnen wir im genannten Raum alle '+takt+' Minuten die Lufttemperatur und die relative Luftfeuchte mit Datum und Uhrzeit auf. Wir werten aus, wie sich beide Werte während der Messzeit verändern.',platz:[]},
+      {text:'Empfänger: Der Auftraggeber '+(ag||leer)+' erhält einen Bericht mit Messkurven und Tageswerten, gegebenenfalls eine Datei mit allen Messwerten.',platz:ag?[]:['Auftraggeber eintragen']}]},
+    {frage:'Was geschieht mit meinen Daten?',absaetze:[
+      {text:'Verantwortlich für die Datenverarbeitung und Kontakt für den Widerruf: '+(wer||leer)+'.',platz:wer?[]:['Name und Anschrift aus dem Briefkopf']},
+      {text:'Wir verarbeiten Ihren Namen, Ihre Kontaktdaten, die Wohnungs- und Raumangabe, Fotos vom Aufstellort sowie die Messwerte für die oben beschriebene Messung und Auswertung. Grundlage dafür und für die Weitergabe an den genannten Empfänger ist Ihre freiwillige Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).',platz:[]},
+      {text:'Speicherdauer: '+(frist||leer)+'.',platz:frist?[]:['Frist eintragen']},
+      {text:'Sie sind für diese freiwillige Messung weder gesetzlich noch vertraglich zur Bereitstellung Ihrer Daten verpflichtet. Sie ist auch nicht für einen Vertragsabschluss erforderlich. Ohne Einwilligung findet die Messung nicht statt. Sie können Ihre Einwilligung jederzeit telefonisch oder per E-Mail beim genannten Kontakt widerrufen. Die Verarbeitung bis dahin bleibt rechtmäßig.',platz:[]},
+      {text:'Sie können Auskunft und unter den gesetzlichen Voraussetzungen Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen. Sie können sich bei einer Datenschutzaufsichtsbehörde beschweren, zum Beispiel bei: '+(beh||leer)+'.',platz:beh?[]:['zuständige Behörde eintragen']}]}
   ];
 }
 /* Ankreuzfelder als Text: „[x] Innenwand   [ ] Außenwand …“ – so taugt das Blatt auch leer als Zettel zum Ausfüllen */
@@ -16779,23 +16780,29 @@ function _openAufstellprotokoll(existingIdx){
 
     /* ── ⑥ Einverständnis und Unterschriften ── */
     const s6=abschnitt('⑥ Einverständnis und Unterschriften (am Tablet)','data-fs-ap-einverstaendnis','einverstaendnis',()=>kurz('einverstaendnis'));
-    if(_fsApSignGueltig(bericht.unterschriftBewohner)){ /* unterschrieben: der Zeitraum steht fest – der Bewohner hat genau diesen Satz unterschrieben */
+    if(_fsApSignGueltig(bericht.unterschriftBewohner)){ /* unterschrieben: der Zeitraum steht fest – der Bewohner hat genau diese Seite unterschrieben */
       s6.appendChild(zeile('Zeitraum',fest('vom '+(_fsApKurz(ev.von)||'–')+' bis etwa '+(_fsApKurz(ev.bis)||'–'),'data-fs-ap-evfest')));
       s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest. Zum Ändern zuerst die Unterschrift des Bewohners entfernen.'));
     }else s6.appendChild(zeile('Zeitraum',reihe('vom',eingabe(ev,'von','','evVon','date',neu,'1 1 150px'),'bis etwa',eingabe(ev,'bis','','evBis','date',neu,'1 1 150px'))));
     {
-      const tx=document.createElement('div');tx.setAttribute('data-fs-ap-evtext','1');tx.style.cssText='background:var(--bg3);border-left:4px solid '+FS_FARBE+';padding:10px 12px;font-size:var(--fs15,15px);line-height:1.45;margin-bottom:8px;';
-      tx.textContent=_fsApEinverstaendnisText(bericht);s6.appendChild(tx);
-      s6.appendChild(knopf((dsTextAuf?'▾ ':'▸ ')+'Datenschutz-Hinweise zum Lesen zeigen','data-fs-ap-dszeigen','font-weight:400;margin-bottom:8px;',()=>{dsTextAuf=!dsTextAuf;neu();}));
-      if(dsTextAuf){
+      /* F115: die Datenschutz-Hinweise stehen AUFGEKLAPPT über dem Einverständnis-Satz, solange nicht unterschrieben ist – der Bewohner liest sie, bevor er unterschreibt.
+         Nach der Unterschrift dürfen sie wieder hinter dem Knopf zugeklappt sein. */
+      const unterschrieben=_fsApSignGueltig(bericht.unterschriftBewohner);
+      if(unterschrieben)s6.appendChild(knopf((dsTextAuf?'▾ ':'▸ ')+'Datenschutz-Hinweise zum Lesen zeigen','data-fs-ap-dszeigen','font-weight:400;margin-bottom:8px;',()=>{dsTextAuf=!dsTextAuf;neu();}));
+      if(!unterschrieben||dsTextAuf){
         const box=document.createElement('div');box.setAttribute('data-fs-ap-dstext','1');box.style.cssText='border:2px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:var(--fs14,14px);line-height:1.45;';
         _fsApDatenschutz(bericht,_fsApFirma()).forEach(x=>{
-          const f=document.createElement('div');f.style.cssText='font-weight:700;margin-top:8px;';f.textContent=x.frage;
-          const d=document.createElement('div');d.textContent=x.text;box.append(f,d);
-          x.platz.forEach(p=>{const y=document.createElement('div');y.style.cssText=GELB+'display:inline-block;margin-top:4px;';y.textContent=p;box.appendChild(y);});
+          const f=document.createElement('div');f.setAttribute('data-fs-ap-dsfrage','1');f.style.cssText='font-weight:700;margin-top:8px;';f.textContent=x.frage;box.appendChild(f);
+          x.absaetze.forEach(ab=>{
+            const d=document.createElement('div');d.setAttribute('data-fs-ap-dsabsatz','1');d.style.cssText='margin-top:4px;';d.textContent=ab.text;box.appendChild(d);
+            ab.platz.forEach(p=>{const y=document.createElement('div');y.style.cssText=GELB+'display:inline-block;margin-top:4px;';y.textContent=p;box.appendChild(y);});
+          });
         });
         s6.appendChild(box);
       }
+      const kopfEw=document.createElement('div');kopfEw.style.cssText='font-weight:700;margin:8px 0 4px;';kopfEw.textContent='Meine Einwilligung';s6.appendChild(kopfEw);
+      const tx=document.createElement('div');tx.setAttribute('data-fs-ap-evtext','1');tx.style.cssText='background:var(--bg3);border-left:4px solid '+FS_FARBE+';padding:10px 12px;font-size:var(--fs15,15px);line-height:1.45;margin-bottom:8px;';
+      tx.textContent=_fsApEinverstaendnisText(bericht);s6.appendChild(tx);
     }
     {
       const w=document.createElement('div');
@@ -16811,7 +16818,7 @@ function _openAufstellprotokoll(existingIdx){
           knopf('Entfernen','data-fs-ap-sign-bewohner-weg','color:var(--text2);',()=>{if(!_fsFrage('Die Unterschrift des Bewohners entfernen?',bericht))return;bericht.unterschriftBewohner=null;scheduleSave();neu();})));
       }else{
         w.appendChild(knopf('✍ Bewohner unterschreibt auf dem Tablet','data-fs-ap-sign-bewohner',HAUPT+'width:100%;min-height:52px;font-size:var(--fs16,16px);',()=>{if(!zeitraumDa())return;_fsRaSignFenster(bericht,()=>{if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}));
-        w.appendChild(klein('Der Bewohner liest den Satz oben und unterschreibt mit dem Finger oder dem Stift.'));
+        w.appendChild(klein('Der Bewohner liest die Hinweise und den Satz oben und unterschreibt mit dem Finger oder dem Stift.'));
       }
       s6.appendChild(zeile('Unterschrift Bewohner',w));
     }
@@ -16832,7 +16839,7 @@ function _openAufstellprotokoll(existingIdx){
       s6.appendChild(zeile('Unterschrift Sachverständiger',w));
     }
     s6.appendChild(zeile('Ort, Datum',reihe(eingabe(bericht,'unterschriftOrt',(typeof _fsUsOrt==='function'&&_fsUsOrt())?'Ort – zuletzt '+_fsUsOrt():'Ort','unterschriftOrt','',()=>{if(typeof _fsUsOrt==='function'&&_fsApKurz(bericht.unterschriftOrt))_fsUsOrt(bericht.unterschriftOrt);},'2 1 160px'),eingabe(bericht,'unterschriftDatum','','unterschriftDatum','date',null,'1 1 150px'))));
-    s6.appendChild(klein('Das Aufstellprotokoll selbst bleibt in der Akte. Der Bewohner bekommt die Einverständnis-Seite und die Datenschutz-Hinweise.','data-fs-ap-nurzwei'));
+    s6.appendChild(klein('Das Aufstellprotokoll selbst bleibt in der Akte. Der Bewohner bekommt nur diese eine Seite.','data-fs-ap-nurzwei'));
     ablegen(s6);
 
     /* ── ⑦ Versand und Ausdruck ── */
@@ -16843,7 +16850,7 @@ function _openAufstellprotokoll(existingIdx){
       const z=(text,fett)=>{const e=document.createElement('div');if(fett)e.style.fontWeight='700';e.textContent=text;box.appendChild(e);return e;};
       z('Mail-Vorbereitung',true);
       anZeile=z(anText());
-      z('Anhang: Einverständnis (eigene Seite) und Datenschutz-Hinweise. Nicht dabei: das Aufstellprotokoll.');
+      z('Anhang: die Einverständnis-Seite (mit den Datenschutz-Hinweisen). Nicht dabei: das Aufstellprotokoll.');
       z('PAM öffnet die Mail nur. Auf Senden drückst du selbst.');
       if(_fsApKurz(bericht.mieterName))z('Im Dokumente-Ordner der Karte liegt: '+_fsApKurz(bericht.mieterName));
       {const wann=(bericht.mieterMailZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.mieterMailZeit}):'';if(wann)z('Mail-Entwurf zuletzt angelegt: '+wann+' – ob er abgeschickt ist, steht in Outlook.');}
@@ -16894,13 +16901,9 @@ function _openAufstellprotokoll(existingIdx){
         const hin=document.createElement('div');hin.style.cssText=GELB+'margin-bottom:10px;';hin.textContent='Der Text des Datenschutz-Blatts ist ein Vorschlag und soll rechtlich geprüft werden. Was hier leer bleibt, steht gelb im PDF.';inn.appendChild(hin);
         const merken=()=>{_fsApDsMerken(ds);};
         inn.appendChild(klein('Der Auftraggeber, der die Werte bekommt, steht oben bei ① Vor Ort.','data-fs-ap-dsauftraggeber'));
-        inn.appendChild(zeile('Aufbewahrungsfrist',eingabe(ds,'frist','Frist eintragen, z. B. „… Jahre nach Abschluss des Auftrags“','dsFrist','',merken)));
-        inn.appendChild(zeile('Aufsichtsbehörde',eingabe(ds,'behoerde','zuständige Behörde eintragen','dsBehoerde','',merken)));
-        inn.appendChild(zeile('Gerichtsauftrag',wahl(ds,'gerichtsauftrag',FS_AP_JANEIN,'dsGerichtsauftrag')));
-        if(ds.gerichtsauftrag==='ja')inn.appendChild(zeile('Gericht',eingabe(ds,'gericht','Gericht und Aktenzeichen','dsGericht')));
-        inn.appendChild(zeile('Rechtsgrundlage (nach der Prüfung)',eingabe(ds,'grundlage','leer = „Ihre Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).“','dsGrundlage','',merken)));
-        inn.appendChild(zeile('Stand des Musters',eingabe(ds,'stand','Datum nach der Prüfung','dsStand','',merken)));
-        inn.appendChild(klein('Frist, Behörde, Rechtsgrundlage und Stand merkt sich dieses Gerät für das nächste Protokoll. „Gerichtsauftrag“ gilt nur für dieses.'));
+        inn.appendChild(zeile('Speicherdauer (Frist)',eingabe(ds,'frist','z. B. Einzelmesswerte: … Jahre ab Messende; Bericht: … Jahre ab Auftragsschluss; Erklärung: … Jahre ab …','dsFrist','',merken)));
+        inn.appendChild(zeile('Aufsichtsbehörde',eingabe(ds,'behoerde','Name und Anschrift der zuständigen Behörde („… beschweren, zum Beispiel bei: …“)','dsBehoerde','',merken)));
+        inn.appendChild(klein('Speicherdauer und Behörde merkt sich dieses Gerät für das nächste Protokoll – am PC und am Tablet je einmal eintragen.'));
         ks.appendChild(inn);
       }
       body.appendChild(ks);
@@ -16934,10 +16937,12 @@ function _openAufstellprotokoll(existingIdx){
   ov.append(hdr,statusEl,body,footer);
   document.body.appendChild(ov);
 }
-/* ── F111: Die PDFs. „akte“ = Blatt 1 Aufstellen · Blatt 2 Abholung · Einverständnis (eigene Seite) · Datenschutz-Hinweise · Fotos.
-   „mieter“ = NUR die Einverständnis und die Datenschutz-Hinweise – dieses PDF bekommt der Bewohner (Mail oder Ausdruck), nie das Protokoll.
+/* ── F111: Die PDFs. „akte“ = Blatt 1 Aufstellen · Blatt 2 Abholung · Einverständnis (EINE Seite, F115) · Fotos.
+   „mieter“ = NUR diese eine Seite „Einverständnis“ (mit den Datenschutz-Hinweisen) – dieses PDF bekommt der Bewohner (Mail oder Ausdruck), nie das Protokoll.
    Was im Datenschutz-Blatt noch offen ist, steht gelb im PDF. Nur Feststellungen – keine Bewertung. ── */
 const FS_AP_GELB=[255,243,191];
+/* F115: Schriftgröße und Zeilenabstand (mm) auf der einen Seite: [Datenschutz-Absätze, Zeilenabstand, Einwilligung, Zeilenabstand] – so passt auch die Fassung mit allen gelben Stellen auf EINE Seite */
+const FS_AP_PDF_TEXT=[9.6,4.4,10.2,4.9];
 function _fsApMieterName(bericht,zeit){return _fsPdfName(bericht,zeit).replace(/^Aufstellprotokoll/,'Einverstaendnis_Datenschutz');}
 /* Eine Mail-Adresse gilt wie im Fenster „✉ Dokument senden“: ein @ nicht vorn, dahinter ein Name mit Punkt, kein Leerzeichen, kein Punkt am Ende */
 function _fsApMailOk(v){const a=_fsApKurz(v),i=a.indexOf('@');return i>0&&a.indexOf(' ')<0&&a.indexOf('.',i+2)>i&&a.charAt(a.length-1)!=='.';}
@@ -16976,6 +16981,12 @@ async function _fsApPdfDoc(bericht,task,was){
   };
   const kap=txt=>{platz(18);doc.setFillColor(226,236,245);doc.rect(M,y,B,7,'F');doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(txt,M+2,y+5);y+=9;schwarz();};
   const zwei=zeilen=>{doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:8.5,minCellHeight:5.6,cellPadding:1.2,textColor:[0,0,0]},columnStyles:{0:{fontStyle:'bold',cellWidth:50,fillColor:[245,245,245]},1:{cellWidth:B-50}},body:zeilen});y=doc.lastAutoTable.finalY+3;};
+  /* F115: zwei Angaben je Zeile – Bezeichnung | Wert | Bezeichnung | Wert (Kopf der Einverständnis-Seite) */
+  const vier=zeilen=>{
+    const body=[];for(let i=0;i<zeilen.length;i+=2){const a=zeilen[i],c=zeilen[i+1]||['',''];body.push([a[0],a[1],c[0],c[1]]);}
+    const lw=25,vw=(B-2*lw)/2,bez={fontStyle:'bold',cellWidth:lw,fillColor:[245,245,245]};
+    doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:8.5,minCellHeight:5.6,cellPadding:1.2,textColor:[0,0,0]},columnStyles:{0:bez,1:{cellWidth:vw},2:bez,3:{cellWidth:vw}},body:body});y=doc.lastAutoTable.finalY+3;
+  };
   const absatz=(txt,gr,schritt,fett)=>{
     doc.setFontSize(gr);doc.setFont('helvetica',fett?'bold':'normal');doc.setTextColor(0,0,0);
     const zl=doc.splitTextToSize(txt,B),oben=schritt*0.8; /* y = Oberkante des Absatzes; gedruckt wird auf der Grundlinie darunter – danach steht y wieder an der Unterkante */
@@ -17023,7 +17034,7 @@ async function _fsApPdfDoc(bericht,task,was){
     }
     kap('Einverständnis des Bewohners');
     absatz(_fsApSignGueltig(bericht.unterschriftBewohner)?'Unterschrieben'+((typeof _fsRaSignZeitText==='function'&&_fsRaSignZeitText(bericht.unterschriftBewohner))?' am '+_fsRaSignZeitText(bericht.unterschriftBewohner):'')+' – siehe Blatt „Einverständnis“.':'Noch nicht unterschrieben – siehe Blatt „Einverständnis“.',9,4.4,false);
-    doc.setFontSize(7.5);doc.setTextColor(110,110,120);platz(4);doc.text('Nur Feststellungen. Dieses Blatt bleibt in der Akte; der Bewohner bekommt die Einverständnis und die Datenschutz-Hinweise.',M,y+4);y+=7;schwarz();
+    doc.setFontSize(7.5);doc.setTextColor(110,110,120);platz(4);doc.text('Nur Feststellungen. Dieses Blatt bleibt in der Akte; der Bewohner bekommt nur die Seite „Einverständnis“.',M,y+4);y+=7;schwarz();
 
     /* ── Blatt 2: Abholung (leer = Zettel zum Ausfüllen von Hand) ── */
     blatt('Blatt 2 – Abholung');
@@ -17042,40 +17053,39 @@ async function _fsApPdfDoc(bericht,task,was){
     }
   }
 
-  /* ── Einverständnis (eigene Seite) ── */
+  /* ── F115: EINE Seite – Datenschutz-Hinweise und Einwilligung (in der Akte und für den Bewohner gleich). Wortlaut: eigener Entwurf des Sachverständigen. ── */
   blatt('Einverständnis');
   briefkopf();
-  titel('Einverständnis zur Messung von Lufttemperatur und Luftfeuchte',nurMieter?'Ihr Exemplar':'');
-  zwei([['Auftrag',_fsApKurz(k.auftrag)||'______'],['Objekt (Anschrift)',_fsApObjektMitHaus(k,task&&task.adresse)||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],['Bewohner',_fsApKurz(k.bewohner)||'______'],
-    ['Gerät',[_fsApKurz(g.name)||FS_AP_GERAET,_fsApKurz(g.serie)?'Serien-Nr. '+_fsApKurz(g.serie):''].filter(Boolean).join(' · ')],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten']]);
-  y+=5;
-  absatz(_fsApEinverstaendnisText(bericht),11.5,6,false);
-  y+=6;
-  absatz('Ort, Datum: '+([_fsApKurz(bericht.unterschriftOrt),_fsApKurz(bericht.unterschriftDatum)].filter(Boolean).join(', ')||'____________________'),10,5,false);
-  platz(40);y+=28;
+  titel('Einverständnis zur Raumklimamessung in der Mietwohnung','');
+  {
+    const leer='______',ev=bericht.einverstaendnis||{},von=_fsApKurz(ev.von)||'____________',bis=_fsApKurz(ev.bis)||'____________';
+    vier([['Auftraggeber',_fsApKurz(k.auftraggeber)||leer],['Auftrag',_fsApKurz(k.auftrag)||leer],
+      ['Durchführung',_fsApKurz(firma.zeile1)||leer],['Bewohner/in',_fsApKurz(k.bewohner)||leer],
+      ['Wohnung',[_fsApObjektMitHaus(k,task&&task.adresse),_fsApKurz(k.wohnung)].filter(Boolean).join(', ')||leer],['Messraum',_fsApKurz(bericht.ort&&bericht.ort.raum)||leer],
+      ['Messzeit','vom '+von+' bis etwa '+bis],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten']]);
+  }
+  y+=1;
+  _fsApDatenschutz(bericht,firma).forEach(x=>{
+    platz(14);
+    absatz(x.frage,10,4.8,true);
+    x.absaetze.forEach(ab=>{
+      absatz(ab.text,FS_AP_PDF_TEXT[0],FS_AP_PDF_TEXT[1],false);
+      ab.platz.forEach(p=>gelb(p));
+    });
+    y+=1.5;
+  });
+  platz(52);
+  absatz('Meine Einwilligung',10,4.8,true);
+  absatz(_fsApEinverstaendnisText(bericht),FS_AP_PDF_TEXT[2],FS_AP_PDF_TEXT[3],false);
+  y+=2;
+  absatz('Ort, Datum: '+([_fsApKurz(bericht.unterschriftOrt),_fsApKurz(bericht.unterschriftDatum)].filter(Boolean).join(', ')||'____________________'),9.5,5,false);
+  platz(32);y+=20;
   {
     const bw=(B-20)/2,nameB=_fsApKurz((bericht.unterschriftBewohner&&bericht.unterschriftBewohner.name)||k.bewohner),nameS=_fsApKurz(bericht.unterschriftSv&&bericht.unterschriftSv.name);
-    signFeld(bericht.unterschriftBewohner,M,bw,'Unterschrift Bewohner'+(nameB?': '+nameB:''));
+    signFeld(bericht.unterschriftBewohner,M,bw,'Unterschrift Bewohner/in'+(nameB?': '+nameB:''));
     signFeld(bericht.unterschriftSv,M+bw+20,bw,'Unterschrift Sachverständiger'+(nameS?': '+nameS:''));
-    y+=12;
+    y+=8;
   }
-  doc.setFontSize(8);doc.setTextColor(110,110,120);platz(6);doc.text('Die Datenschutz-Hinweise stehen auf dem nächsten Blatt.',M,y+4);y+=7;schwarz();
-
-  /* ── Datenschutz-Hinweise (zum Behalten) ── */
-  blatt('Datenschutz-Hinweise');
-  briefkopf();
-  titel('Datenschutz-Hinweise zur Messung','Zum Behalten');
-  _fsApDatenschutz(bericht,firma).forEach(x=>{
-    platz(16);
-    absatz(x.frage,10.5,5,true);
-    if(x.text)absatz(x.text,9.5,4.6,false);
-    if(x.platz.length)y+=0.8;
-    x.platz.forEach(p=>gelb(p));
-    y+=3.2;
-  });
-  y+=2;
-  if(_fsApKurz(bericht.datenschutz.stand)){doc.setFontSize(8);doc.setTextColor(110,110,120);platz(6);doc.text('Stand des Musters: '+_fsApKurz(bericht.datenschutz.stand),M,y+4);y+=7;schwarz();}
-  else{doc.setFontSize(8);doc.setTextColor(110,110,120);platz(12);doc.text('Stand des Musters:',M,y+4);y+=6;schwarz();gelb('Datum nach Prüfung');}
 
   if(!nurMieter){
     /* ── Fotos (nur Akte): die Fotos mit ✓, mit ihrer Nummer und wozu sie gehören ── */
@@ -17097,8 +17107,8 @@ async function _fsApPdfDoc(bericht,task,was){
       if(spalte===1)y+=bildH+8;
     }
   }
-  const seiten=doc.internal.getNumberOfPages(),fuss=(nurMieter?'Einverständnis und Datenschutz-Hinweise':'Aufstellprotokoll Datenlogger')+(_fsApKurz(k.auftrag)?' · '+_fsApKurz(k.auftrag):'');
-  for(let p=1;p<=seiten;p++){doc.setPage(p);doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(150,150,150);doc.text('Seite '+p+' von '+seiten,W/2,292,{align:'center'});doc.text(fuss,M,292);}
+  const seiten=doc.internal.getNumberOfPages(),fuss=(nurMieter?'Einverständnis zur Raumklimamessung':'Aufstellprotokoll Datenlogger')+(_fsApKurz(k.auftrag)?' · '+_fsApKurz(k.auftrag):'');
+  for(let p=1;p<=seiten;p++){doc.setPage(p);doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(150,150,150);doc.text('Seite '+p+' von '+seiten,W-M,292,{align:'right'});doc.text(doc.splitTextToSize(fuss,B-30)[0],M,292);} /* F115: Seitenzahl rechts, damit ein langer Auftragsname sie nicht überdeckt */
   return {doc:doc,seiten:blaetter};
 }
 function _fsApSpeichern(blob,name){
