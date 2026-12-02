@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F115';
+const PAM_FORMULARE_VERSION='F116';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -16854,6 +16854,15 @@ function _openAufstellprotokoll(existingIdx){
       z('PAM öffnet die Mail nur. Auf Senden drückst du selbst.');
       if(_fsApKurz(bericht.mieterName))z('Im Dokumente-Ordner der Karte liegt: '+_fsApKurz(bericht.mieterName));
       {const wann=(bericht.mieterMailZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.mieterMailZeit}):'';if(wann)z('Mail-Entwurf zuletzt angelegt: '+wann+' – ob er abgeschickt ist, steht in Outlook.');}
+      /* F116: dasselbe Blatt auch an die Hausverwaltung – die Adresse kommt von der Karte (Rolle Hausverwaltung oder AG), nichts wird geraten */
+      {
+        const hvl=_fsApHvAdressen(karte);
+        z('Mail an die Hausverwaltung',true).setAttribute('data-fs-ap-hvkopf','1');
+        z(hvl.length===1?'An: '+hvl[0]:(hvl.length?'An: an der Karte stehen mehrere Adressen ('+hvl.join(', ')+') – PAM fragt nach der Adresse.':'An: an der Karte steht keine Hausverwaltung mit E-Mail-Adresse – PAM fragt nach der Adresse.')).setAttribute('data-fs-ap-hvan','1');
+        z('Dasselbe Blatt, dasselbe Fenster. Gedacht für die Unterschrift am Tablet; hat der Mieter auf Papier unterschrieben, schickst du den Scan über „📎 Dokument senden …“ an der Karte.');
+        const wannHv=(bericht.hvMailZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.hvMailZeit}):'';
+        if(wannHv)z('Mail-Entwurf an die Hausverwaltung zuletzt angelegt: '+wannHv+' – ob er abgeschickt ist, steht in Outlook.').setAttribute('data-fs-ap-hvzeit','1');
+      }
       s7.appendChild(box);
       if(offen.length){const w=document.createElement('div');w.setAttribute('data-fs-ap-offen','1');w.style.cssText=GELB+'margin-bottom:8px;';w.textContent='Im Datenschutz-Blatt noch offen (steht gelb im PDF): '+offen.map(x=>x.t).join(' · ');s7.appendChild(w);}
       s7.appendChild(knopf('💾 Speichern','data-fs-ap-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
@@ -16930,10 +16939,11 @@ function _openAufstellprotokoll(existingIdx){
   footer.append(
     fk('📄 Akte-PDF erstellen','data-fs-ap-pdf',true,()=>_fsApPdf(bericht,currentTask()||t)),
     fk('✉ Mail an den Mieter vorbereiten','data-fs-ap-mail',false,async()=>{await _fsApMail(bericht,currentTask()||t);neu();}),
+    fk('✉ Mail an die Hausverwaltung vorbereiten','data-fs-ap-mailhv',false,async()=>{await _fsApMailHv(bericht,currentTask()||t);neu();}),
     fk('🖨 Ausdruck für den Mieter','data-fs-ap-druck',false,async()=>{await _fsApAusdruck(bericht,currentTask()||t);neu();}),
     fk('👁 Vorschau','data-fs-vorschau',false,()=>_fsVorschau(bericht,currentTask()||t)),
     fk('📂 Öffnen','data-fs-ap-oeffnen',false,()=>_fsPdfOeffnen(bericht)));
-  body.style.paddingBottom='160px'; /* die Fußleiste hat fünf Knöpfe und bricht bei schmalem Fenster in zwei Reihen um – das Ende des Formulars soll darüber frei bleiben */
+  body.style.paddingBottom='160px'; /* die Fußleiste hat sechs Knöpfe (F116) und bricht bei schmalem Fenster in zwei Reihen um – das Ende des Formulars soll darüber frei bleiben */
   ov.append(hdr,statusEl,body,footer);
   document.body.appendChild(ov);
 }
@@ -17163,11 +17173,12 @@ async function _fsApMieterNachDrive(blob,name,bericht,t){
     return true;
   }catch(e){console.warn('[Aufstellprotokoll] Blatt für den Bewohner nach Drive:',e);return false;}
 }
-/* Das PDF für den Bewohner bauen: vorher fragen, wenn die Unterschrift fehlt oder im Datenschutz-Blatt noch etwas offen ist. {blob, name, inDrive} oder null. */
-async function _fsApMieterPdf(bericht,task){
+/* Das PDF für den Bewohner bauen: vorher fragen, wenn die Unterschrift fehlt oder im Datenschutz-Blatt noch etwas offen ist. {blob, name, inDrive} oder null.
+   F116: fuerHv = true, wenn dasselbe Blatt an die Hausverwaltung geht – nur der Satz der Rückfrage bei fehlender Unterschrift ist dann ein anderer, das PDF ist dasselbe. */
+async function _fsApMieterPdf(bericht,task,fuerHv){
   if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
   _fsApVervollstaendigen(bericht);
-  if(!_fsApSignGueltig(bericht.unterschriftBewohner)&&!_fsFrage('Der Bewohner hat noch nicht unterschrieben.\n\nDas Blatt trotzdem erstellen – mit leerer Zeile für die Unterschrift?',bericht))return null;
+  if(!_fsApSignGueltig(bericht.unterschriftBewohner)&&!_fsFrage('Der Bewohner hat noch nicht unterschrieben.\n\n'+(fuerHv?'Die Hausverwaltung bekäme ein Blatt ohne Unterschrift – das ist kein Nachweis der Einwilligung. Hat der Bewohner auf Papier unterschrieben, schick den Scan über „📎 Dokument senden …“ an der Karte.\n\nTrotzdem erstellen?':'Das Blatt trotzdem erstellen – mit leerer Zeile für die Unterschrift?'),bericht))return null;
   const offen=_fsApOffen(bericht);
   if(offen.length&&!_fsFrage('Im Datenschutz-Blatt '+(offen.length===1?'ist noch 1 Stelle':'sind noch '+offen.length+' Stellen')+' offen:\n\n• '+offen.map(x=>x.t).join('\n• ')+'\n\nDiese Stellen stehen gelb im PDF. Trotzdem erstellen?',bericht))return null;
   const fertig=await _fsApPdfDoc(bericht,task,'mieter');
@@ -17200,17 +17211,57 @@ async function _fsApMail(bericht,task){
     const an=_fsApKurz(bericht.kopf.bewohnerMail);
     if(!an){toast('Der Bewohner hat keine E-Mail-Adresse – bitte „🖨 Ausdruck für den Mieter“ nehmen','info',6500);return null;}
     if(!_fsApMailOk(an)){toast('Die E-Mail-Adresse des Bewohners ist unvollständig – bitte oben bei ① prüfen','error',6500);return null;}
-    const r=await _fsApMieterPdf(bericht,task);if(!r)return null;
-    if(typeof _dsOeffnen==='function'){
-      const b64=_fsLzB64(new Uint8Array(await r.blob.arrayBuffer()));
-      const erg=await _dsOeffnen({task:task,art:'ul',fest:[{name:r.name,contentType:'application/pdf',contentBytes:b64}],roh:[{name:r.name,blob:r.blob}],vorwahl:an,nurVorwahl:true});
-      if(erg==='ok'){bericht.mieterMailZeit=new Date().toISOString();scheduleSave();}
-      return erg;
-    }
-    _fsApSpeichern(r.blob,r.name);
-    toast('Das PDF für den Mieter ist gespeichert – bitte von Hand an die Mail hängen','info',8000);
-    return 'gespeichert';
+    return await _fsApMailSenden(bericht,task,an,'mieterMailZeit',false);
   }catch(e){console.error('[Aufstellprotokoll] Mail:',e);toast('Die Mail ließ sich nicht vorbereiten: '+((e&&e.message)||e),'error',7000);return null;}
+}
+/* F116: der gemeinsame Weg der beiden Mail-Knöpfe (Mieter und Hausverwaltung): dasselbe PDF – NUR Einverständnis und Hinweise –, dasselbe Fenster,
+   NUR die eine übergebene Adresse. zeitFeld = wo im Protokoll vermerkt wird, wann der Entwurf angelegt wurde ('mieterMailZeit' | 'hvMailZeit').
+   Gibt 'ok', 'abbruch', 'gespeichert' (Notweg ohne das Fenster) oder null zurück. */
+async function _fsApMailSenden(bericht,task,an,zeitFeld,fuerHv){
+  const r=await _fsApMieterPdf(bericht,task,fuerHv);if(!r)return null;
+  if(typeof _dsOeffnen==='function'){
+    const b64=_fsLzB64(new Uint8Array(await r.blob.arrayBuffer()));
+    const erg=await _dsOeffnen({task:task,art:'ul',fest:[{name:r.name,contentType:'application/pdf',contentBytes:b64}],roh:[{name:r.name,blob:r.blob}],vorwahl:an,nurVorwahl:true});
+    if(erg==='ok'){bericht[zeitFeld]=new Date().toISOString();scheduleSave();}
+    return erg;
+  }
+  _fsApSpeichern(r.blob,r.name);
+  toast(fuerHv?'Das PDF ist gespeichert – bitte von Hand an die Mail an die Hausverwaltung hängen':'Das PDF für den Mieter ist gespeichert – bitte von Hand an die Mail hängen','info',8000);
+  return 'gespeichert';
+}
+/* F116: Kontakte der Karte – wie im Fenster „✉ Dokument senden“: ist die Karte dort offen, zählt die Liste aus dem offenen Fenster (getKontaktePTP), sonst task.kontakte */
+function _fsApKontakteJetzt(task){
+  let l=(task&&Array.isArray(task.kontakte))?task.kontakte:[];
+  try{if(task&&typeof getKontaktePTP==='function'&&(document.getElementById('taskId')||{}).value===task.id){const kp=getKontaktePTP();if(kp&&kp.length)l=kp;}}catch(e){}
+  return l;
+}
+/* F116: die Adressen der Hausverwaltung an der Karte = Kontakte mit Rolle „Hausverwaltung“ oder „AG“ mit gültiger Adresse (je Adresse einmal) – wie bei den Terminmails.
+   Der Mieter zählt nie. Nichts wird geraten: nur bei GENAU EINER Adresse wählt PAM sie selbst. */
+function _fsApHvAdressen(task){
+  const aus=[],schon={};
+  _fsApKontakteJetzt(task).forEach(kt=>{
+    if(!kt||(kt.rolle!=='hausverwaltung'&&kt.rolle!=='ag'))return;
+    const a=_fsApKurz(kt.email);if(!_fsApMailOk(a))return;
+    const s=a.toLowerCase();if(schon[s])return;schon[s]=true;aus.push(a);
+  });
+  return aus;
+}
+/* F116: ✉ Mail an die Hausverwaltung vorbereiten – derselbe Weg wie beim Mieter (dasselbe PDF, dasselbe Fenster, abgeschickt wird von Hand), nur die Adresse der
+   Hausverwaltung ist gewählt. Steht an der Karte keine oder mehr als eine Adresse, fragt PAM nach der Adresse (und wählt keine von selbst). Das Aufstellprotokoll geht nie mit. */
+async function _fsApMailHv(bericht,task){
+  try{
+    _fsApVervollstaendigen(bericht);
+    const liste=_fsApHvAdressen(task);
+    let an=(liste.length===1)?liste[0]:'';
+    if(!an){
+      const e=_fsEingabe('Diese Erklärung geht an die Hausverwaltung.\n\n'+(liste.length?'An der Karte stehen mehrere Adressen von Hausverwaltung oder Auftraggeber: '+liste.join(', ')+'.':'An der Karte steht keine Hausverwaltung mit E-Mail-Adresse.')+'\n\nBitte die E-Mail-Adresse eintippen:','',bericht);
+      if(e===null||e===undefined)return null;
+      an=_fsApKurz(e);
+      if(!an)return null;
+      if(!_fsApMailOk(an)){toast('Die E-Mail-Adresse ist unvollständig – bitte noch einmal versuchen','error',6500);return null;}
+    }
+    return await _fsApMailSenden(bericht,task,an,'hvMailZeit',true);
+  }catch(e){console.error('[Aufstellprotokoll] Mail an die Hausverwaltung:',e);toast('Die Mail an die Hausverwaltung ließ sich nicht vorbereiten: '+((e&&e.message)||e),'error',7000);return null;}
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
