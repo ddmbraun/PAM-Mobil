@@ -5005,7 +5005,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 <script src="https://accounts.google.com/gsi/client" defer onload="onGsiLoaded()"></script>
 <link id="pannellumCSS" rel="stylesheet">
 <!-- piexif und pannellum werden erst bei Bedarf geladen -->
-<script src="formulare.js?v=F118" charset="utf-8"></script>
+<script src="formulare.js?v=F120" charset="utf-8"></script>
 <script>
 /* ═══════════════════════════════════════════════
    PAM Mobile – nutzt dieselbe workboard.json wie PAM
@@ -5021,7 +5021,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v478';
+const MOB_VERSION='v480';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -21190,6 +21190,17 @@ async function _pamSettingsAktualisieren(){
     const st=await _mobilLeseDesktopSettings();
     if(st&&st.hvKuerzel&&typeof st.hvKuerzel==='object'){
       pamSettings={version:st.version||1,hvKuerzel:st.hvKuerzel};
+      // Briefkopf der eigenen Firma (am Rechner in ⚙ Einstellungen eingetragen): nur die sechs
+      // bekannten Felder, jedes als kurzer Text. So liest der Bewohner im Aufstellprotokoll am
+      // Tablet, wer verantwortlich ist – auch ohne Empfang, weil der Stand im Gerät gemerkt wird.
+      if(st.firma&&typeof st.firma==='object'){
+        const fa={};
+        ['name','strasse','plz','ort','tel','mail'].forEach(function(k){
+          const v=(st.firma[k]==null?'':String(st.firma[k])).trim().slice(0,200);
+          if(v)fa[k]=v;
+        });
+        pamSettings.firma=fa;
+      }
       try{localStorage.setItem(PAM_SETTINGS_KEY,JSON.stringify(pamSettings));}catch(e){}
       return;
     }
@@ -21217,6 +21228,26 @@ async function _mobilLeseDesktopSettings(){
     if(j&&typeof j==='object')_mobilSettingsCache=j;
   }catch(e){console.warn('[Einstellungen] pam_settings.json (mobil):',e);}
   return _mobilSettingsCache;
+}
+// Briefkopf der eigenen Firma – dieselbe Funktion wie am Rechner (Zeichen für Zeichen, die
+// Prüfung vergleicht beide). Die Formulare fragen sie, wenn es sie gibt.
+// ⛔⛔ HIER STEHT NUR DER FIRMENNAME. Anschrift, Telefon und E-Mail gehören NICHT in diese
+// Datei – sie wird öffentlich ausgeliefert. Sie kommen zur Laufzeit aus pam_settings.json
+// (siehe _pamSettingsAktualisieren oben) und liegen danach nur im Speicher dieses Geräts.
+const PAM_FIRMA_VORGABE={name:'Dachdeckermeister Braun GmbH',strasse:'',plz:'',ort:'',tel:'',mail:'',mails:'',tels:''};
+function _pamFirma(){
+  const s=(typeof pamSettings!=='undefined'&&pamSettings&&pamSettings.firma)||{};
+  const f={};
+  Object.keys(PAM_FIRMA_VORGABE).forEach(function(k){
+    const v=(s[k]==null?'':String(s[k])).trim();
+    f[k]=v||PAM_FIRMA_VORGABE[k];
+  });
+  // Zeile 1 = Firma, Zeile 2 = Anschrift, Zeile 3 = Erreichbarkeit. Was leer ist, fällt weg –
+  // ein Briefkopf mit einer angefangenen Zeile „· ·" sähe schlampig aus.
+  f.zeile1=f.name;
+  f.zeile2=[f.strasse,[f.plz,f.ort].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  f.zeile3=[f.tel?('Tel. '+f.tel):'',f.mail].filter(Boolean).join(' · ');
+  return f;
 }
 // ══════════════════════════════════════════════
 // ── ZETTEL (pam_zettel.json) – v239 ──

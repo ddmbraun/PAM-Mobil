@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F118';
+const PAM_FORMULARE_VERSION='F120';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -16451,7 +16451,7 @@ function _fsApBlattFrage(b){
     +'\n\nSo stünde ein anderer Text über der Unterschrift. Besser: die Angaben zurückstellen oder neu unterschreiben lassen.\n\nTrotzdem erstellen?',b)===true;
 }
 /* Das Datenschutz-Blatt (F115) als Liste {frage, absaetze:[{text, platz[]}]} – zwei Blöcke, dahinter kommt die Einwilligung (_fsApEinverstaendnisText).
-   platz = Stellen, die gelb gedruckt werden (noch offen). firma = Briefkopf (nur am PC). Wortlaut: der eigene Entwurf des Sachverständigen, ergänzt um Kontaktdaten und Fotos. */
+   platz = Stellen, die gelb gedruckt werden (noch offen). firma = Briefkopf (aus ⚙ Einstellungen; seit F119 auch am Tablet). Wortlaut: der eigene Entwurf des Sachverständigen, ergänzt um Kontaktdaten und Fotos. */
 function _fsApDatenschutz(b,firma){
   const k=(b&&b.kopf)||{},d=(b&&b.datenschutz)||{},g=(b&&b.geraet)||{},f=firma||{},takt=_fsApKurz(g.takt)||FS_AP_TAKT,leer='____________';
   const wer=[_fsApKurz(f.zeile1),_fsApKurz(f.zeile2),_fsApKurz(f.zeile3)].filter(Boolean).join(', ');
@@ -16483,12 +16483,12 @@ function _fsApAufbau(b){
   const blatt1=[
     {titel:'Auftrag',zeilen:[['Auftrag',_fsApKurz(k.auftrag)||'______'],['Auftraggeber',_fsApKurz(k.auftraggeber)||'______'],['Objekt (Anschrift)',_fsApObjektMitHaus(k,'')||'______'],['Wohnung / Lage',_fsApKurz(k.wohnung)||'______'],
       ['Bewohner',[_fsApKurz(k.bewohner),_fsApKurz(k.bewohnerTel)?'Tel. '+_fsApKurz(k.bewohnerTel):''].filter(Boolean).join(' · ')||'______'],['Beim Aufstellen anwesend',_fsApAnwesendText(k)||'______']]},
-    {titel:'Gerät',zeilen:[['Gerät',[_fsApKurz(g.name)||FS_AP_GERAET,_fsApKurz(g.serie)?'Serien-Nr. '+_fsApKurz(g.serie):'Serien-Nr. ______'].join(' · ')],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten'],
-      ['Gestartet','am '+W(g.startDatum)+' um '+W(g.startUhr)+' Uhr · Anzeige zeigt „Rec“: '+_fsApWahl(FS_AP_JANEIN,g.rec)],
-      ['Geplante Dauer / Abholung',(_fsApKurz(g.dauerTage)||FS_AP_TAGE)+' Tage · Abholung am '+W(g.abholung)]]},
     {titel:'Aufstellort',zeilen:[['Raum',_fsApKurz(o.raum)||'______'],['Stelle',_fsApWahl(FS_AP_STELLEN,o.stelle)],['Höhe über Boden',W(o.hoehe,'cm')],
       ['Abstand zu …','Außenwand '+W(o.abstAussenwand,'cm')+' · Heizkörper '+W(o.abstHeizkoerper,'m')+' · Fenster '+W(o.abstFenster,'m')],['Direkte Sonne möglich',_fsApWahl(FS_AP_JANEIN,o.sonne)],
       ['Foto vom Aufstellort',_fsApFotoText(fn.aufstellen)||'Nr. ______']]},
+    {titel:'Gerät',zeilen:[['Gerät',[_fsApKurz(g.name)||FS_AP_GERAET,_fsApKurz(g.serie)?'Serien-Nr. '+_fsApKurz(g.serie):'Serien-Nr. ______'].join(' · ')],['Messtakt','alle '+(_fsApKurz(g.takt)||FS_AP_TAKT)+' Minuten'],
+      ['Gestartet','am '+W(g.startDatum)+' um '+W(g.startUhr)+' Uhr · Anzeige zeigt „Rec“: '+_fsApWahl(FS_AP_JANEIN,g.rec)],
+      ['Geplante Dauer / Abholung',(_fsApKurz(g.dauerTage)||FS_AP_TAGE)+' Tage · Abholung am '+W(g.abholung)]]},
     {titel:'Raum beim Aufstellen',zeilen:[['Anzeige am Gerät',W(r.temp,'°C')+' · '+W(r.feuchte,'% rel. Feuchte')+' (um '+W(r.uhr)+' Uhr)'],['Heizkörper im Raum','Thermostat auf Stufe '+W(r.thermostat)+' · '+_fsApWahl(FS_AP_HEIZ,r.heizkoerper)],
       ['Fenster',_fsApWahl(FS_AP_FENSTER,r.fenster)],['Sonst gesehen',_fsApKurz(r.sonst)||'______']]}
   ];
@@ -16504,8 +16504,9 @@ function _fsApAufbau(b){
 }
 /* ── F111: Das Formular – PC, Handy und Tablet (eine Fassung). PDF, Mail und Ausdruck gibt es nur am PC (wie bei allen Formularen). ── */
 /* F113: die Bereiche des Formulars zum Zuklappen (gemerkt je Gerät, nicht am Protokoll) */
-const FS_AP_BEREICHE=['auftrag','geraet','ort','raum','besprochen','einverstaendnis','versand'];
-/* Briefkopf zur Laufzeit aus PAM Desktop (⚙ Einstellungen). Am Handy/Tablet gibt es ihn nicht – dort entsteht auch kein PDF. */
+const FS_AP_BEREICHE=['auftrag','ort','geraet','raum','besprochen','einverstaendnis','versand'];
+/* Briefkopf zur Laufzeit aus ⚙ Einstellungen von PAM Desktop. Seit F119 kennt ihn auch PAM Mobil (ab v479: aus derselben Einstellungsdatei, auf dem Gerät gemerkt) –
+   der Bewohner liest ihn am Tablet in ⑥. Fehlt er, bleibt die Stelle gelb. */
 function _fsApFirma(){
   try{if(typeof _pamFirma==='function'){const f=_pamFirma();if(f&&typeof f==='object')return f;}}catch(e){console.warn('[Aufstellprotokoll] Briefkopf:',e);}
   return {};
@@ -16873,24 +16874,13 @@ function _openAufstellprotokoll(existingIdx){
     s1.appendChild(zeile('Beim Aufstellen anwesend',anwesendListe(k,'aufstellen')));
     ablegen(s1);
 
-    /* ── ② Gerät ── */
-    const s2=abschnitt('② Gerät','data-fs-ap-geraet','geraet',()=>kurz('geraet'));
-    s2.appendChild(zeile('Gerät',reihe(fest(_fsApKurz(g.name)||FS_AP_GERAET),'Serien-Nr.',eingabe(g,'serie','steht auf dem Gerät','serie','',()=>_fsApSerieMerken(g.serie),'1 1 140px'))));
-    s2.appendChild(zeile('Messtakt',reihe('alle',sperre(eingabe(g,'takt',FS_AP_TAKT,'takt','zahl',null,'0 1 70px')),'Minuten')));
-    s2.appendChild(zeile('Gestartet',reihe('am',eingabe(g,'startDatum','','startDatum','date',alt=>{const altAb=g.abholung;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);neu();},'1 1 150px'),'um',eingabe(g,'startUhr','','startUhr','time',kopfzeile,'0 1 110px'),'Uhr',
-      knopf('▶ jetzt','data-fs-ap-startjetzt','',()=>{const j=jetzt(),alt=g.startDatum,altAb=g.abholung;if(!j.datum)return;g.startDatum=j.datum;g.startUhr=j.uhr;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);scheduleSave();neu();}))));
-    s2.appendChild(zeile('Anzeige zeigt „Rec“',wahl(g,'rec',FS_AP_JANEIN,'rec')));
-    s2.appendChild(zeile('Dauer und Abholung',reihe(eingabe(g,'dauerTage',FS_AP_TAGE,'dauerTage','zahl',alt=>{const altAb=g.abholung;if(_fsApAbholungNachziehen(bericht,g.startDatum,alt)){_fsApZeitraumNachziehen(bericht,g.startDatum,altAb);neu();}},'0 1 70px'),'Tage · Abholung am',eingabe(g,'abholung','','abholungGeplant','date',alt=>{_fsApZeitraumNachziehen(bericht,g.startDatum,alt);neu();},'1 1 150px'))));
-    s2.appendChild(klein('Der Tag der Abholung ist ein Vorschlag: Start + Dauer. Trägst du selbst einen Tag ein, bleibt deiner stehen.'));
-    ablegen(s2);
-
-    /* ── ③ Aufstellort ── */
-    const s3=abschnitt('③ Aufstellort','data-fs-ap-ort','ort',()=>kurz('ort'));
-    s3.appendChild(zeile('Raum',sperre(eingabe(o,'raum','z. B. Schlafzimmer','raum','',kopfzeile))));
-    s3.appendChild(zeile('Stelle',wahl(o,'stelle',FS_AP_STELLEN,'stelle')));
-    s3.appendChild(zeile('Höhe über Boden',reihe(eingabe(o,'hoehe','','hoehe','zahl',null,'0 1 90px'),'cm')));
-    s3.appendChild(zeile('Abstände',reihe('Außenwand',eingabe(o,'abstAussenwand','','abstAussenwand','zahl',null,'0 1 80px'),'cm · Heizkörper',eingabe(o,'abstHeizkoerper','','abstHeizkoerper','zahl',null,'0 1 80px'),'m · Fenster',eingabe(o,'abstFenster','','abstFenster','zahl',null,'0 1 80px'),'m')));
-    s3.appendChild(zeile('Direkte Sonne möglich',wahl(o,'sonne',FS_AP_JANEIN,'sonne')));
+    /* ── ② Aufstellort ── */
+    const s2=abschnitt('② Aufstellort','data-fs-ap-ort','ort',()=>kurz('ort'));
+    s2.appendChild(zeile('Raum',sperre(eingabe(o,'raum','z. B. Schlafzimmer','raum','',kopfzeile))));
+    s2.appendChild(zeile('Stelle',wahl(o,'stelle',FS_AP_STELLEN,'stelle')));
+    s2.appendChild(zeile('Höhe über Boden',reihe(eingabe(o,'hoehe','','hoehe','zahl',null,'0 1 90px'),'cm')));
+    s2.appendChild(zeile('Abstände',reihe('Außenwand',eingabe(o,'abstAussenwand','','abstAussenwand','zahl',null,'0 1 80px'),'cm · Heizkörper',eingabe(o,'abstHeizkoerper','','abstHeizkoerper','zahl',null,'0 1 80px'),'m · Fenster',eingabe(o,'abstFenster','','abstFenster','zahl',null,'0 1 80px'),'m')));
+    s2.appendChild(zeile('Direkte Sonne möglich',wahl(o,'sonne',FS_AP_JANEIN,'sonne')));
     {
       const fw=document.createElement('div');
       fotoGrid=document.createElement('div');fotoGrid.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;';fotoGrid.id='_wpMobFotoGrid';
@@ -16899,8 +16889,19 @@ function _openAufstellprotokoll(existingIdx){
       if(_fsAmPc())fr.append(fotoKnopf('📁 Foto vom PC','data-fs-ap-foto','aufstellen',false,gitter));
       else fr.append(fotoKnopf('📷 Foto aufnehmen','data-fs-ap-foto','aufstellen',true,gitter),fotoKnopf('🖼 Galerie','data-fs-ap-fotogalerie','aufstellen',false,gitter));
       fw.append(fotoGrid,fr,klein(_fsApFotoText(fn.aufstellen)?'Auf dem Blatt steht: '+_fsApFotoText(fn.aufstellen)+'. Die Nummer zählt die Fotos mit ✓.':'Das Foto bekommt die nächste Foto-Nummer; sie steht auf dem Blatt.','data-fs-ap-fotonr'));
-      s3.appendChild(zeile('Foto vom Aufstellort',fw));
+      s2.appendChild(zeile('Foto vom Aufstellort',fw));
     }
+    ablegen(s2);
+
+    /* ── ③ Gerät ── */
+    const s3=abschnitt('③ Gerät','data-fs-ap-geraet','geraet',()=>kurz('geraet'));
+    s3.appendChild(zeile('Gerät',reihe(fest(_fsApKurz(g.name)||FS_AP_GERAET),'Serien-Nr.',eingabe(g,'serie','steht auf dem Gerät','serie','',()=>_fsApSerieMerken(g.serie),'1 1 140px'))));
+    s3.appendChild(zeile('Messtakt',reihe('alle',sperre(eingabe(g,'takt',FS_AP_TAKT,'takt','zahl',null,'0 1 70px')),'Minuten')));
+    s3.appendChild(zeile('Gestartet',reihe('am',eingabe(g,'startDatum','','startDatum','date',alt=>{const altAb=g.abholung;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);neu();},'1 1 150px'),'um',eingabe(g,'startUhr','','startUhr','time',kopfzeile,'0 1 110px'),'Uhr',
+      knopf('▶ jetzt','data-fs-ap-startjetzt','',()=>{const j=jetzt(),alt=g.startDatum,altAb=g.abholung;if(!j.datum)return;g.startDatum=j.datum;g.startUhr=j.uhr;_fsApAbholungNachziehen(bericht,alt,g.dauerTage);_fsApZeitraumNachziehen(bericht,alt,altAb);scheduleSave();neu();}))));
+    s3.appendChild(zeile('Anzeige zeigt „Rec“',wahl(g,'rec',FS_AP_JANEIN,'rec')));
+    s3.appendChild(zeile('Dauer und Abholung',reihe(eingabe(g,'dauerTage',FS_AP_TAGE,'dauerTage','zahl',alt=>{const altAb=g.abholung;if(_fsApAbholungNachziehen(bericht,g.startDatum,alt)){_fsApZeitraumNachziehen(bericht,g.startDatum,altAb);neu();}},'0 1 70px'),'Tage · Abholung am',eingabe(g,'abholung','','abholungGeplant','date',alt=>{_fsApZeitraumNachziehen(bericht,g.startDatum,alt);neu();},'1 1 150px'))));
+    s3.appendChild(klein('Der Tag der Abholung ist ein Vorschlag: Start + Dauer. Trägst du selbst einen Tag ein, bleibt deiner stehen.'));
     ablegen(s3);
 
     /* ── ④ Raum beim Aufstellen ── */
@@ -16943,7 +16944,7 @@ function _openAufstellprotokoll(existingIdx){
       const w=document.createElement('div');
       const name=_fsApKurz(k.bewohner);
       /* ⛔ erst der Zeitraum, dann die Unterschrift: niemand soll einen Satz mit leeren Stellen unterschreiben */
-      const zeitraumDa=()=>{if(_fsApDatumTeile(ev.von)&&_fsApDatumTeile(ev.bis))return true;toast('Bitte zuerst den Zeitraum eintragen – bei ② „▶ jetzt“ drücken oder hier „vom … bis etwa …“ ausfüllen','info',7000);return false;};
+      const zeitraumDa=()=>{if(_fsApDatumTeile(ev.von)&&_fsApDatumTeile(ev.bis))return true;toast('Bitte zuerst den Zeitraum eintragen – bei ③ „▶ jetzt“ drücken oder hier „vom … bis etwa …“ ausfüllen','info',7000);return false;};
       if(_fsApSignGueltig(bericht.unterschriftBewohner)){
         const u=bericht.unterschriftBewohner;
         w.appendChild(signBild(u,'data-fs-ap-signbild-bewohner'));
@@ -17000,10 +17001,20 @@ function _openAufstellprotokoll(existingIdx){
         if(!_fsApVorF118(bericht)&&!_fsApBlattHv(bericht).name)z('Im Blatt steht keine Hausverwaltung – PAM fragt vorher, ob die Mail trotzdem an eine Hausverwaltung gehen soll.').setAttribute('data-fs-ap-hvfehlt','1'); /* F118 */
         if(wannHv)z('Mail-Entwurf an die Hausverwaltung zuletzt angelegt: '+wannHv+' – ob er abgeschickt ist, steht in Outlook.').setAttribute('data-fs-ap-hvzeit','1');
       }
+      /* F120: am Tablet über „📤 Einverständnis-Blatt teilen“ an eine App übergeben – wann, steht hier; ob und an wen gesendet wurde, weiß PAM nicht */
+      {const wannT=(bericht.teilenZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.teilenZeit}):'';if(wannT)z('Vom Tablet zuletzt geteilt: '+wannT+' – ob und an wen gesendet wurde, steht in der Mail-App.').setAttribute('data-fs-ap-teilzeit','1');}
       s7.appendChild(box);
       if(offen.length){const w=document.createElement('div');w.setAttribute('data-fs-ap-offen','1');w.style.cssText=GELB+'margin-bottom:8px;';w.textContent='Im Datenschutz-Blatt noch offen (steht gelb im PDF): '+offen.map(x=>x.t).join(' · ');s7.appendChild(w);}
       s7.appendChild(knopf('💾 Speichern','data-fs-ap-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
-      if(!_fsAmPc())s7.appendChild(klein('Speichert auch von selbst. Akte-PDF, Mail und Ausdruck machst du am PC.','data-fs-ap-nurpc'));
+      if(!_fsAmPc()){
+        /* F120: am Tablet und am Handy – das Einverständnis-Blatt an die Mail-App übergeben (Teilen-Fenster des Geräts). Am PC gibt es dafür die Fußleiste. */
+        const tk=knopf('📤 Einverständnis-Blatt teilen','data-fs-ap-teilen','width:100%;margin-top:8px;',async()=>{
+          if(tk.disabled)return;tk.disabled=true;const vorher=tk.textContent;tk.textContent='⏳ Blatt wird erstellt …';
+          try{await _fsApTeilen(bericht,currentTask()||t,neu);}finally{tk.disabled=false;tk.textContent=vorher;}
+        });
+        s7.appendChild(tk);
+        s7.appendChild(klein('Speichert auch von selbst. „Teilen“ gibt das Einverständnis-Blatt als PDF an deine Mail-App – die Adresse fügst du dort ein. Akte-PDF, Ausdruck und die vorbereitete Mail in Outlook machst du am PC.','data-fs-ap-nurpc'));
+      }
     }
     ablegen(s7);
 
@@ -17059,7 +17070,7 @@ function _openAufstellprotokoll(existingIdx){
   if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsApVervollstaendigen(bericht);neu();});
   _apRender();
 
-  /* Fußleiste nur am PC – Handy und Tablet erstellen kein PDF (F9) */
+  /* Fußleiste nur am PC – Handy und Tablet erstellen kein PDF (F9). Seit F120 teilen sie das Einverständnis-Blatt über den Knopf bei ⑦. */
   if(!_fsAmPc()){
     body.style.paddingBottom='24px';
     ov.append(hdr,statusEl,body);
@@ -17427,6 +17438,104 @@ async function _fsApMailHv(bericht,task){
     }
     return await _fsApMailSenden(bericht,task,an,'hvMailZeit',true);
   }catch(e){console.error('[Aufstellprotokoll] Mail an die Hausverwaltung:',e);toast('Die Mail an die Hausverwaltung ließ sich nicht vorbereiten: '+((e&&e.message)||e),'error',7000);return null;}
+}
+/* ══ F120: 📤 EINVERSTÄNDNIS-BLATT TEILEN – nur am Tablet und am Handy ═══════════════════════════════════
+   Am PC bleibt alles, wie es ist (Fußleiste: die Mail entsteht als Entwurf in Outlook). Die App am Tablet hat kein Outlook – dort übergibt PAM das Blatt
+   an das Teilen-Fenster des Geräts (Mail-App wählen). Es ist dasselbe eine Blatt wie am PC: _fsApMieterPdf mit denselben Rückfragen und derselben Ablage
+   im Dokumente-Ordner der Karte. Das Aufstellprotokoll geht nie mit.
+   ⚠ Das Teilen-Fenster kann keinen Empfänger mitgeben. Deshalb zeigt das Fenster davor die Adressen von der Karte zum Kopieren. PAM weiß danach nur,
+   DASS es übergeben hat (teilenZeit) – nicht, ob und an wen gesendet wurde. Der Bewohner steht nie in der Liste. */
+/* Die Adressen für das Fenster: Kontakte der Karte mit Rolle „Hausverwaltung“, dahinter die mit Rolle „AG“ – nur gültige Adressen, jede einmal.
+   [{adresse, name, hv}] – hv=false heißt: Auftraggeber, keine Hausverwaltung (am PC fragt PAM dort vorher, F117; hier steht es an der Zeile). */
+function _fsApTeilAdressen(task){
+  const aus=[],schon={};
+  ['hausverwaltung','ag'].forEach(rolle=>{
+    _fsApKontakteJetzt(task).forEach(kt=>{
+      if(!kt||kt.rolle!==rolle)return;
+      const adr=_fsApKurz(kt.email);if(!_fsApMailOk(adr))return;
+      const kl=adr.toLowerCase();if(schon[kl])return;schon[kl]=true;
+      aus.push({adresse:adr,name:_fsApKurz(kt.name),hv:rolle==='hausverwaltung'});
+    });
+  });
+  return aus;
+}
+/* Text in die Zwischenablage. true, wenn es geklappt hat – sonst bleibt die Adresse im Fenster zum Abtippen stehen. */
+async function _fsApKopieren(text){
+  try{if(typeof navigator!=='undefined'&&navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){await navigator.clipboard.writeText(String(text));return true;}}catch(e){console.warn('[Aufstellprotokoll] kopieren:',e);}
+  let f=null;
+  try{
+    f=document.createElement('textarea');f.value=String(text);f.setAttribute('readonly','');f.style.cssText='position:fixed;left:-9999px;top:0;opacity:0;';
+    document.body.appendChild(f);f.select();
+    return typeof document.execCommand==='function'&&document.execCommand('copy')===true;
+  }catch(e){return false;}
+  finally{try{if(f)f.remove();}catch(e){}}
+}
+/* Kann dieses Gerät eine Datei an sein Teilen-Fenster geben? */
+function _fsApKannTeilen(datei){
+  try{return !!(datei&&typeof navigator!=='undefined'&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[datei]}));}catch(e){return false;}
+}
+/* Das Fenster nach dem Erstellen. r = {blob, name, inDrive} aus _fsApMieterPdf. danach() zeichnet das Formular neu – dort steht dann der Vermerk.
+   „Jetzt teilen“ ruft das Teilen-Fenster des Geräts direkt aus dem Tipp heraus (sonst lehnt der Browser es ab). */
+function _fsApTeilFenster(bericht,task,r,danach){
+  const alt=_fsById('_fsApTeilen');if(alt)alt.remove();
+  const ov=document.createElement('div');ov.id='_fsApTeilen';ov.setAttribute('data-fs-ap-teilfenster','1');
+  if(typeof _fsSichtAn==='function')_fsSichtAn(ov);
+  ov.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  const box=document.createElement('div');box.style.cssText='background:var(--bg);color:var(--text);border-radius:14px;padding:18px;max-width:480px;width:100%;max-height:100%;overflow-y:auto;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.5);';
+  const TEXT='font-size:var(--fs14,14px);line-height:1.45;margin-bottom:8px;',LEISE='font-size:var(--fs13,13px);color:var(--text2);line-height:1.4;margin-bottom:8px;';
+  const KN='font-family:inherit;cursor:pointer;border-radius:10px;min-height:var(--fsh44,44px);padding:8px 14px;font-size:var(--fs15,15px);';
+  const zl=(text,stil,attr)=>{const e=document.createElement('div');e.style.cssText=stil;e.textContent=text;if(attr)e.setAttribute(attr,'1');box.appendChild(e);return e;};
+  zl('📤 Einverständnis-Blatt teilen','font-size:var(--fs18,18px);font-weight:700;margin-bottom:8px;');
+  zl('Das Blatt ist fertig: '+r.name,TEXT+'overflow-wrap:anywhere;','data-fs-ap-teil-datei');
+  zl(r.inDrive?'Es liegt im Dokumente-Ordner der Karte.':'Es liegt nicht im Dokumente-Ordner der Karte – das Ablegen geht nur mit Empfang und Anmeldung.',LEISE,'data-fs-ap-teil-ablage');
+  if(!_fsApBlattFest(bericht))zl('⚠ Der Bewohner hat nicht unterschrieben. Für die Hausverwaltung ist das Blatt so kein Nachweis der Einwilligung.','background:#fff3bf;border:1px solid #c99a00;color:#5c4400;border-radius:6px;padding:6px 10px;font-size:var(--fs13,13px);margin-bottom:8px;','data-fs-ap-teil-ohnesign');
+  zl('Die Mail-App bekommt nur das Blatt, nicht den Empfänger. Die Adresse fügst du dort bei „An“ ein:',TEXT,'data-fs-ap-teil-hinweis');
+  const liste=_fsApTeilAdressen(task);
+  if(!liste.length)zl('An der Karte steht keine Hausverwaltung mit E-Mail-Adresse – die Adresse tippst du in der Mail ein.',LEISE,'data-fs-ap-teil-ohne');
+  liste.forEach(x=>{
+    const z=document.createElement('div');z.setAttribute('data-fs-ap-teil-adresse',x.adresse);z.style.cssText='border:2px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;';
+    const wer=document.createElement('div');wer.style.cssText='font-size:var(--fs12,12px);color:var(--text2);';wer.textContent=(x.hv?'Hausverwaltung':'Auftraggeber (keine Hausverwaltung)')+(x.name?' · '+x.name:'');
+    const ad=document.createElement('div');ad.style.cssText='font-size:var(--fs15,15px);font-weight:700;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;margin:2px 0 6px;';ad.textContent=x.adresse;
+    const k=document.createElement('button');k.type='button';k.textContent='📋 Adresse kopieren';k.setAttribute('data-fs-ap-teil-kopieren',x.adresse);
+    k.style.cssText=KN+'width:100%;font-weight:700;color:var(--text);border:2px solid var(--border);background:transparent;';
+    k.onclick=async()=>{
+      if(await _fsApKopieren(x.adresse)){k.textContent='✓ kopiert';toast('✓ Adresse kopiert – in der Mail bei „An“ einfügen','success',4000);}
+      else toast('Kopieren ging nicht – bitte die Adresse abtippen','error',6000);
+    };
+    z.append(wer,ad,k);box.appendChild(z);
+  });
+  const datei=(typeof File==='function')?new File([r.blob],r.name,{type:'application/pdf'}):null;
+  const zu=()=>{ov.remove();if(typeof danach==='function')danach();};
+  const teilen=document.createElement('button');teilen.type='button';teilen.textContent='📤 Jetzt teilen';teilen.setAttribute('data-fs-ap-teil-jetzt','1');
+  teilen.style.cssText=KN+'display:block;width:100%;margin-top:4px;font-weight:700;border:none;background:'+FS_FARBE+';color:#fff;';
+  teilen.onclick=async()=>{
+    if(teilen.disabled)return;
+    if(!_fsApKannTeilen(datei)){_fsApSpeichern(r.blob,r.name);toast('Dieses Gerät kann hier nicht teilen – das PDF ist auf dem Gerät gespeichert. Bitte von Hand an die Mail hängen.','info',8000);return;}
+    teilen.disabled=true;
+    try{
+      await navigator.share({files:[datei],title:r.name.replace(/\.pdf$/i,'')});
+      bericht.teilenZeit=new Date().toISOString();scheduleSave();
+      toast('✓ Übergeben – auf Senden drückst du in der Mail-App selbst','success',6000);
+      zu();
+    }catch(e){
+      /* AbortError = das Teilen-Fenster wurde ohne Auswahl geschlossen: nichts ist passiert, das Fenster hier bleibt offen */
+      if(!(e&&e.name==='AbortError')){console.warn('[Aufstellprotokoll] teilen:',e);_fsApSpeichern(r.blob,r.name);toast('Teilen ging nicht – das PDF ist auf dem Gerät gespeichert. Bitte von Hand an die Mail hängen.','error',8000);}
+    }finally{teilen.disabled=false;}
+  };
+  const ab=document.createElement('button');ab.type='button';ab.textContent='Schließen';ab.setAttribute('data-fs-ap-teil-zu','1');
+  ab.style.cssText=KN+'display:block;width:100%;margin-top:8px;color:var(--text2);border:1px solid var(--border);background:transparent;';
+  ab.onclick=zu;
+  box.append(teilen,ab);ov.appendChild(box);document.body.appendChild(ov); /* am Hauptdokument, wie das Aufstellprotokoll selbst – den Knopf gibt es nur am Tablet und Handy, dort gibt es kein eigenes PC-Fenster */
+  return ov;
+}
+/* 📤 Der Knopf bei ⑦. Gibt 'fenster' zurück, wenn das Fenster offen ist; null, wenn abgebrochen wurde oder kein Blatt entstand. */
+async function _fsApTeilen(bericht,task,danach){
+  try{
+    if(!_fsApBlattFrage(bericht))return null; /* wie am PC (F117): weicht das Blatt von dem ab, was unterschrieben wurde, wird vorher gefragt */
+    const r=await _fsApMieterPdf(bericht,task,false);if(!r)return null;
+    _fsApTeilFenster(bericht,task,r,danach);
+    return 'fenster';
+  }catch(e){console.error('[Aufstellprotokoll] teilen:',e);toast('Das Blatt ließ sich nicht erstellen: '+((e&&e.message)||e),'error',7000);return null;}
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
