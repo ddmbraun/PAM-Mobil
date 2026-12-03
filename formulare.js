@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F120';
+const PAM_FORMULARE_VERSION='F121';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -16107,17 +16107,19 @@ async function _fsLzKundeErstellen(bericht,task){
    Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll und Langzeitmessung). kopf{auftrag, objektAdresse, haus, hausAdrNein, wohnung, auftraggeber, bewohner, bewohnerTel,
    bewohnerMail, anwesend (alter Freitext, bleibt lesbar), anwesende[{name, rolle}] (F112)} · geraet{name, serie, takt, startDatum, startUhr, rec, dauerTage, abholung} · ort{raum, stelle, hoehe, abstAussenwand,
    abstHeizkoerper, abstFenster, sonne} · raum{temp, feuchte, uhr, thermostat, heizkoerper, fenster, sonst} · besprochen{schlüssel:true} ·
-   einverstaendnis{von, bis} · unterschriftBewohner / unterschriftSv {striche, v, name, zeit} · unterschriftOrt, unterschriftDatum ·
+   einverstaendnis{von, bis} · unterschriftBewohner / unterschriftSv {striche, v, name, zeit} (unterschriftSv: seit F121 nicht mehr benutzt – alte Protokolle behalten sie) · unterschriftOrt, unterschriftDatum ·
    abholung{datum, uhr, anwesend, anwesende[{name, rolle}], stelle, stelleText, verstellt, verstelltText, rec, temp, feuchte, datei, dateiName, gestoppt, gestopptUhr, angaben, sonst} ·
-   datenschutz{frist, behoerde} (+ gerichtsauftrag, gericht, grundlage, stand: seit F115 nicht mehr benutzt, alte Protokolle behalten sie) · fotos[] (je Foto apTeil 'aufstellen' | 'abholung') · mieterDriveId/mieterName.
+   datenschutz{frist, behoerde} (seit F121 fest: FS_AP_FRIST / FS_AP_BEHOERDE – die Felder zählen nur noch für Blätter, die vor F121 unterschrieben wurden;
+   + gerichtsauftrag, gericht, grundlage, stand: seit F115 nicht mehr benutzt, alte Protokolle behalten sie) · fotos[] (je Foto apTeil 'aufstellen' | 'abholung') · mieterDriveId/mieterName.
    ⛔ Der Bewohner bekommt NUR diese eine Seite (ein eigenes PDF) – nie das Aufstellprotokoll. Die Mail wird nur
      vorbereitet: PAM Desktop öffnet sein Fenster „✉ Dokument senden“ mit der Adresse des Bewohners und dem PDF; abgeschickt wird von Hand.
-   ⛔ Der Datenschutz-Text ist ein Vorschlag, kein geprüfter Rechtstext. Offene Stellen (Speicherdauer, Aufsichtsbehörde, Auftraggeber)
-     stehen gelb im PDF, bis sie eingetragen sind; vor dem PDF für den Bewohner fragt PAM nach. Speicherdauer und Behörde trägt der Sachverständige je Gerät
-     selbst ein (nicht im Code – die Datei ist öffentlich).
+   ⛔ F121 (Entscheidung 03.12.2026): Speicherdauer und Aufsichtsbehörde stehen fest im Blatt – niemand trägt sie mehr ein, den Kasten „Datenschutz-Blatt“ gibt es
+     nicht mehr. Offene Stellen (Auftraggeber, Kontakt der Hausverwaltung) stehen gelb im PDF, bis sie eingetragen sind; vor dem PDF fragt PAM nach.
+     Auf dem Blatt unterschreibt nur der Bewohner (das Feld des Sachverständigen ist seit F121 weg).
    ⛔ Die alten Funktionen (_fsPdfName, _fsListeZeile, _openWartungsprotokollMobil, _fsWpPdf) prüfen art==='aufstell' INLINE und rufen die neuen
      nur mit typeof-Wache – Prüfungen schneiden sie einzeln aus.
-   ⛔ Diese Datei ist öffentlich: kein Name, keine Anschrift, keine Behörde, keine Unterschrift im Code. Briefkopf und Telefon kommen zur Laufzeit
+   ⛔ Diese Datei ist öffentlich: kein Name und keine Anschrift einer Firma oder Person, keine Unterschrift im Code (die Aufsichtsbehörde steht seit F121
+     fest drin – Entscheidung 03.12.2026, sie ist keine Firmen- oder Personenangabe). Briefkopf und Telefon kommen zur Laufzeit
      aus den Einstellungen von PAM Desktop; die Unterschriften stehen nur im Protokoll an der Karte. */
 const FS_AP_TITEL='Aufstellprotokoll';
 const FS_AP_GERAET='testo 174H BT';
@@ -16128,8 +16130,10 @@ const FS_AP_HEIZ=['warm','kalt'];
 const FS_AP_FENSTER=['zu','gekippt','offen'];
 const FS_AP_JANEIN=['ja','nein'];
 const FS_AP_SERIE_LS='pam_fs_ap_serie';
-const FS_AP_DS_LS='pam_fs_ap_datenschutz';
-const FS_AP_DS_FEST=['frist','behoerde']; // gelten für alle Protokolle – werden je Gerät gemerkt (F115: Rechtsgrundlage, Stand und Gerichtsauftrag sind weggefallen)
+/* F121 (Entscheidung 03.12.2026: „tragen wir die Behörde ein und die Speicherfrist auf 2 Jahre fest“): beides steht fest im Blatt, niemand trägt es mehr ein.
+   Bis F120 trug man es je Gerät selbst ein (Browser-Speicher 'pam_fs_ap_datenschutz' – wird nicht mehr gelesen). Die Behörde steht im Dativ: „… zum Beispiel beim …“. */
+const FS_AP_FRIST='bis spätestens zwei Jahre nach Ende der Messung';
+const FS_AP_BEHOERDE='Thüringer Landesbeauftragten für den Datenschutz und die Informationsfreiheit, Postfach 90 04 55, 99107 Erfurt';
 /* Die feste Liste „Mit dem Bewohner besprochen“. t(takt, tel) liefert den Satz; tel = Telefon aus dem Briefkopf (nur am PC bekannt). */
 const FS_AP_BESPROCHEN=[
   {k:'misst',t:takt=>'Das Gerät misst nur Lufttemperatur und Luftfeuchte, alle '+takt+' Minuten. Kein Ton, kein Bild, kein Standort, keine Internet-Verbindung.'},
@@ -16305,20 +16309,6 @@ function _fsApSerieVorschlag(t){
   return lz.length?_fsApKurz(lz[lz.length-1].logger.serie):'';
 }
 function _fsApSerieMerken(v){try{const s=_fsApKurz(v).slice(0,40);if(s&&typeof localStorage!=='undefined')localStorage.setItem(FS_AP_SERIE_LS,s);}catch(e){}}
-/* Die festen Angaben des Datenschutz-Blatts (Speicherdauer, Aufsichtsbehörde): einmal eintragen, je Gerät gemerkt */
-function _fsApDsVorgabe(){
-  let o=null;
-  try{const r=(typeof localStorage!=='undefined')?localStorage.getItem(FS_AP_DS_LS):null;if(r)o=JSON.parse(r);}catch(e){o=null;}
-  const v={};FS_AP_DS_FEST.forEach(k=>{v[k]=(o&&typeof o[k]==='string')?o[k].slice(0,400):'';});
-  return v;
-}
-function _fsApDsMerken(ds){
-  try{
-    if(typeof localStorage==='undefined'||!ds)return;
-    const v={};FS_AP_DS_FEST.forEach(k=>{v[k]=_fsApText(ds[k]).slice(0,400);});
-    localStorage.setItem(FS_AP_DS_LS,JSON.stringify(v));
-  }catch(e){}
-}
 
 /* ── Protokoll anlegen und ergänzen (auch für Protokolle von einem anderen Gerät): Fehlendes ergänzen, nichts überschreiben ── */
 function _fsApSignGueltig(u){return !!u&&typeof u==='object'&&Array.isArray(u.striche)&&u.striche.some(s=>Array.isArray(s)&&s.length>0);}
@@ -16355,7 +16345,7 @@ function _fsApNeuerBericht(t){
   const h=new Date(),p=n=>('0'+n).slice(-2);
   const b=_fsApVervollstaendigen({id:'ap_'+Date.now(),vorlage:'wartungsprotokoll',art:'aufstell',titel:FS_AP_TITEL,datum:p(h.getDate())+'.'+p(h.getMonth()+1)+'.'+h.getFullYear(),createdAt:h.toISOString(),
     kopf:{},geraet:{name:FS_AP_GERAET,serie:_fsApSerieVorschlag(t),takt:FS_AP_TAKT,dauerTage:FS_AP_TAGE},ort:{},raum:{},besprochen:{},einverstaendnis:{},abholung:{},
-    datenschutz:_fsApDsVorgabe(),unterschriftBewohner:null,unterschriftSv:null,unterschriftOrt:'',unterschriftDatum:'',sektionen:[],fotos:[]});
+    datenschutz:{frist:FS_AP_FRIST,behoerde:FS_AP_BEHOERDE},unterschriftBewohner:null,unterschriftSv:null, /* F121: fest – auch im Protokoll, damit ein Gerät mit älterem PAM dieselben Angaben zeigt */unterschriftOrt:'',unterschriftDatum:'',sektionen:[],fotos:[]});
   _fsApAusKarte(b,t,false);
   const m=_fsApMieter(t);
   if(m.length===1)_fsApMieterSetzen(b,m[0]); /* genau ein Mieter an der Karte: der ist es – bei mehreren wählt man selbst */
@@ -16390,11 +16380,12 @@ function _fsApEinverstaendnisText(b){
     +'Ich willige freiwillig ein, dass die meiner Wohnung zugeordneten Daten wie oben beschrieben erhoben, ausgewertet und die genannten Ergebnisse weitergegeben werden. '
     +'Mit meiner Unterschrift erkenne ich keine Schadensursache an.';
 }
-/* Was im Datenschutz-Blatt noch offen ist – diese Stellen stehen gelb im PDF. Reine Rechnung. */
+/* Was im Einverständnis-Blatt noch offen ist – diese Stellen stehen gelb im PDF. Reine Rechnung.
+   F121: Speicherdauer und Behörde sind fest – offen sein können sie nur noch auf einem Blatt, das vor F121 unterschrieben wurde. */
 function _fsApOffen(b){
-  const d=(b&&b.datenschutz)||{},k=(b&&b.kopf)||{},aus=[];
-  if(!_fsApKurz(d.frist))aus.push({k:'frist',t:'Frist eintragen'});
-  if(!_fsApKurz(d.behoerde))aus.push({k:'behoerde',t:'zuständige Behörde eintragen'});
+  const ds=_fsApDsWerte(b),k=(b&&b.kopf)||{},aus=[];
+  if(!ds.frist)aus.push({k:'frist',t:'Frist eintragen'});
+  if(!ds.behoerde)aus.push({k:'behoerde',t:'zuständige Behörde eintragen'});
   if(!_fsApKurz(k.auftraggeber))aus.push({k:'auftraggeber',t:'Auftraggeber eintragen'});
   const hv=_fsApBlattHv(b);
   if(hv.name&&!hv.kontakt)aus.push({k:'hvKontakt',t:FS_AP_HV_OFFEN}); /* F118: eine Hausverwaltung ohne Telefon oder E-Mail */
@@ -16409,6 +16400,20 @@ function _fsApVorF118(b){
   if(!_fsApBlattFest(b))return false;
   const s=b.unterschriftBewohner.blatt;
   return !(s&&typeof s==='object'&&typeof s.hausverwaltung==='string');
+}
+/* F121: Ein Blatt, das VOR F121 unterschrieben wurde, behält Speicherdauer und Behörde, wie sie damals eingetragen waren – mit dem alten Satz
+   „… zum Beispiel bei: …“. Der Bewohner hat genau diesen Text unterschrieben. Erkannt am gemerkten Stand der Unterschrift: erst seit F121 steht dort „fassung“.
+   (Das Unterschriftsfeld des Sachverständigen fehlt auch auf solchen Blättern – es gehört nicht zu dem, was der Bewohner unterschrieben hat.) */
+function _fsApVorF121(b){
+  if(!_fsApBlattFest(b))return false;
+  const s=b.unterschriftBewohner.blatt;
+  return !(s&&typeof s==='object'&&typeof s.fassung==='string');
+}
+/* Speicherdauer und Behörde, wie sie auf dem Blatt stehen: {frist, behoerde, alt}. alt = Blatt von vor F121 (Werte aus dem Protokoll).
+   neu = true rechnet immer mit den festen Angaben – beim Merken der Unterschrift ist der neue Stand noch nicht gemerkt (wie bei F118). */
+function _fsApDsWerte(b,neu){
+  if(!neu&&_fsApVorF121(b)){const d=(b&&b.datenschutz)||{};return {frist:_fsApOhnePunkt(d.frist),behoerde:_fsApOhnePunkt(d.behoerde),alt:true};}
+  return {frist:FS_AP_FRIST,behoerde:FS_AP_BEHOERDE,alt:false};
 }
 function _fsApBlattHv(b){
   const k=(b&&b.kopf)||{},name=_fsApVorF118(b)?'':_fsApKurz(k.hausverwaltung);
@@ -16426,17 +16431,24 @@ function _fsApOhnePunkt(v){return _fsApKurz(v).replace(/[\s.;,]+$/,'');}
    Unterschrift gemerkt (blatt). Weicht das Blatt später doch ab (anderes Gerät, ältere Fassung), fragt PAM vor dem PDF nach (_fsApBlattFrage).
    Unterschriften von vor F117 haben keinen gemerkten Stand – dort wird nichts verglichen, die Felder sind aber genauso gesperrt. */
 const FS_AP_BLATTFELDER=[['auftraggeber','Auftraggeber'],['hausverwaltung','Hausverwaltung'],['auftrag','Auftrag'],['bewohner','Bewohner/in'],['wohnung','Wohnung'],['raum','Messraum'],['zeit','Messzeit'],['takt','Messtakt'],['frist','Speicherdauer'],['behoerde','Aufsichtsbehörde']];
-function _fsApBlattStand(b){
-  const k=(b&&b.kopf)||{},g=(b&&b.geraet)||{},o=(b&&b.ort)||{},e=(b&&b.einverstaendnis)||{},d=(b&&b.datenschutz)||{};
+function _fsApBlattStand(b,neu){
+  const k=(b&&b.kopf)||{},g=(b&&b.geraet)||{},o=(b&&b.ort)||{},e=(b&&b.einverstaendnis)||{},ds=_fsApDsWerte(b,neu); /* F121: Speicherdauer und Behörde fest (alte Blätter: wie eingetragen) */
   /* F118: die Hausverwaltung mit ihrem Kontakt, wie sie auf dem Blatt steht – '' = keine. ⛔ Direkt aus dem Kopf gerechnet, nicht über _fsApBlattHv:
      beim Merken ist die Unterschrift schon da, der Stand aber noch nicht – _fsApVorF118 hielte das Blatt sonst für ein altes. */
   const hvName=_fsApKurz(k.hausverwaltung);
   return {auftraggeber:_fsApKurz(k.auftraggeber),hausverwaltung:hvName?[hvName,_fsApOhnePunkt(k.hausverwaltungKontakt)].filter(Boolean).join(', '):'',auftrag:_fsApKurz(k.auftrag),bewohner:_fsApKurz(k.bewohner),
     wohnung:[_fsApObjektMitHaus(k,''),_fsApKurz(k.wohnung)].filter(Boolean).join(', '),raum:_fsApKurz(o.raum),
-    zeit:'vom '+_fsApKurz(e.von)+' bis etwa '+_fsApKurz(e.bis),takt:_fsApKurz(g.takt)||FS_AP_TAKT,frist:_fsApOhnePunkt(d.frist),behoerde:_fsApOhnePunkt(d.behoerde)};
+    zeit:'vom '+_fsApKurz(e.von)+' bis etwa '+_fsApKurz(e.bis),takt:_fsApKurz(g.takt)||FS_AP_TAKT,frist:ds.frist,behoerde:ds.behoerde};
 }
 function _fsApBlattFest(b){return !!b&&_fsApSignGueltig(b.unterschriftBewohner);}
-function _fsApBlattMerken(b){if(_fsApBlattFest(b))b.unterschriftBewohner.blatt=_fsApBlattStand(b);}
+/* F121: beim Unterschreiben gilt immer der neue Text – Speicherdauer und Behörde kommen fest auch ins Protokoll (ein Gerät mit älterem PAM zeigt dann dasselbe),
+   und der gemerkte Stand bekommt „fassung“ (daran erkennt _fsApVorF121 ein neues Blatt). */
+function _fsApBlattMerken(b){
+  if(!_fsApBlattFest(b))return;
+  if(!b.datenschutz||typeof b.datenschutz!=='object'||Array.isArray(b.datenschutz))b.datenschutz={};
+  b.datenschutz.frist=FS_AP_FRIST;b.datenschutz.behoerde=FS_AP_BEHOERDE;
+  b.unterschriftBewohner.blatt=Object.assign(_fsApBlattStand(b,true),{fassung:'F121'});
+}
 /* Die Angaben, die seit der Unterschrift anders sind: [{name, alt, neu}]. Leer, wenn alles stimmt, nicht unterschrieben ist oder kein Stand gemerkt wurde. */
 function _fsApBlattAbweichung(b){
   if(!_fsApBlattFest(b))return [];
@@ -16453,9 +16465,9 @@ function _fsApBlattFrage(b){
 /* Das Datenschutz-Blatt (F115) als Liste {frage, absaetze:[{text, platz[]}]} – zwei Blöcke, dahinter kommt die Einwilligung (_fsApEinverstaendnisText).
    platz = Stellen, die gelb gedruckt werden (noch offen). firma = Briefkopf (aus ⚙ Einstellungen; seit F119 auch am Tablet). Wortlaut: der eigene Entwurf des Sachverständigen, ergänzt um Kontaktdaten und Fotos. */
 function _fsApDatenschutz(b,firma){
-  const k=(b&&b.kopf)||{},d=(b&&b.datenschutz)||{},g=(b&&b.geraet)||{},f=firma||{},takt=_fsApKurz(g.takt)||FS_AP_TAKT,leer='____________';
+  const k=(b&&b.kopf)||{},g=(b&&b.geraet)||{},f=firma||{},takt=_fsApKurz(g.takt)||FS_AP_TAKT,leer='____________';
   const wer=[_fsApKurz(f.zeile1),_fsApKurz(f.zeile2),_fsApKurz(f.zeile3)].filter(Boolean).join(', ');
-  const ag=_fsApKurz(k.auftraggeber),frist=_fsApOhnePunkt(d.frist),beh=_fsApOhnePunkt(d.behoerde);
+  const ds=_fsApDsWerte(b),ag=_fsApKurz(k.auftraggeber),frist=ds.frist,beh=ds.behoerde; /* F121: fest – ein Blatt von vor F121 behält seine Werte und „bei: “ */
   /* F118: Ist eine Hausverwaltung eingetragen, nennt die Zeile „Verantwortlich“ beide (die Verwaltung mit Telefon oder E-Mail); der Widerruf geht an die eigene Firma.
      Ist jemand anderes Auftraggeber, steht die Verwaltung auch im Satz „Empfänger“. Ohne Hausverwaltung ist jeder Satz Zeichen für Zeichen wie vor F118. */
   const hv=_fsApBlattHv(b),platzWer=wer?[]:['Name und Anschrift aus dem Briefkopf'];
@@ -16471,7 +16483,7 @@ function _fsApDatenschutz(b,firma){
       {text:'Wir verarbeiten Ihren Namen, Ihre Kontaktdaten, die Wohnungs- und Raumangabe, Fotos vom Aufstellort sowie die Messwerte für die oben beschriebene Messung und Auswertung. Grundlage dafür und für die Weitergabe an '+(hv.auchEmpfaenger?'die genannten':'den genannten')+' Empfänger ist Ihre freiwillige Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO).',platz:[]},
       {text:'Speicherdauer: '+(frist||leer)+'.',platz:frist?[]:['Frist eintragen']},
       {text:'Sie sind für diese freiwillige Messung weder gesetzlich noch vertraglich zur Bereitstellung Ihrer Daten verpflichtet. Sie ist auch nicht für einen Vertragsabschluss erforderlich. Ohne Einwilligung findet die Messung nicht statt. Sie können Ihre Einwilligung jederzeit telefonisch oder per E-Mail beim genannten Kontakt widerrufen. Die Verarbeitung bis dahin bleibt rechtmäßig.',platz:[]},
-      {text:'Sie können Auskunft und unter den gesetzlichen Voraussetzungen Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen. Sie können sich bei einer Datenschutzaufsichtsbehörde beschweren, zum Beispiel bei: '+(beh||leer)+'.',platz:beh?[]:['zuständige Behörde eintragen']}]}
+      {text:'Sie können Auskunft und unter den gesetzlichen Voraussetzungen Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen. Sie können sich bei einer Datenschutzaufsichtsbehörde beschweren, zum Beispiel '+(ds.alt?'bei: ':'beim ')+(beh||leer)+'.',platz:beh?[]:['zuständige Behörde eintragen']}]}
   ];
 }
 /* Ankreuzfelder als Text: „[x] Innenwand   [ ] Außenwand …“ – so taugt das Blatt auch leer als Zettel zum Ausfüllen */
@@ -16556,11 +16568,12 @@ function _openAufstellprotokoll(existingIdx){
   const KLEIN='font-size:var(--fs12,12px);color:var(--text2);line-height:1.4;';
   const GELB='background:#fff3bf;border:1px solid #c99a00;color:#5c4400;border-radius:6px;padding:6px 10px;font-size:var(--fs13,13px);';
   /* nur im offenen Formular, nichts davon wird gespeichert */
-  let abholAuf=!!_fsApKurz(bericht.abholung.datum),dsAuf=false,dsTextAuf=false;
+  let abholAuf=!!_fsApKurz(bericht.abholung.datum),dsTextAuf=false;
 
   /* F113: jeder Bereich lässt sich zuklappen – dieselbe Bedienung wie im Begehungsprotokoll. Gemerkt je GERÄT im Browser-Speicher, NICHT am Protokoll
      (sonst käme es aufs andere Gerät mit). Das PDF zeigt immer alles. Standard: alles aufgeklappt. Zugeklappt steht neben der Überschrift eine Kurzfassung –
-     auch was noch offen ist (Unterschrift, Datenschutz-Blatt). Die zwei Kästen unten (Abholung, Datenschutz-Blatt) klappen wie bisher von Hand und mit „Alles zu / auf“. */
+     auch was noch offen ist (Unterschrift, Einverständnis-Blatt). Der Kasten unten (Abholung) klappt wie bisher von Hand und mit „Alles zu / auf“
+     (F121: den Kasten „Datenschutz-Blatt“ gibt es nicht mehr – Speicherdauer und Behörde stehen fest im Blatt). */
   const istZu=k=>_fsZuLesen(bericht.id).indexOf('b:'+k)>=0;
   const abschnitt=(titel,attr,k,kurzFn)=>{
     const s=document.createElement('div');s.style.cssText='padding:14px 14px 4px;';if(attr)s.setAttribute(attr,'1');
@@ -16585,10 +16598,10 @@ function _openAufstellprotokoll(existingIdx){
   const leiste=()=>{
     const w=document.createElement('div');w.setAttribute('data-fs-ap-leiste','1');
     w.style.cssText='position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:1px solid var(--border);padding:6px 14px;display:flex;gap:8px;align-items:center;';
-    const offene=FS_AP_BEREICHE.filter(k=>!istZu(k)).length+(abholAuf?1:0)+(dsAuf?1:0);
+    const offene=FS_AP_BEREICHE.filter(k=>!istZu(k)).length+(abholAuf?1:0);
     const b=document.createElement('button');b.type='button';b.setAttribute('data-fs-ap-alles','1');b.textContent=offene?'▸ Alles zu':'▾ Alles auf';
     b.style.cssText='flex:0 0 auto;padding:6px 12px;min-height:var(--fsh,40px);border-radius:18px;font-size:var(--fs13,13px);cursor:pointer;font-family:inherit;border:2px solid var(--border);background:transparent;color:var(--text);font-weight:600;';
-    b.onclick=()=>{_fsZuMehrere(bericht.id,FS_AP_BEREICHE.map(k=>'b:'+k),!!offene);abholAuf=!offene;dsAuf=!offene;neu();};
+    b.onclick=()=>{_fsZuMehrere(bericht.id,FS_AP_BEREICHE.map(k=>'b:'+k),!!offene);abholAuf=!offene;neu();};
     w.appendChild(b);return w;
   };
   const kurz=k=>{
@@ -16601,8 +16614,8 @@ function _openAufstellprotokoll(existingIdx){
     if(k==='ort'){const nf=_fsApFotoNummern(bericht).aufstellen.length;return [z(o.raum)||'Raum fehlt',z(o.stelle),z(o.hoehe)?z(o.hoehe)+' cm':'',nf?nf+(nf===1?' Foto':' Fotos'):''].filter(Boolean).join(' · ');}
     if(k==='raum')return (z(r.temp)||z(r.feuchte))?[z(r.temp)?z(r.temp)+' °C':'',z(r.feuchte)?z(r.feuchte)+' %':''].filter(Boolean).join(' · '):'noch leer';
     if(k==='besprochen')return FS_AP_BESPROCHEN.filter(p=>bericht.besprochen[p.k]===true).length+' von '+FS_AP_BESPROCHEN.length+' abgehakt';
-    if(k==='einverstaendnis')return [_fsApSignGueltig(bericht.unterschriftBewohner)?'Bewohner unterschrieben':'Unterschrift Bewohner offen',_fsApSignGueltig(bericht.unterschriftSv)?'Sachverständiger eingesetzt':'Sachverständiger offen'].join(' · ');
-    if(k==='versand'){const off=_fsApOffen(bericht);return off.length?'Datenschutz-Blatt: '+off.length+(off.length===1?' Stelle':' Stellen')+' offen':'Datenschutz-Blatt vollständig';}
+    if(k==='einverstaendnis')return _fsApSignGueltig(bericht.unterschriftBewohner)?'Bewohner unterschrieben':'Unterschrift Bewohner offen'; /* F121: nur noch der Bewohner unterschreibt */
+    if(k==='versand'){const off=_fsApOffen(bericht);return off.length?'Einverständnis-Blatt: '+off.length+(off.length===1?' Stelle':' Stellen')+' offen':'Einverständnis-Blatt vollständig';}
     return '';
   };
   const zeile=(label,inhalt)=>{
@@ -16731,7 +16744,7 @@ function _openAufstellprotokoll(existingIdx){
 
   function _apRender(){
     body.innerHTML='';kopfzeile();
-    const k=bericht.kopf,g=bericht.geraet,o=bericht.ort,r=bericht.raum,a=bericht.abholung,ev=bericht.einverstaendnis,ds=bericht.datenschutz;
+    const k=bericht.kopf,g=bericht.geraet,o=bericht.ort,r=bericht.raum,a=bericht.abholung,ev=bericht.einverstaendnis;
     const fn=_fsApFotoNummern(bericht);
     let fotoGrid=null;const gitter=()=>fotoGrid||document.createElement('div');
     /* die Zeile „An: …“ bei ⑦ zieht beim Tippen der E-Mail-Adresse mit (ohne das Formular neu zu zeichnen – das Feld behielte sonst den Zeiger nicht) */
@@ -16772,7 +16785,9 @@ function _openAufstellprotokoll(existingIdx){
     /* ── ① Vor Ort – Auftrag und Personen (F112: wie „Vor Ort“ im Begehungsprotokoll) ── */
     const s1=abschnitt('① Vor Ort – Auftrag und Personen','data-fs-ap-auftrag','auftrag',()=>kurz('auftrag'));
     const karte=currentTask()||t;
-    if(festB){const h=document.createElement('div');h.setAttribute('data-fs-ap-festhinweis','1');h.style.cssText=GELB+'margin-bottom:10px;';h.textContent='🔒 Der Bewohner hat unterschrieben. Was auf seinem Blatt steht (Auftraggeber, Hausverwaltung, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Zeitraum, Speicherdauer, Behörde), ist gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen – danach muss neu unterschrieben werden.';s1.appendChild(h);}
+    /* F121: Speicherdauer und Behörde stehen fest im Blatt – im Satz genannt nur noch bei einem Blatt von vor F121 (dort waren sie eingetragen) */
+    const dsGesperrt=_fsApVorF121(bericht)?', Speicherdauer, Behörde':'';
+    if(festB){const h=document.createElement('div');h.setAttribute('data-fs-ap-festhinweis','1');h.style.cssText=GELB+'margin-bottom:10px;';h.textContent='🔒 Der Bewohner hat unterschrieben. Was auf seinem Blatt steht (Auftraggeber, Hausverwaltung, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Zeitraum'+dsGesperrt+'), ist gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen – danach muss neu unterschrieben werden.';s1.appendChild(h);}
     {
       const sel=document.createElement('select');sel.style.cssText=FELD;sel.setAttribute('data-fs-ap-auftraggeber','1');
       const akt=_fsApKurz(k.auftraggeber),liste=_fsAuftraggeberWahl(karte);
@@ -16920,11 +16935,11 @@ function _openAufstellprotokoll(existingIdx){
     if(FS_AP_BESPROCHEN.some(p=>!bericht.besprochen[p.k]))s5.appendChild(knopf('Alle abhaken','data-fs-ap-alle','font-weight:400;',()=>{FS_AP_BESPROCHEN.forEach(p=>{bericht.besprochen[p.k]=true;});scheduleSave();neu();}));
     ablegen(s5);
 
-    /* ── ⑥ Einverständnis und Unterschriften ── */
-    const s6=abschnitt('⑥ Einverständnis und Unterschriften (am Tablet)','data-fs-ap-einverstaendnis','einverstaendnis',()=>kurz('einverstaendnis'));
+    /* ── ⑥ Einverständnis und Unterschrift – F121: nur der Bewohner unterschreibt (Entscheidung 03.12.2026), die Zeile „Unterschrift Sachverständiger“ ist weg ── */
+    const s6=abschnitt('⑥ Einverständnis und Unterschrift (am Tablet)','data-fs-ap-einverstaendnis','einverstaendnis',()=>kurz('einverstaendnis'));
     if(_fsApSignGueltig(bericht.unterschriftBewohner)){ /* unterschrieben: der Zeitraum steht fest – der Bewohner hat genau diese Seite unterschrieben */
       s6.appendChild(zeile('Zeitraum',fest('vom '+(_fsApKurz(ev.von)||'–')+' bis etwa '+(_fsApKurz(ev.bis)||'–'),'data-fs-ap-evfest')));
-      s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest, ebenso alles andere auf dem Blatt (Auftraggeber, Hausverwaltung, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt, Speicherdauer, Behörde). Zum Ändern zuerst die Unterschrift des Bewohners entfernen – danach muss neu unterschrieben werden.','data-fs-ap-festsatz'));
+      s6.appendChild(klein('Unterschrieben – der Zeitraum steht fest, ebenso alles andere auf dem Blatt (Auftraggeber, Hausverwaltung, Auftrag, Anschrift, Wohnung, Bewohner, Messraum, Messtakt'+dsGesperrt+'). Zum Ändern zuerst die Unterschrift des Bewohners entfernen – danach muss neu unterschrieben werden.','data-fs-ap-festsatz'));
     }else s6.appendChild(zeile('Zeitraum',reihe('vom',eingabe(ev,'von','','evVon','date',neu,'1 1 150px'),'bis etwa',eingabe(ev,'bis','','evBis','date',neu,'1 1 150px'))));
     {
       /* F115: die Datenschutz-Hinweise stehen AUFGEKLAPPT über dem Einverständnis-Satz, solange nicht unterschrieben ist – der Bewohner liest sie, bevor er unterschreibt.
@@ -16953,26 +16968,10 @@ function _openAufstellprotokoll(existingIdx){
           knopf('Neu unterschreiben','data-fs-ap-sign-bewohner-neu','',()=>{if(zeitraumDa()&&_fsFrage('Die vorhandene Unterschrift des Bewohners ersetzen?',bericht))_fsRaSignFenster(bericht,()=>{_fsApBlattMerken(bericht);scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}),
           knopf('Entfernen','data-fs-ap-sign-bewohner-weg','color:var(--text2);',()=>{if(!_fsFrage('Die Unterschrift des Bewohners entfernen?\n\nDanach lassen sich die Angaben auf dem Blatt wieder ändern – der Bewohner muss dann neu unterschreiben. Ein schon abgelegtes unterschriebenes Blatt bleibt im Dokumente-Ordner liegen.',bericht))return;bericht.unterschriftBewohner=null;scheduleSave();neu();})));
       }else{
-        w.appendChild(knopf('✍ Bewohner unterschreibt auf dem Tablet','data-fs-ap-sign-bewohner',HAUPT+'width:100%;min-height:52px;font-size:var(--fs16,16px);',()=>{if(!zeitraumDa())return;_fsRaSignFenster(bericht,()=>{_fsApBlattMerken(bericht);if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}));
+        w.appendChild(knopf('✍ Bewohner unterschreibt auf dem Tablet','data-fs-ap-sign-bewohner',HAUPT+'width:100%;min-height:52px;font-size:var(--fs16,16px);',()=>{if(!zeitraumDa())return;_fsRaSignFenster(bericht,()=>{_fsApBlattMerken(bericht);if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';if(!_fsApKurz(bericht.unterschriftOrt)&&typeof _fsUsOrt==='function')bericht.unterschriftOrt=_fsUsOrt()||'';scheduleSave();neu();},{feld:'unterschriftBewohner',titel:'Einverständnis zur Messung',unter:'Unterschrift Bewohner'+(name?' – '+name:''),name:name});}));
         w.appendChild(klein('Der Bewohner liest die Hinweise und den Satz oben und unterschreibt mit dem Finger oder dem Stift.'));
       }
       s6.appendChild(zeile('Unterschrift Bewohner',w));
-    }
-    {
-      const w=document.createElement('div');
-      const hinterlegt=(typeof _fsUsHinterlegt==='function')?_fsUsHinterlegt():null;
-      if(_fsApSignGueltig(bericht.unterschriftSv)){
-        const u=bericht.unterschriftSv;
-        w.appendChild(signBild(u,'data-fs-ap-signbild-sv'));
-        w.appendChild(klein([u.name,(typeof _fsRaSignZeitText==='function'&&_fsRaSignZeitText(u))?'eingesetzt am '+_fsRaSignZeitText(u):''].filter(Boolean).join(' · ')||'Unterschrift eingesetzt'));
-        w.appendChild(knopf('Unterschrift aus diesem Protokoll entfernen','data-fs-ap-sign-sv-weg','color:var(--text2);',()=>{if(!_fsFrage('Deine Unterschrift aus diesem Protokoll entfernen?',bericht))return;bericht.unterschriftSv=null;scheduleSave();neu();}));
-      }else{
-        const einsetzen=u=>{bericht.unterschriftSv={striche:JSON.parse(JSON.stringify(u.striche)),v:+u.v||3,name:_fsApText(u.name).slice(0,60),zeit:new Date().toISOString()};if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';if(!_fsApKurz(bericht.unterschriftOrt)&&typeof _fsUsOrt==='function')bericht.unterschriftOrt=_fsUsOrt();scheduleSave();neu();toast('✓ Unterschrift eingesetzt','success',3000);};
-        if(hinterlegt&&_fsApSignGueltig(hinterlegt))w.appendChild(knopf('✍ Meine Unterschrift einsetzen (einmal hinterlegt)','data-fs-ap-sign-sv',HAUPT+'width:100%;margin-bottom:6px;',()=>einsetzen(hinterlegt)));
-        else w.appendChild(klein('Noch keine Unterschrift hinterlegt. Hinterlegen geht im Begehungsprotokoll unter „✍ Unterschrift“ – oder gleich hier, nur für dieses Protokoll.','data-fs-ap-sign-sv-leer'));
-        w.appendChild(knopf('✍ Jetzt unterschreiben (nur dieses Protokoll)','data-fs-ap-sign-sv-jetzt','width:100%;',()=>_fsRaSignFenster(bericht,()=>{if(!_fsApKurz(bericht.unterschriftDatum))bericht.unterschriftDatum=jetzt().datum||'';scheduleSave();neu();},{feld:'unterschriftSv',titel:'Unterschrift Sachverständiger',unter:_fsApKurz(k.auftrag),name:''})));
-      }
-      s6.appendChild(zeile('Unterschrift Sachverständiger',w));
     }
     s6.appendChild(zeile('Ort, Datum',reihe(eingabe(bericht,'unterschriftOrt',(typeof _fsUsOrt==='function'&&_fsUsOrt())?'Ort – zuletzt '+_fsUsOrt():'Ort','unterschriftOrt','',()=>{if(typeof _fsUsOrt==='function'&&_fsApKurz(bericht.unterschriftOrt))_fsUsOrt(bericht.unterschriftOrt);},'2 1 160px'),eingabe(bericht,'unterschriftDatum','','unterschriftDatum','date',null,'1 1 150px'))));
     s6.appendChild(klein('Das Aufstellprotokoll selbst bleibt in der Akte. Der Bewohner bekommt nur diese eine Seite.','data-fs-ap-nurzwei'));
@@ -17004,16 +17003,22 @@ function _openAufstellprotokoll(existingIdx){
       /* F120: am Tablet über „📤 Einverständnis-Blatt teilen“ an eine App übergeben – wann, steht hier; ob und an wen gesendet wurde, weiß PAM nicht */
       {const wannT=(bericht.teilenZeit&&typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText({zeit:bericht.teilenZeit}):'';if(wannT)z('Vom Tablet zuletzt geteilt: '+wannT+' – ob und an wen gesendet wurde, steht in der Mail-App.').setAttribute('data-fs-ap-teilzeit','1');}
       s7.appendChild(box);
-      if(offen.length){const w=document.createElement('div');w.setAttribute('data-fs-ap-offen','1');w.style.cssText=GELB+'margin-bottom:8px;';w.textContent='Im Datenschutz-Blatt noch offen (steht gelb im PDF): '+offen.map(x=>x.t).join(' · ');s7.appendChild(w);}
+      if(offen.length){const w=document.createElement('div');w.setAttribute('data-fs-ap-offen','1');w.style.cssText=GELB+'margin-bottom:8px;';w.textContent='Im Einverständnis-Blatt noch offen (steht gelb im PDF): '+offen.map(x=>x.t).join(' · ');s7.appendChild(w);}
       s7.appendChild(knopf('💾 Speichern','data-fs-ap-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
       if(!_fsAmPc()){
+        /* F121: 👁 ansehen – dasselbe Blatt mit denselben Rückfragen, aber nichts kommt in den Dokumente-Ordner, nichts wird vermerkt oder verschickt */
+        const ak=knopf('👁 Einverständnis-Blatt ansehen','data-fs-ap-ansehen','width:100%;margin-top:8px;',async()=>{
+          if(ak.disabled)return;ak.disabled=true;const vorher=ak.textContent;ak.textContent='⏳ Blatt wird erstellt …';
+          try{await _fsApAnsehen(bericht,currentTask()||t);}finally{ak.disabled=false;ak.textContent=vorher;}
+        });
+        s7.appendChild(ak);
         /* F120: am Tablet und am Handy – das Einverständnis-Blatt an die Mail-App übergeben (Teilen-Fenster des Geräts). Am PC gibt es dafür die Fußleiste. */
         const tk=knopf('📤 Einverständnis-Blatt teilen','data-fs-ap-teilen','width:100%;margin-top:8px;',async()=>{
           if(tk.disabled)return;tk.disabled=true;const vorher=tk.textContent;tk.textContent='⏳ Blatt wird erstellt …';
           try{await _fsApTeilen(bericht,currentTask()||t,neu);}finally{tk.disabled=false;tk.textContent=vorher;}
         });
         s7.appendChild(tk);
-        s7.appendChild(klein('Speichert auch von selbst. „Teilen“ gibt das Einverständnis-Blatt als PDF an deine Mail-App – die Adresse fügst du dort ein. Akte-PDF, Ausdruck und die vorbereitete Mail in Outlook machst du am PC.','data-fs-ap-nurpc'));
+        s7.appendChild(klein('Speichert auch von selbst. „Ansehen“ zeigt dir das Blatt – dabei wird nichts in der Akte abgelegt und nichts verschickt. „Teilen“ gibt das Einverständnis-Blatt als PDF an deine Mail-App – die Adresse fügst du dort ein. Akte-PDF, Ausdruck und die vorbereitete Mail in Outlook machst du am PC.','data-fs-ap-nurpc'));
       }
     }
     ablegen(s7);
@@ -17047,25 +17052,7 @@ function _openAufstellprotokoll(existingIdx){
       }
       body.appendChild(ks);
     }
-
-    /* ── Datenschutz-Blatt: die offenen Stellen ── */
-    {
-      const offen=_fsApOffen(bericht);
-      const ks=kasten();ks.setAttribute('data-fs-ap-datenschutz','1');
-      ks.appendChild(klappKopf('Datenschutz-Blatt'+(offen.length?' – '+offen.length+(offen.length===1?' Stelle':' Stellen')+' noch offen':' – alle Stellen eingetragen'),dsAuf,'data-fs-ap-dskopf',()=>{dsAuf=!dsAuf;neu();}));
-      if(dsAuf){
-        const inn=document.createElement('div');inn.style.cssText='padding:0 12px 12px;';
-        const hin=document.createElement('div');hin.style.cssText=GELB+'margin-bottom:10px;';hin.textContent='Der Text des Datenschutz-Blatts ist ein Vorschlag und soll rechtlich geprüft werden. Was hier leer bleibt, steht gelb im PDF.';inn.appendChild(hin);
-        const merken=()=>{_fsApDsMerken(ds);};
-        inn.appendChild(klein('Der Auftraggeber, der die Werte bekommt, steht oben bei ① Vor Ort – ebenso die Hausverwaltung.','data-fs-ap-dsauftraggeber'));
-        if(festB)inn.appendChild(klein('🔒 Unterschrieben – Speicherdauer und Behörde stehen auf dem Blatt des Bewohners und sind gesperrt. Zum Ändern bei ⑥ die Unterschrift entfernen.','data-fs-ap-dsfest'));
-        inn.appendChild(zeile('Speicherdauer (Frist)',sperre(eingabe(ds,'frist','z. B. Einzelmesswerte: … Jahre ab Messende; Bericht: … Jahre ab Auftragsschluss; Erklärung: … Jahre ab …','dsFrist','',merken))));
-        inn.appendChild(zeile('Aufsichtsbehörde',sperre(eingabe(ds,'behoerde','Name und Anschrift der zuständigen Behörde („… beschweren, zum Beispiel bei: …“)','dsBehoerde','',merken))));
-        inn.appendChild(klein('Speicherdauer und Behörde merkt sich dieses Gerät für das nächste Protokoll – am PC und am Tablet je einmal eintragen.'));
-        ks.appendChild(inn);
-      }
-      body.appendChild(ks);
-    }
+    /* F121: Hier stand bis F120 der Kasten „Datenschutz-Blatt“ (Speicherdauer, Behörde, gelber Hinweis). Beides steht jetzt fest im Blatt – die Abholung ist das Letzte. */
   }
   if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsApVervollstaendigen(bericht);neu();});
   _apRender();
@@ -17098,7 +17085,7 @@ function _openAufstellprotokoll(existingIdx){
 }
 /* ── F111: Die PDFs. „akte“ = Blatt 1 Aufstellen · Blatt 2 Abholung · Einverständnis (EINE Seite, F115) · Fotos.
    „mieter“ = NUR diese eine Seite „Einverständnis“ (mit den Datenschutz-Hinweisen) – dieses PDF bekommt der Bewohner (Mail oder Ausdruck), nie das Protokoll.
-   Was im Datenschutz-Blatt noch offen ist, steht gelb im PDF. Nur Feststellungen – keine Bewertung. ── */
+   Was im Einverständnis-Blatt noch offen ist, steht gelb im PDF. Nur Feststellungen – keine Bewertung. ── */
 const FS_AP_GELB=[255,243,191];
 /* F115: Schriftgröße und Zeilenabstand (mm) auf der einen Seite: [Datenschutz-Absätze, Zeilenabstand, Einwilligung, Zeilenabstand] – so passt auch die Fassung mit allen gelben Stellen auf EINE Seite */
 const FS_AP_PDF_TEXT=[9.6,4.4,10.2,4.9];
@@ -17241,9 +17228,10 @@ async function _fsApPdfDoc(bericht,task,was){
   absatz('Ort, Datum: '+([_fsApKurz(bericht.unterschriftOrt),_fsApKurz(bericht.unterschriftDatum)].filter(Boolean).join(', ')||'____________________'),9.5,5,false);
   platz(32);y+=20;
   {
-    const bw=(B-20)/2,nameB=_fsApKurz((bericht.unterschriftBewohner&&bericht.unterschriftBewohner.name)||k.bewohner),nameS=_fsApKurz(bericht.unterschriftSv&&bericht.unterschriftSv.name);
+    /* F121 (Entscheidung 03.12.2026): auf dem Blatt unterschreibt nur der Bewohner – das Feld des Sachverständigen ist weg, auch auf Blättern, die vorher unterschrieben wurden
+       (es gehört nicht zu dem, was der Bewohner unterschrieben hat). Das Feld des Bewohners bleibt, wo und wie breit es war. */
+    const bw=(B-20)/2,nameB=_fsApKurz((bericht.unterschriftBewohner&&bericht.unterschriftBewohner.name)||k.bewohner);
     signFeld(bericht.unterschriftBewohner,M,bw,'Unterschrift Bewohner/in'+(nameB?': '+nameB:''));
-    signFeld(bericht.unterschriftSv,M+bw+20,bw,'Unterschrift Sachverständiger'+(nameS?': '+nameS:''));
     y+=8;
   }
 
@@ -17333,17 +17321,18 @@ async function _fsApMieterNachDrive(blob,name,bericht,t){
     return true;
   }catch(e){console.warn('[Aufstellprotokoll] Blatt für den Bewohner nach Drive:',e);return false;}
 }
-/* Das PDF für den Bewohner bauen: vorher fragen, wenn die Unterschrift fehlt oder im Datenschutz-Blatt noch etwas offen ist. {blob, name, inDrive} oder null.
-   F116: fuerHv = true, wenn dasselbe Blatt an die Hausverwaltung geht – nur der Satz der Rückfrage bei fehlender Unterschrift ist dann ein anderer, das PDF ist dasselbe. */
-async function _fsApMieterPdf(bericht,task,fuerHv){
+/* Das PDF für den Bewohner bauen: vorher fragen, wenn die Unterschrift fehlt oder im Einverständnis-Blatt noch etwas offen ist. {blob, name, inDrive} oder null.
+   F116: fuerHv = true, wenn dasselbe Blatt an die Hausverwaltung geht – nur der Satz der Rückfrage bei fehlender Unterschrift ist dann ein anderer, das PDF ist dasselbe.
+   F121: nurAnsehen = true (👁 am Tablet) – dasselbe PDF mit denselben Rückfragen, aber es kommt NICHT in den Dokumente-Ordner der Karte (inDrive = false). */
+async function _fsApMieterPdf(bericht,task,fuerHv,nurAnsehen){
   if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
   _fsApVervollstaendigen(bericht);
   if(!_fsApSignGueltig(bericht.unterschriftBewohner)&&!_fsFrage('Der Bewohner hat noch nicht unterschrieben.\n\n'+(fuerHv?'Die Hausverwaltung bekäme ein Blatt ohne Unterschrift – das ist kein Nachweis der Einwilligung. Hat der Bewohner auf Papier unterschrieben, schick den Scan über „📎 Dokument senden …“ an der Karte.\n\nTrotzdem erstellen?':'Das Blatt trotzdem erstellen – mit leerer Zeile für die Unterschrift?'),bericht))return null;
   const offen=_fsApOffen(bericht);
-  if(offen.length&&!_fsFrage('Im Datenschutz-Blatt '+(offen.length===1?'ist noch 1 Stelle':'sind noch '+offen.length+' Stellen')+' offen:\n\n• '+offen.map(x=>x.t).join('\n• ')+'\n\nDiese Stellen stehen gelb im PDF. Trotzdem erstellen?',bericht))return null;
+  if(offen.length&&!_fsFrage('Im Einverständnis-Blatt '+(offen.length===1?'ist noch 1 Stelle':'sind noch '+offen.length+' Stellen')+' offen:\n\n• '+offen.map(x=>x.t).join('\n• ')+'\n\nDiese Stellen stehen gelb im PDF. Trotzdem erstellen?',bericht))return null;
   const fertig=await _fsApPdfDoc(bericht,task,'mieter');
   const blob=fertig.doc.output('blob'),name=_fsApMieterName(bericht,new Date());
-  const inDrive=await _fsApMieterNachDrive(blob,name,bericht,task);
+  const inDrive=nurAnsehen===true?false:await _fsApMieterNachDrive(blob,name,bericht,task);
   return {blob:blob,name:name,inDrive:inDrive};
 }
 /* Im neuen Tab zeigen – dort, wo geklickt wurde (sonst hält der Browser den Tab für ein ungefragtes Pop-up) */
@@ -17489,6 +17478,13 @@ function _fsApTeilFenster(bericht,task,r,danach){
   zl('Das Blatt ist fertig: '+r.name,TEXT+'overflow-wrap:anywhere;','data-fs-ap-teil-datei');
   zl(r.inDrive?'Es liegt im Dokumente-Ordner der Karte.':'Es liegt nicht im Dokumente-Ordner der Karte – das Ablegen geht nur mit Empfang und Anmeldung.',LEISE,'data-fs-ap-teil-ablage');
   if(!_fsApBlattFest(bericht))zl('⚠ Der Bewohner hat nicht unterschrieben. Für die Hausverwaltung ist das Blatt so kein Nachweis der Einwilligung.','background:#fff3bf;border:1px solid #c99a00;color:#5c4400;border-radius:6px;padding:6px 10px;font-size:var(--fs13,13px);margin-bottom:8px;','data-fs-ap-teil-ohnesign');
+  /* F121: 👁 genau dieses Blatt ansehen, bevor es weggeht – zeigt r.blob, baut nichts neu und legt nichts ab; das Fenster hier bleibt offen */
+  {
+    const an=document.createElement('button');an.type='button';an.textContent='👁 Blatt ansehen';an.setAttribute('data-fs-ap-teil-ansehen','1');
+    an.style.cssText=KN+'display:block;width:100%;margin:2px 0 12px;font-weight:700;color:var(--text);border:2px solid var(--border);background:transparent;';
+    an.onclick=()=>{if(!_fsApZeigen(r.blob,r.name,bericht))toast('Das Blatt ließ sich nicht zeigen','error',6000);};
+    box.appendChild(an);
+  }
   zl('Die Mail-App bekommt nur das Blatt, nicht den Empfänger. Die Adresse fügst du dort bei „An“ ein:',TEXT,'data-fs-ap-teil-hinweis');
   const liste=_fsApTeilAdressen(task);
   if(!liste.length)zl('An der Karte steht keine Hausverwaltung mit E-Mail-Adresse – die Adresse tippst du in der Mail ein.',LEISE,'data-fs-ap-teil-ohne');
@@ -17536,6 +17532,18 @@ async function _fsApTeilen(bericht,task,danach){
     _fsApTeilFenster(bericht,task,r,danach);
     return 'fenster';
   }catch(e){console.error('[Aufstellprotokoll] teilen:',e);toast('Das Blatt ließ sich nicht erstellen: '+((e&&e.message)||e),'error',7000);return null;}
+}
+/* ══ F121: 👁 EINVERSTÄNDNIS-BLATT ANSEHEN – nur am Tablet und am Handy (Knopf bei ⑦) ═══════════════════════════
+   Dasselbe Blatt wie beim Teilen, mit denselben Rückfragen (_fsApBlattFrage, fehlende Unterschrift, offene Stellen) – aber es kommt NICHT in den
+   Dokumente-Ordner der Karte, und nichts wird vermerkt (kein teilenZeit). Gezeigt wird es wie die Anhänge an der Karte (_fsApZeigen).
+   Gibt das PDF (Blob) zurück, oder null, wenn abgebrochen wurde oder kein Blatt entstand. */
+async function _fsApAnsehen(bericht,task){
+  try{
+    if(!_fsApBlattFrage(bericht))return null;
+    const r=await _fsApMieterPdf(bericht,task,false,true);if(!r)return null;
+    if(!_fsApZeigen(r.blob,r.name,bericht)){toast('Das Blatt ließ sich nicht zeigen','error',6000);return null;}
+    return r.blob;
+  }catch(e){console.error('[Aufstellprotokoll] ansehen:',e);toast('Das Blatt ließ sich nicht erstellen: '+((e&&e.message)||e),'error',7000);return null;}
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
