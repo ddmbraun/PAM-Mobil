@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F122';
+const PAM_FORMULARE_VERSION='F123';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -14508,8 +14508,9 @@ async function _fsPbPdf(bericht,task){
    beantwortet, dann „baue Langzeitmessung“). Der Logger wird in der testo Smart App ausgelesen, die Messreihe als JSON (.tjf) nach Drive in den
    Ordner „testo-Logger“ geteilt und hier eingelesen. Nur Feststellungen – keine Ampel, keine Grenzwert-Farben, keine Bewertung.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='langzeit' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege
-   des Wartungsprotokolls (wie REP-Auftrag und Prüfprotokoll). kopf{auftrag, objektAdresse, messort, auftraggeber, haus, hausAdrNein (F112)} · logger{datei, driveId, kopieId, geraet,
-   teileNr, serie, firmware, name, beschreibung, takt, rohStart, rohN, start, ende, n, wegN, luecken, kenn, anstiege, eingelesen} · tage[] (höchstens
+   des Wartungsprotokolls (wie REP-Auftrag und Prüfprotokoll). kopf{auftrag, objektAdresse, messort, auftraggeber, haus, hausAdrNein (F112), wohnung (F123)} · logger{datei, driveId, kopieId, geraet,
+   teileNr, serie, firmware, name, beschreibung, takt, rohStart, rohN, start, ende, n, wegN, luecken, kenn, anstiege, eingelesen, pruefung (F123: Vergleich mit dem Aufstellprotokoll)} ·
+   apBezug{id, datum, serie, gestopptDatum, gestopptUhr} (F123: aus welchem Aufstellprotokoll geholt wurde – nur wenn es eins gibt) · tage[] (höchstens
    3 Tage „JJJJ-MM-TT“ fürs PDF) · bemerkung (Feststellungen) · pdfSperre · kundeKennwort · kundeDriveId/kundeName · sektionen/fotos wie überall.
    ⛔ Die Messwerte selbst stehen NICHT im Protokoll (die Karten-Datei würde zu groß): sie liegen nur im Speicher (_fsLzDaten) und werden aus der
      Drive-Datei geholt – zuerst aus der Kopie im Ordner der Karte, sonst aus dem Original. Im Protokoll steht nur die kurze Zusammenfassung.
@@ -14950,7 +14951,8 @@ function _fsLzKarte(t){
 function _fsLzVervollstaendigen(b){
   if(!b)return b;
   if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
-  ['auftrag','objektAdresse','messort','auftraggeber','haus','hausAdrNein'].forEach(k=>{if(typeof b.kopf[k]!=='string')b.kopf[k]=(b.kopf[k]===undefined||b.kopf[k]===null)?'':String(b.kopf[k]);}); /* F112: Auftraggeber, Haus / Eingang – bei älteren Protokollen leer ergänzt */
+  ['auftrag','objektAdresse','messort','auftraggeber','haus','hausAdrNein','wohnung'].forEach(k=>{if(typeof b.kopf[k]!=='string')b.kopf[k]=(b.kopf[k]===undefined||b.kopf[k]===null)?'':String(b.kopf[k]);}); /* F112: Auftraggeber, Haus / Eingang · F123: Wohnung – bei älteren Protokollen leer ergänzt */
+  if('apBezug' in b&&(!b.apBezug||typeof b.apBezug!=='object'||!b.apBezug.id))delete b.apBezug; /* F123: nur ein gültiger Verweis bleibt stehen */
   ['bemerkung','kundeKennwort','datum'].forEach(k=>{if(typeof b[k]!=='string')b[k]=(b[k]===undefined||b[k]===null)?'':String(b[k]);});
   if(!b.logger||typeof b.logger!=='object'||(!b.logger.driveId&&!b.logger.kopieId))b.logger=null;
   b.tage=(Array.isArray(b.tage)?b.tage:[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x))).filter((x,i,l)=>l.indexOf(x)===i).slice(0,FS_LZ_TAGE_MAX);
@@ -15011,8 +15013,8 @@ function _fsLzApMessort(ap){
   const o=(ap&&ap.ort)||{},k=s=>String(s===undefined||s===null?'':s).replace(/\s+/g,' ').trim(),h=k(o.hoehe).replace(/\s*cm$/i,'');
   return [k(o.raum),k(o.stelle),h?h+' cm über dem Boden':''].filter(Boolean).join(', ');
 }
-const FS_LZ_APFELDER=[['messort','Messort'],['haus','Haus / Eingang']];
-function _fsLzApWerte(ap){return {messort:_fsLzApMessort(ap),haus:String((ap&&ap.kopf&&ap.kopf.haus)||'').replace(/\s+/g,' ').trim()};}
+const FS_LZ_APFELDER=[['messort','Messort'],['haus','Haus / Eingang'],['wohnung','Wohnung']]; /* F123: Wohnung / Lage kommt mit */
+function _fsLzApWerte(ap){const k=s=>String(s||'').replace(/\s+/g,' ').trim();return {messort:_fsLzApMessort(ap),haus:k(ap&&ap.kopf&&ap.kopf.haus),wohnung:k(ap&&ap.kopf&&ap.kopf.wohnung)};}
 function _fsLzApAbweichungen(b,ap){
   if(!b||!b.kopf||!ap)return [];
   const v=_fsLzApWerte(ap);
@@ -15048,6 +15050,7 @@ function _fsLzAusApHolen(b,ap,frage){
     res.abweichungen.forEach(x=>{b.kopf[x.key]=x.neu;res.uebernommen.push(x.name);});
   }
   res.fotos=_fsLzApFotosNehmen(b,ap);
+  b.apBezug=_fsLzApBezugDaten(ap); /* F123: PAM merkt sich, aus welchem Aufstellprotokoll es geholt hat – für die Zeile „Aufstellung und Abholung“ im PDF */
   return res;
 }
 /* Eine Zeile, die sagt, was geschehen ist – nichts geschieht ohne dass es dasteht */
@@ -15065,12 +15068,135 @@ function _fsLzApKurzText(ap){
   const g=(ap&&ap.geraet)||{},o=(ap&&ap.ort)||{},k=s=>String(s===undefined||s===null?'':s).replace(/\s+/g,' ').trim();
   return [k(ap&&ap.datum)?'vom '+k(ap.datum):'',k(g.serie)?'Serien-Nr. '+k(g.serie):'keine Serien-Nr.',k(o.raum),k(g.startDatum)?'Start '+k(g.startDatum):''].filter(Boolean).join(' · ');
 }
+/* ── F123 (Schritt 1): Passt die Logger-Datei zum Aufstellprotokoll? Dazu Wohnung, der Verweis aufs Aufstellprotokoll und die Notizen der Abholung.
+   Verglichen wird der Zeitraum der Datei (erster bis letzter Wert) mit „Gestartet am … um …“ und „Abgeholt am …“ + „gestoppt um“ im Aufstellprotokoll
+   mit derselben Seriennummer. art: gruen = passt · gelb = passt, aber Anfang oder Ende mehr als 3 Stunden daneben (nur ein Hinweis) ·
+   rot = die Zeiträume überschneiden sich nicht (Rückfrage vor dem Übernehmen) · grau = nicht prüfbar (Angabe fehlt) · keinAp = kein Aufstellprotokoll mit der Nummer.
+   Das Aufstellprotokoll selbst ändert sich nicht. Reine Rechnungen – die Prüfung führt sie aus. ── */
+const FS_LZ_ZEIT_SPIEL=3*3600;
+function _fsLzTxt(s){return String(s===undefined||s===null?'':s).replace(/\s+/g,' ').trim();}
+function _fsLzZahl(x){return (typeof x==='number'&&isFinite(x))?x:null;}
+/* „TT.MM.JJJJ“ und „HH:MM“ (Ortszeit) → Sekunden UTC; ohne Uhrzeit Mitternacht. null bei fehlendem oder falschem Datum. */
+function _fsLzOrtZeit(datum,uhr){
+  const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(_fsLzTxt(datum));if(!m)return null;
+  const u=/^(\d{1,2}):(\d{2})$/.exec(_fsLzTxt(uhr)),h=u?+u[1]:0,mi=u?+u[2]:0;
+  if(h>23||mi>59)return null;
+  const ms=Date.UTC(+m[3],+m[2]-1,+m[1],h,mi,0),d=new Date(ms);
+  if(d.getUTCDate()!==+m[1]||d.getUTCMonth()!==+m[2]-1)return null;
+  const s=ms/1000-3600;
+  return _fsLzVersatz(s)===7200?ms/1000-7200:s;
+}
+function _fsLzApNachId(t,id){return id?(_fsLzApListe(t).find(a=>a.id===id)||null):null;}
+/* Start und Stopp laut Aufstellprotokoll. fehlt: die Angaben, die dafür fehlen – so benannt wie im Aufstellprotokoll. */
+function _fsLzApZeiten(ap){
+  const g=(ap&&ap.geraet)||{},a=(ap&&ap.abholung)||{},fehlt=[];
+  let start=null,stopp=null;
+  if(!_fsLzTxt(g.startDatum))fehlt.push('Gestartet am');
+  else if(!_fsLzTxt(g.startUhr))fehlt.push('Gestartet um');
+  else{start=_fsLzOrtZeit(g.startDatum,g.startUhr);if(start===null)fehlt.push('Gestartet am');}
+  if(!_fsLzTxt(a.datum))fehlt.push('Abgeholt am');
+  else if(a.gestoppt!=='ja'||!_fsLzTxt(a.gestopptUhr))fehlt.push('gestoppt um');
+  else{stopp=_fsLzOrtZeit(a.datum,a.gestopptUhr);if(stopp===null)fehlt.push('Abgeholt am');}
+  return {start,stopp,fehlt,startTag:_fsLzOrtZeit(g.startDatum,'')};
+}
+/* Eine Datei {serie, von, bis} gegen EIN Aufstellprotokoll */
+function _fsLzZeitPruefen(datei,ap){
+  const z=_fsLzApZeiten(ap);
+  const r={art:'grau',apId:(ap&&ap.id)||'',apDatum:_fsLzTxt(ap&&ap.datum),serie:_fsLzTxt(datei&&datei.serie),von:_fsLzZahl(datei&&datei.von),bis:_fsLzZahl(datei&&datei.bis),start:z.start,stopp:z.stopp,fehlt:z.fehlt,hinweise:[],frueher:false};
+  if(z.start===null||z.stopp===null||r.von===null||r.bis===null)return r;
+  if(r.bis<z.start||r.von>z.stopp){r.art='rot';r.frueher=r.bis<z.start;return r;}
+  const S=FS_LZ_ZEIT_SPIEL;
+  if(r.von<z.start-S)r.hinweise.push('Der Anfang liegt mehr als 3 Stunden vor „Gestartet“. Vielleicht lief der Logger schon im Büro.');
+  if(r.von>z.start+S)r.hinweise.push('Der Anfang liegt mehr als 3 Stunden nach „Gestartet“.');
+  if(r.bis>z.stopp+S)r.hinweise.push('Das Ende liegt mehr als 3 Stunden nach „gestoppt um“. Vielleicht lief der Logger nach der Abholung weiter.');
+  if(r.bis<z.stopp-S)r.hinweise.push('Das Ende liegt mehr als 3 Stunden vor „gestoppt um“. Vielleicht hat der Logger früher aufgehört (Speicher voll, Batterie leer).');
+  r.art=r.hinweise.length?'gelb':'gruen';
+  return r;
+}
+/* Nach dem Antippen: gegen alle Aufstellprotokolle der Karte mit derselben Seriennummer. Es gilt das beste (grün vor gelb vor grau vor rot); bei Gleichstand das neueste. */
+function _fsLzDateiPruefen(datei,t){
+  const serie=_fsLzSerieNorm(datei&&datei.serie),aps=serie?_fsLzApListe(t).filter(a=>_fsLzSerieNorm((a.geraet||{}).serie)===serie):[];
+  if(!aps.length)return {art:'keinAp',apId:'',apDatum:'',serie:_fsLzTxt(datei&&datei.serie),von:_fsLzZahl(datei&&datei.von),bis:_fsLzZahl(datei&&datei.bis),start:null,stopp:null,fehlt:[],hinweise:[],frueher:false};
+  const rang={gruen:0,gelb:1,grau:2,rot:3};
+  return aps.map((ap,i)=>({r:_fsLzZeitPruefen(datei,ap),i})).sort((x,y)=>(rang[x.r.art]-rang[y.r.art])||(y.i-x.i))[0].r;
+}
+/* Was zur Prüfung dasteht: Überschrift, Zeilen, Schluss – vor dem Übernehmen (Rückfrage) und danach in ② Logger-Datei */
+function _fsLzPruefText(p){
+  if(!p||!p.art)return null;
+  const DU=ts=>(ts===null||ts===undefined)?'':_fsLzDatumUhr(ts,true),vom=p.apDatum?' vom '+p.apDatum:'';
+  const misst=(p.von!==null&&p.bis!==null)?'Datei misst '+DU(p.von)+' bis '+DU(p.bis):'';
+  const ap='Aufstellprotokoll gestartet '+(p.start!==null?DU(p.start):'–')+' · gestoppt '+(p.stopp!==null?DU(p.stopp):'–');
+  const nr=p.serie?'Seriennummer '+p.serie+', wie im Aufstellprotokoll':'';
+  if(p.art==='keinAp')return {art:p.art,titel:p.serie?'Kein Aufstellprotokoll mit der Seriennummer '+p.serie+' an dieser Karte.':'In der Datei steht keine Seriennummer – mit einem Aufstellprotokoll vergleichen kann ich sie nicht.',zeilen:[misst].filter(Boolean),schluss:''};
+  if(p.art==='grau')return {art:p.art,titel:'Den Zeitraum kann ich nicht prüfen: Im Aufstellprotokoll'+vom+' fehlt „'+p.fehlt.join('“ und „')+'“.',zeilen:[misst].filter(Boolean),schluss:'Prüfen musst du dann selbst.'};
+  if(p.art==='rot')return {art:p.art,titel:'⚠ Diese Datei passt nicht zum Aufstellprotokoll'+vom+'.',zeilen:[nr,misst,ap].filter(Boolean),schluss:'Die Zeiträume überschneiden sich nicht. Wahrscheinlich ist das eine '+(p.frueher?'frühere':'spätere')+' Messung mit demselben Logger.'+(p.trotzdem?' Trotzdem eingelesen.':'')};
+  if(p.art==='gelb')return {art:p.art,titel:'Die Datei passt, aber die Zeiten weichen ab.',zeilen:[nr,misst,ap].filter(Boolean).concat(p.hinweise),schluss:'Nur ein Hinweis – die Datei wird trotzdem übernommen.'};
+  return {art:p.art,titel:'✓ Die Datei passt zum Aufstellprotokoll'+vom+'.',zeilen:[nr,misst,ap].filter(Boolean),schluss:''};
+}
+/* Kurzfassung in der Überschrift von ② (zugeklappt) */
+function _fsLzPruefKurz(p){return ({gruen:'passt zum Aufstellprotokoll',gelb:'Zeiten weichen vom Aufstellprotokoll ab',rot:'passt nicht zum Aufstellprotokoll',grau:'Zeitraum nicht geprüft',keinAp:'kein Aufstellprotokoll mit dieser Serien-Nr.'})[(p&&p.art)||'']||'';}
+/* Für die Liste der Dateien, bevor eine geöffnet ist: ab wann kann eine Datei zu dieser Messung gehören?
+   Das gemerkte Aufstellprotokoll; sonst das zur Seriennummer des Loggers (genau eins); sonst der früheste Start aller Aufstellprotokolle der Karte. Ohne Uhrzeit: Mitternacht. */
+function _fsLzListenStart(b,t){
+  const st=ap=>{const z=_fsLzApZeiten(ap);return z.start!==null?z.start:z.startTag;};
+  const fest=_fsLzApNachId(t,b&&b.apBezug&&b.apBezug.id);
+  if(fest)return st(fest);
+  const f=_fsLzApFinden(b,t);
+  if(f.treffer.length===1)return st(f.treffer[0]);
+  const alle=f.alle.map(st).filter(x=>x!==null);
+  return alle.length?Math.min.apply(null,alle):null;
+}
+/* Steckt die Datei schon in einer ANDEREN Langzeitmessung dieser Karte? (gleiche Drive-Datei oder gleicher Dateiname) */
+function _fsLzSchonIn(b,t,d){
+  if(!d)return null;
+  return ((t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[]).find(x=>x!==b&&_fsIstLangzeit(x)&&x.logger&&((d.id&&(x.logger.driveId===d.id||x.logger.kopieId===d.id))||(d.name&&x.logger.datei===d.name)))||null;
+}
+/* Hinter dem Zeichen „schon eingelesen“: „in der Langzeitmessung vom 17.12.2026 (Wohnzimmer)“ – der Raum ist der Messort bis zum ersten Komma */
+function _fsLzSchonInText(x){
+  if(!x)return '';
+  const raum=_fsLzTxt(x.kopf&&x.kopf.messort).split(',')[0].trim();
+  return 'in der Langzeitmessung'+(_fsLzTxt(x.datum)?' vom '+_fsLzTxt(x.datum):'')+(raum?' ('+raum+')':'');
+}
+/* Was sich die Langzeitmessung vom Aufstellprotokoll merkt (auch wenn es später gelöscht wird) */
+function _fsLzApBezugDaten(ap){
+  const g=(ap&&ap.geraet)||{},a=(ap&&ap.abholung)||{},gest=a.gestoppt==='ja';
+  return {id:(ap&&ap.id)||'',datum:_fsLzTxt(ap&&ap.datum),serie:_fsLzTxt(g.serie),gestopptDatum:gest?_fsLzTxt(a.datum):'',gestopptUhr:gest?_fsLzTxt(a.gestopptUhr):''};
+}
+/* PDF und Kundendatei: „siehe Aufstellprotokoll vom …, Serien-Nr. …; vor Ort gestoppt am … um … Uhr“. Liegt das Aufstellprotokoll an der Karte, gilt sein heutiger Stand. Leer = Zeile weglassen. */
+function _fsLzApVerweis(b,t){
+  const z=b&&b.apBezug;if(!z||typeof z!=='object'||!z.id)return '';
+  const ap=_fsLzApNachId(t,z.id),q=ap?_fsLzApBezugDaten(ap):z;
+  const s='siehe Aufstellprotokoll'+(_fsLzTxt(q.datum)?' vom '+_fsLzTxt(q.datum):'')+(_fsLzTxt(q.serie)?', Serien-Nr. '+_fsLzTxt(q.serie):'');
+  return s+(_fsLzTxt(q.gestopptDatum)?'; vor Ort gestoppt am '+_fsLzTxt(q.gestopptDatum)+(_fsLzTxt(q.gestopptUhr)?' um '+_fsLzTxt(q.gestopptUhr)+' Uhr':''):'');
+}
+/* Die zwei neuen Zeilen oben im PDF und in der Kundendatei – jede nur, wenn etwas dasteht. So bleiben ältere PDFs gleich. */
+function _fsLzKopfZeilenNeu(b,t){
+  const w=_fsLzTxt(b&&b.kopf&&b.kopf.wohnung),v=_fsLzApVerweis(b,t);
+  return {wohnung:w?[['Wohnung',w]]:[],verweis:v?[['Aufstellung und Abholung',v]]:[]};
+}
+/* Was bei der Abholung notiert wurde – nur als Hinweis im Formular. Ohne Namen der Anwesenden. null = nichts notiert. */
+function _fsLzAbholHinweis(ap){
+  const a=(ap&&ap.abholung)||{},T=_fsLzTxt,teile=[];
+  if(a.stelle==='ja')teile.push('Logger an derselben Stelle');
+  if(a.stelle==='nein')teile.push('Logger NICHT an derselben Stelle'+(T(a.stelleText)?', sondern: '+T(a.stelleText):''));
+  if(a.verstellt==='nein')teile.push('nicht verstellt');
+  if(a.verstellt==='ja')teile.push('abgedeckt oder verstellt'+(T(a.verstelltText)?': '+T(a.verstelltText):''));
+  if(a.rec==='nein')teile.push('die Anzeige zeigte kein „Rec“ mehr');
+  if(a.gestoppt==='ja')teile.push('vor Ort gestoppt'+(T(a.gestopptUhr)?' um '+T(a.gestopptUhr)+' Uhr':''));
+  const zeilen=[];
+  if(teile.length){const s=teile.join(', ');zeilen.push(s.charAt(0).toUpperCase()+s.slice(1)+'.');}
+  if(T(a.temp)||T(a.feuchte))zeilen.push('Anzeige am Gerät: '+[T(a.temp)?T(a.temp)+' °C':'',T(a.feuchte)?T(a.feuchte)+' % rel. Feuchte':''].filter(Boolean).join(' · '));
+  if(T(a.angaben))zeilen.push('Angaben des Bewohners: „'+T(a.angaben)+'“');
+  if(T(a.sonst))zeilen.push('Sonst gesehen: '+T(a.sonst));
+  if(!zeilen.length)return null;
+  return {titel:'Bei der Abholung notiert (Aufstellprotokoll'+(T(a.datum)?', '+T(a.datum):'')+'):',zeilen,schluss:'Nur hier im Formular, als Erinnerung für deine Feststellungen. Ins PDF kommt das nicht von selbst.'};
+}
 /* Die Bereiche der Langzeitmessung zum Zuklappen (F113) – gemerkt je Gerät, nicht am Protokoll */
 const FS_LZ_BEREICHE=['ort','datei','geraet','ergebnis','tag','fest','ausgabe'];
 function _fsLzNeuerBericht(t){
   const h=new Date(),p=n=>('0'+n).slice(-2);
   const b=_fsLzVervollstaendigen({id:'lz_'+Date.now(),vorlage:'wartungsprotokoll',art:'langzeit',titel:FS_LZ_TITEL,datum:p(h.getDate())+'.'+p(h.getMonth()+1)+'.'+h.getFullYear(),createdAt:h.toISOString(),
-    kopf:{auftrag:'',objektAdresse:'',messort:'',auftraggeber:'',haus:'',hausAdrNein:''},logger:null,tage:[],bemerkung:'',pdfSperre:true,kundeKennwort:'',sektionen:[],fotos:[]});
+    kopf:{auftrag:'',objektAdresse:'',messort:'',auftraggeber:'',haus:'',hausAdrNein:'',wohnung:''},logger:null,tage:[],bemerkung:'',pdfSperre:true,kundeKennwort:'',sektionen:[],fotos:[]});
   _fsLzAusKarte(b,t,false);
   return b;
 }
@@ -15125,16 +15251,26 @@ async function _fsLzDateiListe(oben){
   const d=await r.json();
   return {ordnerId,dateien:((d&&d.files)||[]).filter(x=>x&&/\.(tjf|json)$/i.test(x.name||'')).map(x=>({id:x.id,name:String(x.name||''),size:+x.size||0,createdTime:String(x.createdTime||''),oben:!!oben}))};
 }
-/* Datei lesen, auswerten, Zusammenfassung ins Protokoll, Kopie in den Ordner der Karte. Gibt {ok, fehler} zurück. */
-async function _fsLzEinlesen(bericht,task,datei){
-  if(!bericht||!datei||!datei.id)return {ok:false,fehler:'Keine Datei gewählt.'};
+/* F123: Datei nur lesen und auswerten – noch nichts ins Protokoll, keine Kopie. So lässt sie sich vor dem Übernehmen mit dem Aufstellprotokoll vergleichen. */
+async function _fsLzDateiLesen(datei){
+  if(!datei||!datei.id)return {ok:false,fehler:'Keine Datei gewählt.'};
   let text;
   try{text=await _fsDriveText(datei.id);}catch(e){return {ok:false,fehler:'Die Datei ließ sich nicht aus Drive holen ('+((e&&e.message)||e)+').'};}
   const roh=_fsLzLesen(text);
   if(!roh.ok)return {ok:false,fehler:roh.fehler};
   const aus=_fsLzAuswerten(roh),kurz=_fsLzKurz(roh,aus,datei.name);
   if(!kurz)return {ok:false,fehler:'Die Datei ließ sich nicht auswerten.'};
+  return {ok:true,text,roh,aus,kurz};
+}
+/* Datei lesen, auswerten, Zusammenfassung ins Protokoll, Kopie in den Ordner der Karte. Gibt {ok, fehler} zurück.
+   F123: gelesen = schon gelesen (_fsLzDateiLesen), pruefung = Ergebnis des Vergleichs mit dem Aufstellprotokoll (bleibt am Logger stehen). */
+async function _fsLzEinlesen(bericht,task,datei,gelesen,pruefung){
+  if(!bericht||!datei||!datei.id)return {ok:false,fehler:'Keine Datei gewählt.'};
+  const g=(gelesen&&gelesen.ok)?gelesen:await _fsLzDateiLesen(datei);
+  if(!g.ok)return {ok:false,fehler:g.fehler};
+  const text=g.text,roh=g.roh,aus=g.aus,kurz=g.kurz;
   const alt=bericht.logger;
+  if(pruefung&&typeof pruefung==='object')kurz.pruefung=pruefung;
   kurz.driveId=datei.id;kurz.kopieId=(alt&&alt.driveId===datei.id&&alt.kopieId)?alt.kopieId:'';kurz.eingelesen=new Date().toISOString();
   _fsLzDaten.set(bericht.id,{roh,aus});
   if(!alt||alt.driveId!==datei.id)bericht.tage=[]; /* andere Datei: die Tageswahl beginnt neu */
@@ -15237,6 +15373,7 @@ function _openLangzeitmessung(existingIdx){
   /* nur im offenen Formular, nichts davon wird gespeichert */
   let dateien=null,dateienOben=false,ordnerFehlt=false,listeLaedt=false,listeFehler='',datenLaedt=false,datenFehler='',tagNr=-1,kwZeigen=false;
   let apListe=null,apInfo=''; /* F113: Auswahlliste der Aufstellprotokolle und die Zeile „Aus dem Aufstellprotokoll übernommen: …“ – nur im offenen Formular */
+  let pruefOffen=null; /* F123: gelesene Datei, die nicht zum Aufstellprotokoll passt – wartet auf „Andere Datei wählen“ oder „Trotzdem einlesen“ */
   const D=()=>_fsLzDaten.get(bericht.id)||null;
 
   /* F113: jeder Bereich lässt sich zuklappen. Gemerkt je GERÄT im Browser-Speicher (wie im Begehungsprotokoll), NICHT am Protokoll – sonst käme es aufs andere Gerät mit.
@@ -15274,7 +15411,7 @@ function _openLangzeitmessung(existingIdx){
   const kurz=k=>{
     const kp=bericht.kopf,lg=bericht.logger,nf=(bericht.fotos||[]).filter(f=>f&&f.inReport===true).length;
     if(k==='ort')return [String(kp.messort||'').trim()||'Messort fehlt',nf?nf+(nf===1?' Foto':' Fotos'):''].filter(Boolean).join(' · ');
-    if(k==='datei')return (datenFehler||listeFehler)?'⚠ Fehler beim Holen aus Drive':(lg?'✓ '+(lg.datei||'eingelesen'):'noch keine Datei');
+    if(k==='datei')return (datenFehler||listeFehler)?'⚠ Fehler beim Holen aus Drive':(lg?'✓ '+(lg.datei||'eingelesen')+(_fsLzPruefKurz(lg.pruefung)?' · '+_fsLzPruefKurz(lg.pruefung):''):'noch keine Datei');
     if(k==='geraet')return lg?[lg.geraet,lg.serie?'Serien-Nr. '+lg.serie:''].filter(Boolean).join(' · '):'';
     if(k==='ergebnis')return lg?(lg.n?lg.n+' Werte':'nichts auszuwerten'):'';
     if(k==='tag')return bericht.tage.length+' von '+FS_LZ_TAGE_MAX+' Tagen im PDF';
@@ -15297,6 +15434,18 @@ function _openLangzeitmessung(existingIdx){
     b.onclick=fn;return b;};
   const eingabe=(wert,platz,attr,fn)=>{const e=document.createElement('input');e.type='text';e.value=wert||'';e.placeholder=platz||'';e.autocomplete='off';e.setAttribute('data-fs-lz',attr);e.style.cssText=FELD;e.oninput=()=>{fn(e.value);scheduleSave();};return e;};
   const bild=(svg,attr)=>{const k=document.createElement('div');k.setAttribute(attr,'1');k.style.cssText='background:#ffffff;border:1px solid var(--border);border-radius:8px;padding:6px 4px;margin:4px 0 8px;max-width:860px;';k.innerHTML=svg;return k;};
+  /* F123: Kasten mit dem Ergebnis des Vergleichs mit dem Aufstellprotokoll – grün, gelb, rot oder grau */
+  const PRUEF_FARBE={gruen:['#2b8a3e','rgba(43,138,62,.10)'],gelb:['#e8a317','rgba(232,163,23,.14)'],rot:['#d9480f','rgba(217,72,15,.10)']};
+  const pruefKasten=(p,attr)=>{
+    const x=_fsLzPruefText(p);if(!x)return null;
+    const f=PRUEF_FARBE[x.art]||['var(--border)','var(--bg3)'];
+    const k=document.createElement('div');k.setAttribute(attr,x.art);
+    k.style.cssText='border:2px solid '+f[0]+';border-radius:10px;padding:8px 12px;margin:0 0 8px;background:'+f[1]+';font-size:var(--fs13,13px);color:var(--text);line-height:1.45;';
+    const h=document.createElement('div');h.style.cssText='font-weight:700;margin-bottom:3px;';h.textContent=x.titel;k.appendChild(h);
+    x.zeilen.forEach(z=>{const e=document.createElement('div');e.textContent=z;k.appendChild(e);});
+    if(x.schluss){const e=document.createElement('div');e.style.cssText='margin-top:4px;font-weight:600;';e.textContent=x.schluss;k.appendChild(e);}
+    return k;
+  };
   const kopfzeile=()=>{hdrS.textContent=[bericht.kopf.auftrag,bericht.kopf.messort].filter(Boolean).join(' · ')||t.adresse||t.title||'';statusEl.textContent=_fsLzStatusText(bericht);};
   const neu=()=>{const sc=body.scrollTop;_lzRender();body.scrollTop=sc;};
 
@@ -15314,13 +15463,27 @@ function _openLangzeitmessung(existingIdx){
   async function dateiNehmen(d){
     if(datenLaedt)return;
     if(bericht.logger&&bericht.logger.driveId!==d.id&&!_fsFrage('Eine andere Logger-Datei einlesen?\n\nDie Auswertung und die gewählten Tage gehören zur bisherigen Datei und werden ersetzt. Messort, Foto und Feststellungen bleiben.',bericht))return;
-    datenLaedt=true;datenFehler='';neu();
-    let r;try{r=await _fsLzEinlesen(bericht,currentTask()||t,d);}catch(e){r={ok:false,fehler:String((e&&e.message)||e)};}
+    datenLaedt=true;datenFehler='';pruefOffen=null;neu();
+    /* F123: erst lesen und mit dem Aufstellprotokoll vergleichen, dann übernehmen. Passt der Zeitraum gar nicht: fragen – bis dahin nichts übernommen, keine Kopie. */
+    let g;try{g=await _fsLzDateiLesen(d);}catch(e){g={ok:false,fehler:String((e&&e.message)||e)};}
+    if(!g.ok){datenLaedt=false;datenFehler=g.fehler;toast('⚠ '+g.fehler,'error',6000);neu();return;}
+    let p=null;try{p=_fsLzDateiPruefen({serie:g.kurz.serie,von:g.aus.rohStart,bis:g.aus.rohEnde},currentTask()||t);}catch(e){console.warn('[Langzeit] Zeitraum prüfen:',e);}
+    if(p&&p.art==='rot'){
+      datenLaedt=false;pruefOffen={d,g,p};neu();
+      const el=body.querySelector('[data-fs-lz-pruefrot]');if(el&&el.scrollIntoView){try{el.scrollIntoView({block:'nearest'});}catch(e){}}
+      return;
+    }
+    await dateiUebernehmen(d,g,p);
+  }
+  async function dateiUebernehmen(d,g,p){
+    datenLaedt=true;pruefOffen=null;neu();
+    let r;try{r=await _fsLzEinlesen(bericht,currentTask()||t,d,g,p);}catch(e){r={ok:false,fehler:String((e&&e.message)||e)};}
     datenLaedt=false;
     if(!r.ok){datenFehler=r.fehler;toast('⚠ '+r.fehler,'error',6000);neu();return;}
     tagNr=-1;dateien=null;scheduleSave();
     toast('✓ Logger-Datei eingelesen – '+bericht.logger.n+' Werte','success',3500);
-    try{apNachEinlesen();}catch(e){console.warn('[Langzeit] Aufstellprotokoll:',e);}
+    /* F123: passt der Zeitraum zu genau einem Aufstellprotokoll, gehört die Messung dazu – sonst wie bisher (Seriennummer, sonst Liste) */
+    try{const ap=(p&&(p.art==='gruen'||p.art==='gelb'))?_fsLzApNachId(currentTask()||t,p.apId):null;if(ap)apNehmen(ap);else apNachEinlesen();}catch(e){console.warn('[Langzeit] Aufstellprotokoll:',e);}
     neu();
   }
   /* F113: Aufstellprotokoll holen. Gleich nach dem Einlesen sucht PAM es selbst (Seriennummer); sonst Liste. */
@@ -15394,6 +15557,8 @@ function _openLangzeitmessung(existingIdx){
         bt.append(ja,nein);a.append(tx,bt);s1.appendChild(a);
       }
     }
+    /* F123: Wohnung / Lage – aus dem Aufstellprotokoll (nur wenn leer, sonst mit Rückfrage) oder von Hand */
+    s1.appendChild(zeile('Wohnung / Lage',eingabe(bericht.kopf.wohnung,'z. B. 1. OG links','wohnung',v=>{bericht.kopf.wohnung=v;})));
     {
       /* „↻ Aus der Karte neu holen“: füllt Leeres; steht im Protokoll etwas anderes als an der Karte, wird vorher gefragt – nie still überschreiben */
       const z=document.createElement('div');z.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;';
@@ -15433,6 +15598,18 @@ function _openLangzeitmessung(existingIdx){
       fw.append(fotoGrid,fr);
       s1.appendChild(zeile('Foto vom Standort',fw));
     }
+    {
+      /* F123: Was bei der Abholung im Aufstellprotokoll notiert wurde – gelber Hinweis, nur hier im Formular, nicht im PDF */
+      const ap=_fsLzApNachId(karte,bericht.apBezug&&bericht.apBezug.id),h=ap?_fsLzAbholHinweis(ap):null;
+      if(h){
+        const w=document.createElement('div');w.setAttribute('data-fs-lz-abholhinweis','1');
+        w.style.cssText='margin:4px 0 10px;padding:9px 12px;border-radius:10px;border:2px solid #e8a317;background:rgba(232,163,23,.14);font-size:var(--fs13,13px);color:var(--text);line-height:1.45;';
+        const tt=document.createElement('div');tt.style.cssText='font-weight:700;margin-bottom:3px;';tt.textContent=h.titel;w.appendChild(tt);
+        h.zeilen.forEach(z=>{const e=document.createElement('div');e.textContent=z;e.style.cssText='overflow-wrap:anywhere;';w.appendChild(e);});
+        const sl=document.createElement('div');sl.style.cssText=KLEIN+'margin-top:5px;';sl.textContent=h.schluss;w.appendChild(sl);
+        s1.appendChild(w);
+      }
+    }
     ablegen(s1);
 
     /* ── ② Logger-Datei ── */
@@ -15443,6 +15620,7 @@ function _openLangzeitmessung(existingIdx){
       const n1=document.createElement('div');n1.style.cssText='font-size:var(--fs15,15px);font-weight:700;';n1.textContent='✓ '+(lg.datei||'Logger-Datei');
       const n2=document.createElement('div');n2.style.cssText=KLEIN;n2.textContent=_fsLzStatusText(bericht)+(lg.kopieId?' · Kopie liegt im Ordner der Karte':'');
       z.append(n1,n2);s2.appendChild(z);
+      if(lg.pruefung){const pk=pruefKasten(lg.pruefung,'data-fs-lz-pruefung');if(pk)s2.appendChild(pk);} /* F123: das Ergebnis des Vergleichs bleibt sichtbar */
     }
     if(datenLaedt)s2.appendChild(klein('⏳ Die Messwerte werden aus Drive geholt …','data-fs-lz-laedt'));
     if(datenFehler){
@@ -15459,19 +15637,45 @@ function _openLangzeitmessung(existingIdx){
         catch(e){toast('⚠ Der Ordner ließ sich nicht anlegen ('+((e&&e.message)||e)+')','error',6000);}
       }));
     }
+    if(pruefOffen){
+      /* F123: Die gelesene Datei passt zeitlich nicht zum Aufstellprotokoll – übernommen ist noch nichts, auch keine Kopie an der Karte */
+      const o=pruefOffen,pk=pruefKasten(o.p,'data-fs-lz-pruefrot');
+      if(pk){
+        const nf=document.createElement('div');nf.style.cssText=KLEIN+'margin-top:6px;';nf.textContent='Datei: '+(o.d.name||'')+' – noch ist nichts übernommen.';pk.appendChild(nf);
+        const bt=document.createElement('div');bt.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
+        bt.append(knopf('Andere Datei wählen','data-fs-lz-pruefanders',HAUPT+'flex:1 1 160px;',()=>{pruefOffen=null;neu();}),
+          knopf('Trotzdem einlesen','data-fs-lz-prueftrotzdem','flex:1 1 140px;',()=>{const x=pruefOffen;if(!x||datenLaedt)return;dateiUebernehmen(x.d,x.g,Object.assign({},x.p,{trotzdem:true}));}));
+        pk.appendChild(bt);s2.appendChild(pk);
+      }
+    }
     if(Array.isArray(dateien)){
       const box=document.createElement('div');box.setAttribute('data-fs-lz-liste','1');box.style.cssText='border:2px solid var(--border);border-radius:10px;margin:8px 0;overflow:hidden;';
       if(!dateien.length)box.appendChild(klein(dateienOben?'Oben in „Meine Ablage“ liegt keine testo-Datei.':'Im Ordner „'+FS_LZ_ORDNER+'“ liegt noch keine Datei.'));
-      dateien.forEach((d,i)=>{
+      /* F123: Dateien, die vor dem Start der Messung nach Drive kamen, stehen unten und grau – sie können nicht dazugehören. Antippen lässt sich weiter jede.
+         Steckt eine Datei schon in einer anderen Langzeitmessung dieser Karte, steht das dabei. */
+      const ab=_fsLzListenStart(bericht,karte),vorStart=d=>{const ms=Date.parse(d.createdTime);return ab!==null&&isFinite(ms)&&Math.floor(ms/1000)<ab;};
+      const reihe=dateien.map((d,i)=>({d,i,alt:vorStart(d)})),folge=reihe.filter(x=>!x.alt).concat(reihe.filter(x=>x.alt));
+      folge.forEach((x,pos)=>{
+        const d=x.d,i=x.i;
+        if(x.alt&&(pos===0||!folge[pos-1].alt)){
+          const tr=document.createElement('div');tr.setAttribute('data-fs-lz-vorstart','1');tr.textContent='Kamen vor dem Start am '+_fsLzDatum(ab,true)+' nach Drive. Sie können nicht zu dieser Messung gehören.';
+          tr.style.cssText=KLEIN+'padding:8px 12px;background:var(--bg3);border-top:'+(pos?'1px solid var(--border)':'none')+';';box.appendChild(tr);
+        }
         const an=!!(lg&&lg.driveId===d.id);
         const k=document.createElement('button');k.type='button';k.setAttribute('data-fs-lz-dateiwahl',String(i));k.setAttribute('data-an',an?'1':'0');
-        k.style.cssText='display:flex;gap:10px;align-items:center;width:100%;text-align:left;font-family:inherit;cursor:pointer;min-height:var(--fsh44,44px);padding:8px 12px;border:none;border-top:'+(i?'1px solid var(--border)':'none')+';background:'+(an?'rgba(31,95,139,.12)':'transparent')+';color:var(--text);';
+        k.style.cssText='display:flex;gap:10px;align-items:center;width:100%;text-align:left;font-family:inherit;cursor:pointer;min-height:var(--fsh44,44px);padding:8px 12px;border:none;border-top:'+(pos?'1px solid var(--border)':'none')+';background:'+(an?'rgba(31,95,139,.12)':'transparent')+';color:var(--text);'+(x.alt?'opacity:.55;':'');
+        if(x.alt)k.setAttribute('data-fs-lz-alt','1');
         const mark=document.createElement('span');mark.textContent=an?'✓':'○';mark.style.cssText='flex:0 0 auto;width:20px;text-align:center;font-weight:700;';
         const tx=document.createElement('span');tx.style.cssText='flex:1;min-width:0;';
         const a1=document.createElement('span');a1.style.cssText='display:block;font-size:var(--fs15,15px);font-weight:600;overflow-wrap:anywhere;';a1.textContent=d.name;
         const a2=document.createElement('span');a2.style.cssText='display:block;'+KLEIN;
-        const ms=Date.parse(d.createdTime);
-        a2.textContent=[isFinite(ms)?'in Drive seit '+_fsLzDatumUhr(Math.floor(ms/1000),true)+' Uhr':'',d.size?Math.max(1,Math.round(d.size/1024))+' KB':'',d.oben?'liegt oben in „Meine Ablage“':''].filter(Boolean).join(' · ');
+        const ms=Date.parse(d.createdTime),schon=_fsLzSchonIn(bericht,karte,d);
+        const zl=[schon?_fsLzSchonInText(schon):'',isFinite(ms)?'in Drive seit '+_fsLzDatumUhr(Math.floor(ms/1000),true)+' Uhr':'',d.size?Math.max(1,Math.round(d.size/1024))+' KB':'',d.oben?'liegt oben in „Meine Ablage“':''].filter(Boolean).join(' · ');
+        if(schon){
+          const tg=document.createElement('span');tg.setAttribute('data-fs-lz-schonin','1');tg.textContent='schon eingelesen';
+          tg.style.cssText='display:inline-block;padding:0 6px;margin-right:5px;border-radius:6px;background:#e8a317;color:#1a1a1a;font-weight:700;';
+          a2.append(tg,document.createTextNode(zl));
+        }else a2.textContent=zl;
         tx.append(a1,a2);k.append(mark,tx);
         k.onclick=()=>dateiNehmen(d);
         box.appendChild(k);
@@ -15704,7 +15908,8 @@ async function _fsLzPdfDoc(bericht,task,D,sperre){
   doc.setFontSize(9);doc.setFont('helvetica','normal');
   doc.text([k.objektAdresse||t.adresse||'',bericht.datum?'Protokoll vom '+bericht.datum:''].filter(Boolean).join(' · '),M,17);
   y=26;doc.setTextColor(0,0,0);
-  zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,t.adresse)||'–'],['Messort',k.messort||'–']]);
+  const kz=_fsLzKopfZeilenNeu(bericht,t); /* F123: „Wohnung“ und „Aufstellung und Abholung“ – je nur, wenn etwas dasteht */
+  zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,t.adresse)||'–']].concat(kz.wohnung,[['Messort',k.messort||'–']],kz.verweis));
   kap('Messung');zwei(_fsLzMessungZeilen(bericht,D));
   kap('Ergebnis');
   {
@@ -15930,8 +16135,8 @@ const FS_LZ_KUNDE_CSS=[
   '@media print{body{background:#fff;}.wrap{padding:0;}.papier{box-shadow:none;margin:0;padding:10mm 0;break-after:page;}.no-print,.tip{display:none !important;}}'
 ].join('\n');
 /* Der Bericht für den Kunden als ganze HTML-Seite (Klartext – wird nie gespeichert, nur verschlüsselt). Sie-Form. fotos = [{dataUrl}] */
-function _fsLzKundeInnen(bericht,D,firma,fotos){
-  const A=D.aus,lg=bericht.logger||{},k=bericht.kopf||{},H=_fsLzHtml,o=[],SEITEN=4;
+function _fsLzKundeInnen(bericht,D,firma,fotos,task){
+  const A=D.aus,lg=bericht.logger||{},k=bericht.kopf||{},H=_fsLzHtml,o=[],SEITEN=4,kz=_fsLzKopfZeilenNeu(bericht,task); /* F123: task – für den Verweis aufs Aufstellprotokoll */
   const f=firma||{};
   const kopf=s=>'<div class="pkopf"><h3>Langzeitmessung Raumklima</h3><span class="klein">Seite '+s+' von '+SEITEN+'</span></div>';
   const erkl=txt=>'<div class="erkl"><b>So lesen Sie das:</b> '+H(txt)+'</div>';
@@ -15943,7 +16148,7 @@ function _fsLzKundeInnen(bericht,D,firma,fotos){
   o.push('<div class="kundenkopf">'+((f.zeile1||f.zeile2||f.zeile3)?'<div class="briefkopf"><b>'+H(f.zeile1||'')+'</b>'+H([f.zeile2,f.zeile3].filter(Boolean).join(' · '))+'</div>':'')+'<h1>Langzeitmessung Raumklima</h1>'
     +'<p>Hier sehen Sie alle Messwerte der Langzeitmessung. Fahren Sie mit der Maus über die Kurven, dann erscheinen die genauen Werte. In der <a href="#tagansicht">Tagesansicht</a> können Sie jeden Messtag einzeln ansehen. Die Datei funktioniert ohne Internet und lässt sich ausdrucken.</p></div>');
   /* Seite 1 */
-  o.push('<div class="papier">'+kopf(1)+zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,'')||'–'],['Messort',k.messort||'–']]));
+  o.push('<div class="papier">'+kopf(1)+zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,'')||'–']].concat(kz.wohnung,[['Messort',k.messort||'–']],kz.verweis)));
   o.push('<h4>Messung</h4>'+zwei(_fsLzMessungZeilen(bericht,D)));
   o.push('<h4>Ergebnis</h4><table class="tab"><tr><th>Größe</th><th>Niedrigster Wert</th><th>Höchster Wert</th><th>Mittelwert</th></tr>'
     +_fsLzErgebnisZeilen(A).map(x=>'<tr><td><span class="pkt" style="background:'+x.farbe+'"></span>'+H(x.name)+(x.berechnet?' <span class="klein">(berechnet)</span>':'')+'</td><td>'+H(x.min)+' <span class="klein">'+H(x.minZeit)+'</span></td><td>'+H(x.max)+' <span class="klein">'+H(x.maxZeit)+'</span></td><td>'+H(x.mittel)+'</td></tr>').join('')+'</table>');
@@ -16078,7 +16283,7 @@ async function _fsLzKundeErstellen(bericht,task){
       catch(e){fotosFehlen++;if(e&&e.zeit)fotoAus=true;console.warn('[Langzeit] Foto:',e);}
     }
     const fotoHinweis=fotosFehlen?' ⚠ '+(fotosFehlen===1?'1 Foto fehlt':fotosFehlen+' Fotos fehlen')+' in der Datei (Drive hat sie nicht geliefert).':'';
-    const innen=_fsLzKundeInnen(bericht,D,firma,fotos);
+    const innen=_fsLzKundeInnen(bericht,D,firma,fotos,task);
     let pack;
     await _fsLzMeld('Verschlüsseln …');
     try{
