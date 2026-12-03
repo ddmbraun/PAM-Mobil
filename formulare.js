@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F121';
+const PAM_FORMULARE_VERSION='F122';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -16260,6 +16260,17 @@ function _fsApHvSetzen(b,p){
   b.kopf.hausverwaltung=_fsApKurz(p.name);b.kopf.hausverwaltungKontakt=_fsApKurz(p.kontakt); /* auch leer: der Kontakt der vorigen Verwaltung soll nicht stehen bleiben */
   return true;
 }
+/* F122: „= Auftraggeber“ – Auftraggeber und Hausverwaltung sind dieselbe, nur anders geschrieben (etwa Kürzel an der Karte, voller Name am Kontakt).
+   Die Hausverwaltung bekommt genau den Namen des Auftraggebers – dann nennt das Blatt sie nur einmal (Satz „Empfänger“ wie bei gleichem Namen seit F118).
+   Telefon oder E-Mail bleiben; sind sie leer und hängt an der Karte GENAU EINE Hausverwaltung, kommen sie von dort. Nichts wird geraten. true = gesetzt. */
+function _fsApHvIstAg(b){const k=(b&&b.kopf)||{},ag=_fsApKurz(k.auftraggeber);return !!ag&&ag.toLowerCase()===_fsApKurz(k.hausverwaltung).toLowerCase();}
+function _fsApHvWieAg(b,t){
+  if(!b||!b.kopf)return false;
+  const ag=_fsApKurz(b.kopf.auftraggeber);if(!ag)return false;
+  b.kopf.hausverwaltung=ag;
+  if(!_fsApKurz(b.kopf.hausverwaltungKontakt)){const l=_fsApHvWahl(t);if(l.length===1&&l[0].kontakt)b.kopf.hausverwaltungKontakt=l[0].kontakt;}
+  return true;
+}
 /* F112: Haus / Eingang hinter der Anschrift („… · Haus 9“) – dieselbe Schreibweise wie in den anderen Protokollen */
 function _fsApHausZusatz(k){return (typeof _fsHausText==='function')?_fsHausText(k&&k.haus):'';}
 function _fsApObjektMitHaus(k,adresseKarte){return [_fsApKurz(k&&k.objektAdresse)||_fsApKurz(adresseKarte),_fsApHausZusatz(k)].filter(Boolean).join(' · ');}
@@ -16409,6 +16420,13 @@ function _fsApVorF121(b){
   const s=b.unterschriftBewohner.blatt;
   return !(s&&typeof s==='object'&&typeof s.fassung==='string');
 }
+/* F122: Das Blatt sagt nur noch, WAS gemessen wird – nicht mehr, warum („Wegen der gemeldeten Feuchtigkeit …“ ist weg). Ein Blatt, das VOR F122 unterschrieben
+   wurde (gemerkter Stand ohne „fassung“ oder mit 'F121'), behält den alten Satz – der Bewohner hat genau diesen Text unterschrieben. */
+function _fsApVorF122(b){
+  if(!_fsApBlattFest(b))return false;
+  const s=b.unterschriftBewohner.blatt,n=(s&&typeof s==='object'&&typeof s.fassung==='string')?parseInt(s.fassung.replace(/\D/g,''),10):0;
+  return !(n>=122);
+}
 /* Speicherdauer und Behörde, wie sie auf dem Blatt stehen: {frist, behoerde, alt}. alt = Blatt von vor F121 (Werte aus dem Protokoll).
    neu = true rechnet immer mit den festen Angaben – beim Merken der Unterschrift ist der neue Stand noch nicht gemerkt (wie bei F118). */
 function _fsApDsWerte(b,neu){
@@ -16442,12 +16460,12 @@ function _fsApBlattStand(b,neu){
 }
 function _fsApBlattFest(b){return !!b&&_fsApSignGueltig(b.unterschriftBewohner);}
 /* F121: beim Unterschreiben gilt immer der neue Text – Speicherdauer und Behörde kommen fest auch ins Protokoll (ein Gerät mit älterem PAM zeigt dann dasselbe),
-   und der gemerkte Stand bekommt „fassung“ (daran erkennt _fsApVorF121 ein neues Blatt). */
+   und der gemerkte Stand bekommt „fassung“ (daran erkennt _fsApVorF121 ein neues Blatt). F122: „fassung“ ist seitdem 'F122' (daran erkennt _fsApVorF122 den Satz ohne Grund). */
 function _fsApBlattMerken(b){
   if(!_fsApBlattFest(b))return;
   if(!b.datenschutz||typeof b.datenschutz!=='object'||Array.isArray(b.datenschutz))b.datenschutz={};
   b.datenschutz.frist=FS_AP_FRIST;b.datenschutz.behoerde=FS_AP_BEHOERDE;
-  b.unterschriftBewohner.blatt=Object.assign(_fsApBlattStand(b,true),{fassung:'F121'});
+  b.unterschriftBewohner.blatt=Object.assign(_fsApBlattStand(b,true),{fassung:'F122'});
 }
 /* Die Angaben, die seit der Unterschrift anders sind: [{name, alt, neu}]. Leer, wenn alles stimmt, nicht unterschrieben ist oder kein Stand gemerkt wurde. */
 function _fsApBlattAbweichung(b){
@@ -16476,7 +16494,7 @@ function _fsApDatenschutz(b,firma){
     :{text:'Verantwortlich für die Datenverarbeitung und Kontakt für den Widerruf: '+(wer||leer)+'.',platz:platzWer};
   return [
     {frage:'Was wird gemessen und wer erhält das Ergebnis?',absaetze:[
-      {text:'Wegen der gemeldeten Feuchtigkeit zeichnen wir im genannten Raum alle '+takt+' Minuten die Lufttemperatur und die relative Luftfeuchte mit Datum und Uhrzeit auf. Wir werten aus, wie sich beide Werte während der Messzeit verändern.',platz:[]},
+      {text:(_fsApVorF122(b)?'Wegen der gemeldeten Feuchtigkeit zeichnen wir':'Wir zeichnen')+' im genannten Raum alle '+takt+' Minuten die Lufttemperatur und die relative Luftfeuchte mit Datum und Uhrzeit auf. Wir werten aus, wie sich beide Werte während der Messzeit verändern.',platz:[]},
       {text:'Empfänger: Der Auftraggeber '+(ag||leer)+(hv.auchEmpfaenger?' und '+_fsApHvMitWort(hv.name)+' erhalten':' erhält')+' einen Bericht mit Messkurven und Tageswerten, gegebenenfalls eine Datei mit allen Messwerten.',platz:ag?[]:['Auftraggeber eintragen']}]},
     {frage:'Was geschieht mit meinen Daten?',absaetze:[
       verantwortlich,
@@ -16752,7 +16770,14 @@ function _openAufstellprotokoll(existingIdx){
     const anText=()=>_fsApKurz(k.bewohnerMail)?'An: '+_fsApKurz(k.bewohnerMail):'An: – der Bewohner hat keine E-Mail-Adresse. Dann „🖨 Ausdruck für den Mieter“ nehmen und beim nächsten Termin mitbringen.';
     /* F118: die Hinweise bei ⑥ und die Zeile unter „Hausverwaltung“ ziehen mit, wenn oben bei ① Auftraggeber oder Hausverwaltung geändert werden – ohne das Formular
        neu zu zeichnen (das Feld behielte sonst den Zeiger nicht). Der Bewohner soll bei ⑥ genau das lesen, was er unterschreibt. */
-    let dsBox=null,hvZeile=null;
+    let dsBox=null,hvZeile=null,agChip=null;
+    /* F122: der Knopf „= Auftraggeber“ zeigt mit, ob die Hausverwaltung gerade genau den Namen des Auftraggebers trägt (Tippen in den Feldern, Wahl des Auftraggebers) */
+    const agChipStand=()=>{
+      if(!agChip||agChip.disabled)return;
+      const an=_fsApHvIstAg(bericht);
+      agChip.style.cssText=chip('',an,null).style.cssText;agChip.setAttribute('aria-pressed',an?'true':'false');
+      if(!_fsApKurz(bericht.kopf.auftraggeber))agChip.style.display='none';
+    };
     const dsFuellen=()=>{
       if(!dsBox)return;
       while(dsBox.children.length)dsBox.removeChild(dsBox.children[dsBox.children.length-1]);
@@ -16770,7 +16795,7 @@ function _openAufstellprotokoll(existingIdx){
       if(!h.name)return 'Ist eine Hausverwaltung beteiligt, hier eintragen – dann nennt das Blatt sie neben deiner Firma. Sonst leer lassen.';
       return (h.auchEmpfaenger?'Auf dem Blatt steht sie neben deiner Firma und als Empfänger neben dem Auftraggeber.':'Auf dem Blatt steht sie neben deiner Firma. Sie ist auch der Auftraggeber.')+(h.kontakt?'':' Es fehlt noch Telefon oder E-Mail.');
     };
-    const hvNachziehen=()=>{if(hvZeile)hvZeile.textContent=hvText();dsFuellen();};
+    const hvNachziehen=()=>{if(hvZeile)hvZeile.textContent=hvText();agChipStand();dsFuellen();};
 
     body.appendChild(leiste()); /* F113: Alles zu / Alles auf */
 
@@ -16799,7 +16824,9 @@ function _openAufstellprotokoll(existingIdx){
       sel.value=akt;
       sel.onchange=()=>{
         if(sel.value==='__frei'){const n=_fsEingabe('Auftraggeber',akt,bericht);if(n!==null&&String(n).trim()){k.auftraggeber=String(n).replace(/\s+/g,' ').trim();scheduleSave();}neu();return;}
-        k.auftraggeber=sel.value;scheduleSave();hvNachziehen(); /* F118: der Satz „Empfänger“ hängt am Auftraggeber */
+        k.auftraggeber=sel.value;scheduleSave();
+        if(!agChip&&_fsApKurz(k.auftraggeber)){neu();return;} /* F122: erst jetzt gibt es einen Auftraggeber – neu zeichnen, damit „= Auftraggeber“ erscheint */
+        hvNachziehen(); /* F118: der Satz „Empfänger“ hängt am Auftraggeber */
       };
       s1.appendChild(zeile('Auftraggeber',sperre(sel)));
     }
@@ -16807,15 +16834,24 @@ function _openAufstellprotokoll(existingIdx){
       /* F118: Hausverwaltung mit Telefon oder E-Mail. Steht sie hier, nennt das Blatt „Einverständnis“ sie neben der eigenen Firma (und als Empfänger, wenn jemand
          anderes Auftraggeber ist). Die Knöpfe kommen aus den Kontakten der Karte (Rolle „Hausverwaltung“); nach der Unterschrift ist alles gesperrt. */
       const w=document.createElement('div');w.setAttribute('data-fs-ap-hv','1');
-      const hvl=_fsApHvWahl(karte);
-      if(hvl.length){
+      const hvl=_fsApHvWahl(karte),agDa=!!_fsApKurz(k.auftraggeber);
+      if(hvl.length||agDa){
         const cw=document.createElement('div');cw.setAttribute('data-fs-ap-hvwahl','1');cw.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;';
-        cw.appendChild(wort('An der Karte:'));
+        if(hvl.length)cw.appendChild(wort('An der Karte:'));
         hvl.forEach((p,i)=>{
           const an=_fsApHvGewaehlt(bericht,p);
           const c=chip(p.name,an,()=>{if(an)return;_fsApHvSetzen(bericht,p);scheduleSave();neu();});
           c.setAttribute('data-fs-ap-hvchip',String(i));c.setAttribute('aria-pressed',an?'true':'false');cw.appendChild(sperre(c));
         });
+        /* F122: „= Auftraggeber“ – sind Auftraggeber und Hausverwaltung dieselbe (nur anders geschrieben), bekommt die Hausverwaltung genau den Namen des Auftraggebers;
+           dann steht auf dem Blatt nur ein Name. Ein Tipp, nichts geraten (_fsApHvWieAg). Nur mit Auftraggeber; nach der Unterschrift gesperrt wie alles andere. */
+        if(agDa){
+          const an=_fsApHvIstAg(bericht);
+          agChip=chip('= Auftraggeber',an,()=>{if(_fsApHvIstAg(bericht))return;if(_fsApHvWieAg(bericht,karte)){scheduleSave();neu();}});
+          agChip.setAttribute('data-fs-ap-hvwieag','1');agChip.setAttribute('aria-pressed',an?'true':'false');
+          agChip.title='Auftraggeber und Hausverwaltung sind dieselbe – auf dem Blatt steht dann nur ein Name';
+          cw.appendChild(sperre(agChip));
+        }
         w.appendChild(cw);
       }
       w.appendChild(reihe(sperre(eingabe(k,'hausverwaltung','Name – leer, wenn keine beteiligt ist','hausverwaltung','',hvNachziehen,'2 1 200px')),sperre(eingabe(k,'hausverwaltungKontakt','Telefon oder E-Mail','hausverwaltungKontakt','',hvNachziehen,'1 1 170px'))));
