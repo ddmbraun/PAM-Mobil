@@ -5021,7 +5021,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v482';
+const MOB_VERSION='v483';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -18545,9 +18545,112 @@ function _fotoExifToIso(t){
   const d=new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]);
   return isNaN(d)?'':d.toISOString();
 }
+// Aufnahmezeit eines übernommenen Fotos. Sofort (ohne Warten): Datum und Uhrzeit im Dateinamen, sonst das
+// Änderungsdatum der Datei, sonst jetzt. Die Zeit im Bild selbst trägt _fotoTsAusBild gleich danach nach.
+// Das Änderungsdatum allein ist bei Bildern, die per Download, Cloud oder Nachricht kamen, der Tag des Empfangs.
+function _fotoTsPlausibel(iso){
+  if(!iso)return'';
+  const d=new Date(iso);
+  if(isNaN(d)||d.getFullYear()<=2000||d.getTime()>Date.now()+86400000)return'';
+  return d.toISOString();
+}
+// Liest aus dem Dateianfang die EXIF-Zeit als 'JJJJ:MM:TT HH:MM:SS' – oder ''.
+function _fotoTsAusBytes(u8){
+  try{
+    if(!u8||u8.length<16)return'';
+    let tiff=-1,ende=u8.length;
+    if(u8[0]===0xFF&&u8[1]===0xD8){
+      let p=2;
+      while(p+4<=u8.length){
+        if(u8[p]!==0xFF)break;
+        const m=u8[p+1];
+        if(m===0xFF){p++;continue;}
+        if(m===0xDA||m===0xD9)break;
+        if(m===0x01||(m>=0xD0&&m<=0xD8)){p+=2;continue;}
+        const len=(u8[p+2]<<8)|u8[p+3];
+        if(len<2)break;
+        if(m===0xE1&&p+10<=u8.length&&u8[p+4]===0x45&&u8[p+5]===0x78&&u8[p+6]===0x69&&u8[p+7]===0x66&&u8[p+8]===0&&u8[p+9]===0){
+          tiff=p+10;ende=Math.min(u8.length,p+2+len);break;
+        }
+        p+=2+len;
+      }
+    }else if(u8[0]===0x89&&u8[1]===0x50&&u8[2]===0x4E&&u8[3]===0x47&&u8[4]===0x0D&&u8[5]===0x0A&&u8[6]===0x1A&&u8[7]===0x0A){
+      let p=8;
+      while(p+12<=u8.length){
+        const len=((u8[p]<<24)|(u8[p+1]<<16)|(u8[p+2]<<8)|u8[p+3])>>>0;
+        const typ=String.fromCharCode(u8[p+4],u8[p+5],u8[p+6],u8[p+7]);
+        if(typ==='eXIf'){tiff=p+8;ende=Math.min(u8.length,p+8+len);break;}
+        if(typ==='IEND')break;
+        p+=12+len;
+      }
+    }
+    if(tiff<0||tiff+8>ende)return'';
+    const le=(u8[tiff]===0x49&&u8[tiff+1]===0x49);
+    if(!le&&!(u8[tiff]===0x4D&&u8[tiff+1]===0x4D))return'';
+    const u16=function(o){return le?(u8[o]|(u8[o+1]<<8)):((u8[o]<<8)|u8[o+1]);};
+    const u32=function(o){return (le?(u8[o]|(u8[o+1]<<8)|(u8[o+2]<<16)|(u8[o+3]<<24)):((u8[o]<<24)|(u8[o+1]<<16)|(u8[o+2]<<8)|u8[o+3]))>>>0;};
+    if(u16(tiff+2)!==42)return'';
+    const lese=function(ab){
+      const out={};
+      const a=tiff+ab;
+      if(ab<8||a+2>ende)return out;
+      const n=u16(a);
+      for(let k=0;k<n;k++){
+        const e=a+2+k*12;
+        if(e+12>ende)break;
+        const tag=u16(e),typ=u16(e+2),cnt=u32(e+4);
+        if(tag===0x8769&&typ===4){out.sub=u32(e+8);continue;}
+        if((tag===0x9003||tag===0x9004||tag===0x0132)&&typ===2&&cnt>=19&&cnt<=40){
+          const s=tiff+u32(e+8);
+          if(s+19<=ende){let t='';for(let j=0;j<19;j++)t+=String.fromCharCode(u8[s+j]);out[tag]=t;}
+        }
+      }
+      return out;
+    };
+    const i0=lese(u32(tiff+4));
+    const ex=i0.sub?lese(i0.sub):{};
+    return ex[0x9003]||ex[0x9004]||i0[0x0132]||'';
+  }catch(e){return'';}
+}
+// Datum und Uhrzeit aus dem Dateinamen (Ortszeit) als ISO – oder ''. Nur mit Uhrzeit: Namen wie
+// „IMG-20261121-WA0014“ nennen den Tag des Empfangs, nicht die Aufnahme, und bleiben außen vor.
+function _fotoTsAusName(name){
+  const m=/(?:^|[^0-9])(20\d{2})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})/.exec(String(name||''));
+  if(!m)return'';
+  const J=+m[1],M=+m[2],T=+m[3],h=+m[4],mi=+m[5],s=+m[6];
+  if(M<1||M>12||T<1||T>31||h>23||mi>59||s>59)return'';
+  const d=new Date(J,M-1,T,h,mi,s);
+  if(isNaN(d)||d.getMonth()!==M-1||d.getDate()!==T)return'';
+  return d.toISOString();
+}
 function _fotoTsFromFile(file){
+  try{if(typeof _fotoTsAusName==='function'&&typeof _fotoTsPlausibel==='function'){const n=_fotoTsPlausibel(_fotoTsAusName(file&&file.name));if(n)return n;}}catch(e){}
   try{if(file&&file.lastModified){const d=new Date(file.lastModified);if(!isNaN(d)&&d.getFullYear()>2000)return d.toISOString();}}catch(e){}
   return new Date().toISOString();
+}
+// Zeit im Bild selbst (EXIF in JPEG, eXIf in PNG) als ISO – oder ''. Liest höchstens die ersten 256 KB und
+// wartet höchstens 1,5 s; dauert es länger oder steht nichts im Bild, bleibt die Zeit aus _fotoTsFromFile.
+async function _fotoTsAusBild(file){
+  try{
+    if(!file||typeof file.slice!=='function')return'';
+    const lesen=(async function(){
+      const buf=await file.slice(0,262144).arrayBuffer();
+      return _fotoTsPlausibel(_fotoExifToIso(_fotoTsAusBytes(new Uint8Array(buf))));
+    })();
+    lesen.catch(function(){});
+    const grenze=new Promise(function(res){setTimeout(function(){res('');},1500);});
+    return (await Promise.race([lesen,grenze]))||'';
+  }catch(e){return'';}
+}
+// Trägt die Zeit aus dem Bild am Foto-Eintrag nach – am eigenen Objekt und an dem, der wirklich in der Karte hängt.
+async function _fotoTsNachtragen(taskId,fo,file){
+  try{
+    const z=await _fotoTsAusBild(file);
+    if(!z||!fo)return false;
+    fo.ts=z;
+    try{if(typeof _fotoLive==='function'){const live=_fotoLive(taskId,fo);if(live&&live!==fo)live.ts=z;}}catch(e){}
+    return true;
+  }catch(e){return false;}
 }
 // ── DRIVE-ORDNER-LADER ──
 async function loadFotosFromDriveFolder(){
@@ -18927,6 +19030,8 @@ async function uploadFoto(files,_zielTaskId,_tuZiel){
 
      Das Vollbild bleibt, wofür es gedacht ist: vorhandene Fotos ansehen, zoomen,
      beschriften. Von hier führt „✏️ Text / Malen" mit einem Tipp hinein. */
+  // Zeit aus dem Bild nachtragen, bevor Karte und Tagebuch gezeichnet werden (je Foto höchstens 1,5 s, alle zugleich).
+  try{await Promise.all(fotoObjs.map(function(o){return _fotoTsNachtragen(_taskId,o.fo,o.file);}));}catch(e){}
   if(currentTaskId===_taskId){
     _mOpenSections['Fotos']=true;
     _mBereichZeigenWennUebersicht('Fotos'); // v188: frisches Foto zeigen – aber nur, wenn Frank auf der Übersicht steht
@@ -23248,6 +23353,7 @@ async function _submitQuickAdd(){
       uploadedAt:new Date().toISOString(),source:'mobile'};
     _fotoLive(newT.id,fo);fotoObjs.push({f:f,fo:fo});
     try{await _mobPhotoSave(localKey,await _fileToDataUrl(f),{taskId:newT.id,name:f.name||''});}catch(e){console.warn('[QuickAdd] Foto lokal:',e);}
+    await _fotoTsNachtragen(newT.id,fo,f); // Zeit aus dem Bild – erst NACH dem lokalen Verankern
   }
   _saveMobileBackup();
   forceSave();
