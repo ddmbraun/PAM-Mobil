@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F123';
+const PAM_FORMULARE_VERSION='F124';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -15072,6 +15072,7 @@ function _fsLzApKurzText(ap){
    Verglichen wird der Zeitraum der Datei (erster bis letzter Wert) mit „Gestartet am … um …“ und „Abgeholt am …“ + „gestoppt um“ im Aufstellprotokoll
    mit derselben Seriennummer. art: gruen = passt · gelb = passt, aber Anfang oder Ende mehr als 3 Stunden daneben (nur ein Hinweis) ·
    rot = die Zeiträume überschneiden sich nicht (Rückfrage vor dem Übernehmen) · grau = nicht prüfbar (Angabe fehlt) · keinAp = kein Aufstellprotokoll mit der Nummer.
+   F124: rot auch, wenn eine Angabe fehlt, die Datei aber endet, bevor der Logger gestartet wurde (vorStart) – vorher war das grau.
    Das Aufstellprotokoll selbst ändert sich nicht. Reine Rechnungen – die Prüfung führt sie aus. ── */
 const FS_LZ_ZEIT_SPIEL=3*3600;
 function _fsLzTxt(s){return String(s===undefined||s===null?'':s).replace(/\s+/g,' ').trim();}
@@ -15102,8 +15103,15 @@ function _fsLzApZeiten(ap){
 /* Eine Datei {serie, von, bis} gegen EIN Aufstellprotokoll */
 function _fsLzZeitPruefen(datei,ap){
   const z=_fsLzApZeiten(ap);
-  const r={art:'grau',apId:(ap&&ap.id)||'',apDatum:_fsLzTxt(ap&&ap.datum),serie:_fsLzTxt(datei&&datei.serie),von:_fsLzZahl(datei&&datei.von),bis:_fsLzZahl(datei&&datei.bis),start:z.start,stopp:z.stopp,fehlt:z.fehlt,hinweise:[],frueher:false};
-  if(z.start===null||z.stopp===null||r.von===null||r.bis===null)return r;
+  const r={art:'grau',apId:(ap&&ap.id)||'',apDatum:_fsLzTxt(ap&&ap.datum),serie:_fsLzTxt(datei&&datei.serie),von:_fsLzZahl(datei&&datei.von),bis:_fsLzZahl(datei&&datei.bis),start:z.start,stopp:z.stopp,startTag:z.startTag,fehlt:z.fehlt,hinweise:[],frueher:false,vorStart:false};
+  if(z.start===null||z.stopp===null||r.von===null||r.bis===null){
+    /* F124: Wo es bisher grau blieb: Endet die Datei, bevor der Logger laut Aufstellprotokoll gestartet wurde, gehört sie nie zu dieser Messung – auch wenn
+       die Abholung noch leer ist (Wunsch vom 04.12.2026: „rot auch ohne Abholung“). Fehlt die Start-Uhrzeit, zählt Mitternacht des Starttags.
+       Mit eingetragener Abholung bleibt alles wie in F123 (dort wird oben weiter gerechnet). */
+    const beginn=z.start!==null?z.start:z.startTag;
+    if(r.bis!==null&&beginn!==null&&beginn!==undefined&&r.bis<beginn){r.art='rot';r.frueher=true;r.vorStart=true;}
+    return r;
+  }
   if(r.bis<z.start||r.von>z.stopp){r.art='rot';r.frueher=r.bis<z.start;return r;}
   const S=FS_LZ_ZEIT_SPIEL;
   if(r.von<z.start-S)r.hinweise.push('Der Anfang liegt mehr als 3 Stunden vor „Gestartet“. Vielleicht lief der Logger schon im Büro.');
@@ -15125,11 +15133,11 @@ function _fsLzPruefText(p){
   if(!p||!p.art)return null;
   const DU=ts=>(ts===null||ts===undefined)?'':_fsLzDatumUhr(ts,true),vom=p.apDatum?' vom '+p.apDatum:'';
   const misst=(p.von!==null&&p.bis!==null)?'Datei misst '+DU(p.von)+' bis '+DU(p.bis):'';
-  const ap='Aufstellprotokoll gestartet '+(p.start!==null?DU(p.start):'–')+' · gestoppt '+(p.stopp!==null?DU(p.stopp):'–');
+  const ap='Aufstellprotokoll gestartet '+(p.start!==null?DU(p.start):((p.startTag!==null&&p.startTag!==undefined)?_fsLzDatum(p.startTag,true)+' (ohne Uhrzeit)':'–'))+' · gestoppt '+(p.stopp!==null&&p.stopp!==undefined?DU(p.stopp):'–');
   const nr=p.serie?'Seriennummer '+p.serie+', wie im Aufstellprotokoll':'';
   if(p.art==='keinAp')return {art:p.art,titel:p.serie?'Kein Aufstellprotokoll mit der Seriennummer '+p.serie+' an dieser Karte.':'In der Datei steht keine Seriennummer – mit einem Aufstellprotokoll vergleichen kann ich sie nicht.',zeilen:[misst].filter(Boolean),schluss:''};
   if(p.art==='grau')return {art:p.art,titel:'Den Zeitraum kann ich nicht prüfen: Im Aufstellprotokoll'+vom+' fehlt „'+p.fehlt.join('“ und „')+'“.',zeilen:[misst].filter(Boolean),schluss:'Prüfen musst du dann selbst.'};
-  if(p.art==='rot')return {art:p.art,titel:'⚠ Diese Datei passt nicht zum Aufstellprotokoll'+vom+'.',zeilen:[nr,misst,ap].filter(Boolean),schluss:'Die Zeiträume überschneiden sich nicht. Wahrscheinlich ist das eine '+(p.frueher?'frühere':'spätere')+' Messung mit demselben Logger.'+(p.trotzdem?' Trotzdem eingelesen.':'')};
+  if(p.art==='rot')return {art:p.art,titel:'⚠ Diese Datei passt nicht zum Aufstellprotokoll'+vom+'.',zeilen:[nr,misst,ap].filter(Boolean),schluss:(p.vorStart?'Die Datei endet, bevor der Logger laut Aufstellprotokoll gestartet wurde.':'Die Zeiträume überschneiden sich nicht.')+' Wahrscheinlich ist das eine '+(p.frueher?'frühere':'spätere')+' Messung mit demselben Logger.'+(p.trotzdem?' Trotzdem eingelesen.':'')};
   if(p.art==='gelb')return {art:p.art,titel:'Die Datei passt, aber die Zeiten weichen ab.',zeilen:[nr,misst,ap].filter(Boolean).concat(p.hinweise),schluss:'Nur ein Hinweis – die Datei wird trotzdem übernommen.'};
   return {art:p.art,titel:'✓ Die Datei passt zum Aufstellprotokoll'+vom+'.',zeilen:[nr,misst,ap].filter(Boolean),schluss:''};
 }
@@ -15150,6 +15158,22 @@ function _fsLzListenStart(b,t){
 function _fsLzSchonIn(b,t,d){
   if(!d)return null;
   return ((t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[]).find(x=>x!==b&&_fsIstLangzeit(x)&&x.logger&&((d.id&&(x.logger.driveId===d.id||x.logger.kopieId===d.id))||(d.name&&x.logger.datei===d.name)))||null;
+}
+/* F124: Wird eine ANDERE Logger-Datei eingelesen, bleibt die Kopie der bisherigen („Logger_…“) im Ordner der Karte liegen. Welche Kopie darf weg?
+   Nur eine, die PAM selbst angelegt hat (kopieId, nicht das Original in Drive), die nicht zur neuen Datei gehört und in keiner anderen
+   Langzeitmessung dieser Karte steckt. '' = keine – dann wird auch nicht gefragt. Reine Rechnung. */
+function _fsLzAlteKopie(alt,neu,b,t){
+  if(!alt||typeof alt!=='object')return '';
+  const k=String(alt.kopieId||''),orig=String(alt.driveId||'');
+  if(!k||k===orig)return '';
+  if(neu&&typeof neu==='object'&&(String(neu.driveId||'')===orig||String(neu.kopieId||'')===k||String(neu.driveId||'')===k))return '';
+  const sonst=((t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[]).some(x=>_fsIstLangzeit(x)&&x!==b&&x.logger&&(String(x.logger.kopieId||'')===k||String(x.logger.driveId||'')===k));
+  return sonst?'':k;
+}
+function _fsLzAlteKopieText(alt){
+  const n=_fsLzTxt(alt&&alt.datei);
+  return 'Die Kopie der bisherigen Logger-Datei liegt noch im Ordner der Karte'+(n?':\n„Logger_'+n+'“':'.')+
+    '\n\nIn den Papierkorb von Google Drive legen? Dort lässt sie sich 30 Tage lang wiederherstellen.\nDas Original in „Meine Ablage“ bleibt, wie es ist.\n\nOK = in den Papierkorb\nAbbrechen = liegen lassen';
 }
 /* Hinter dem Zeichen „schon eingelesen“: „in der Langzeitmessung vom 17.12.2026 (Wohnzimmer)“ – der Raum ist der Messort bis zum ersten Komma */
 function _fsLzSchonInText(x){
@@ -15250,6 +15274,14 @@ async function _fsLzDateiListe(oben){
   const r=await _fsDriveGet('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,size,createdTime)&orderBy=createdTime%20desc&pageSize=200');
   const d=await r.json();
   return {ordnerId,dateien:((d&&d.files)||[]).filter(x=>x&&/\.(tjf|json)$/i.test(x.name||'')).map(x=>({id:x.id,name:String(x.name||''),size:+x.size||0,createdTime:String(x.createdTime||''),oben:!!oben}))};
+}
+/* F124: Legt die Kopie einer Logger-Datei in den Papierkorb von Drive (nicht endgültig löschen, 30 Tage wiederherstellbar).
+   PAM darf das nur bei eigenen Dateien – die Kopie im Ordner der Karte hat PAM selbst angelegt. Nur nach der Rückfrage in der Langzeitmessung. */
+async function _fsLzKopieInPapierkorb(id){
+  if(!id)return false;
+  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?fields=id,trashed',{method:'PATCH',headers:{Authorization:'Bearer '+gdriveToken,'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return true;
 }
 /* F123: Datei nur lesen und auswerten – noch nichts ins Protokoll, keine Kopie. So lässt sie sich vor dem Übernehmen mit dem Aufstellprotokoll vergleichen. */
 async function _fsLzDateiLesen(datei){
@@ -15477,6 +15509,7 @@ function _openLangzeitmessung(existingIdx){
   }
   async function dateiUebernehmen(d,g,p){
     datenLaedt=true;pruefOffen=null;neu();
+    const altLg=(bericht.logger&&typeof bericht.logger==='object')?Object.assign({},bericht.logger):null; /* F124: die bisherige Datei – für die Frage nach ihrer Kopie */
     let r;try{r=await _fsLzEinlesen(bericht,currentTask()||t,d,g,p);}catch(e){r={ok:false,fehler:String((e&&e.message)||e)};}
     datenLaedt=false;
     if(!r.ok){datenFehler=r.fehler;toast('⚠ '+r.fehler,'error',6000);neu();return;}
@@ -15485,6 +15518,15 @@ function _openLangzeitmessung(existingIdx){
     /* F123: passt der Zeitraum zu genau einem Aufstellprotokoll, gehört die Messung dazu – sonst wie bisher (Seriennummer, sonst Liste) */
     try{const ap=(p&&(p.art==='gruen'||p.art==='gelb'))?_fsLzApNachId(currentTask()||t,p.apId):null;if(ap)apNehmen(ap);else apNachEinlesen();}catch(e){console.warn('[Langzeit] Aufstellprotokoll:',e);}
     neu();
+    await altKopieFragen(altLg);
+  }
+  /* F124: Erst wenn die neue Datei sicher übernommen ist: die Kopie der bisherigen Datei im Ordner der Karte in den Papierkorb von Drive? Nur auf OK. */
+  async function altKopieFragen(altLg){
+    const k=_fsLzAlteKopie(altLg,bericht.logger,bericht,currentTask()||t);
+    if(!k||!_fsFrage(_fsLzAlteKopieText(altLg),bericht))return;
+    if(!angemeldet()){toast('⚠ Drive ist nicht verbunden – die alte Kopie bleibt im Ordner der Karte.','error',6000);return;}
+    try{await _fsLzKopieInPapierkorb(k);toast('✓ Die alte Kopie liegt jetzt im Papierkorb von Drive.','success',4000);}
+    catch(e){console.warn('[Langzeit] alte Kopie:',e);toast('⚠ Die alte Kopie ließ sich nicht in den Papierkorb legen ('+((e&&e.message)||e)+') – sie bleibt im Ordner der Karte.','error',7000);}
   }
   /* F113: Aufstellprotokoll holen. Gleich nach dem Einlesen sucht PAM es selbst (Seriennummer); sonst Liste. */
   function apNehmen(ap){
