@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F128';
+const PAM_FORMULARE_VERSION='F129';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -17843,7 +17843,8 @@ async function _fsApAnsehen(bericht,task){
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='besicht' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll, Langzeitmessung und Aufstellprotokoll).
    kopf{auftrag, auftraggeber, objektAdresse, anlass, gemeldet ('wie gemeldet'|'abweichend'), gemeldetText, durch, rolle, wetter, aussenT, aussenRf,
-   letzterRegen, wetterQuelle …, vorgeschichte} · bs{wohnungen[], stellen[], …} · fotos[] · unterschriftSv, unterschriftOrt, unterschriftDatum.
+   letzterRegen, wetterQuelle …, wetterUhr (F129: Uhrzeit vor Ort für den Wetterdienst), vorgeschichte, vorgeschichteKarte (F129: der Text, der beim
+   Anlegen aus der Karte kam)} · bs{wohnungen[], stellen[], …} · fotos[] · unterschriftSv, unterschriftOrt, unterschriftDatum.
    Wohnung {id, art 'wohnung'|'aussen', geschoss, lage, nr, nameFrei, bei, beiIst, beiNiemand, anwesend[{name, rolle}], von, bis, bemerkung, fotoRefs[]}.
    Stelle  {id, wid (Block), bid (Außenbereich, leer = direkt im Block), raumName, bauteil, wasGenau, ort, zustand, menge, text, fotoRefs[], …}.
    ⛔ Die Stellen-Nummer wird nie gespeichert, immer gerechnet (_fsBsNummern): Blöcke in ihrer Reihenfolge, je Block erst die Stellen direkt im
@@ -17860,6 +17861,7 @@ const FS_BS_RAEUME=['Wohnzimmer','Schlafzimmer','Küche','Bad','Flur','Kinderzim
 const FS_BS_BAUTEILE_INNEN=['Außenwand','Innenwand','Decke','Boden'];
 const FS_BS_BAUTEILE_AUSSEN=['Außenwand','Innenwand','Fassade','Sockel','Dach','Kehle','Attika','Fenster','Balkon/Terrasse','Dachrinne/Fallrohr','Abdichtung','Durchdringung/Einbau'];
 const FS_BS_ZUSTAND=['nass','feucht','trocken','optisch trocken'];
+const FS_BS_ZUSTAND_AUSSEN=['beschädigt','undicht','lose','fehlt','verstopft','verformt','gerissen']; /* F129: Stellen außen – dazu „✎ anderes“; innen bleiben die Feuchte-Wörter */
 const FS_BS_GEMELDET=['wie gemeldet','abweichend'];
 const FS_BS_ROLLE='Sachverständiger';
 const FS_BS_ROLLE_LS='pam_fs_bs_rolle';
@@ -17881,12 +17883,33 @@ function _fsBsNeuerBericht(t){
   const b={id:'bs_'+Date.now(),vorlage:'wartungsprotokoll',art:FS_BS_ART,datum:_fsBsJetzt().datum,createdAt:new Date().toISOString(),sektionen:[],fotos:[],kopf:{},bs:{}};
   _fsBsVervollstaendigen(b);
   _fsBsAusKarte(b,t,true);
-  const a=(typeof _fsVbAnlassAusKarte==='function')?_fsBsKurz(_fsVbAnlassAusKarte(t)):'';
+  const a=_fsBsAnlassAusKarte(t);
   if(a){b.kopf.anlass=a;b.kopf.anlassVorschlag=a;}
+  const vg=_fsBsVorgeschichteAusKarte(t); /* F129: nur beim Anlegen – ein bestehendes Protokoll wird nie von selbst geändert */
+  if(vg){b.kopf.vorgeschichte=vg;b.kopf.vorgeschichteKarte=vg;}
   b.kopf.durch=(typeof _fsBgMerkName==='function')?_fsBsKurz(_fsBgMerkName()):'';
   b.kopf.rolle=_fsBsRolle();
   return b;
 }
+/* F129: Anlass NUR aus dem Feld „Schadensbild“ der Karte, sonst aus dem Betreff der Anfrage-Mail („Neue Anfrage „…“ wurde Ihnen zugewiesen“).
+   Beides leer → der Anlass bleibt leer. „Beschreibung & Anweisungen“ gehört nicht hierher (steht als Vorschlag in der Vorgeschichte). Eigene Fassung
+   dieses Formulars – der Helfer der älteren Formulare bleibt, wie er ist. */
+function _fsBsAnlassAusKarte(t){
+  let s=_fsBsKurz(_fsBsText(t&&t.schadensbild).replace(/<[^>]*>/g,' '));
+  if(!s&&typeof _fsVbAnlassAusMail==='function')s=_fsBsKurz(_fsVbAnlassAusMail(t));
+  return s.length>300?s.slice(0,297)+'...':s;
+}
+/* F129: „Beschreibung & Anweisungen“ der Karte als reiner Text für die Vorgeschichte: ohne Formatierung, ohne den Anhang „[E-Mail-Import …“, ohne
+   den Zeitstempel, den PAM Mobil beim Schnell-Auftrag davor schreibt. Zeilenumbrüche bleiben. Nur ein VORSCHLAG zum Durchlesen und Ändern. */
+function _fsBsVorgeschichteAusKarte(t){
+  let s=_fsBsText(t&&t.desc).split('[E-Mail-Import')[0];
+  s=s.replace(/<\s*br\s*\/?>/gi,'\n').replace(/<\/\s*(div|p|li|tr|h[1-6])\s*>/gi,'\n').replace(/<[^>]*>/g,'');
+  s=s.replace(/&nbsp;/gi,' ').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&amp;/gi,'&');
+  s=s.replace(/\r\n?/g,'\n').split('\n').map(z=>z.replace(/[ \t\u00a0]+/g,' ').trim().replace(/^📅 \d{2}\.\d{2}\.\d{4} · \d{2}:\d{2} Uhr\s*/u,'')).join('\n');
+  return s.replace(/\n{3,}/g,'\n\n').trim();
+}
+/* F129: steht in der Vorgeschichte noch unverändert der Text aus der Karte? (Leerzeichen und Zeilenumbrüche zählen nicht) */
+function _fsBsVorgeschichteWieKarte(b){const k=(b&&b.kopf)||{},v=_fsBsKurz(k.vorgeschichte);return !!v&&v===_fsBsKurz(k.vorgeschichteKarte);}
 function _fsBsWohnungLeer(art){return {id:_fsBsId('w'),art:art==='aussen'?'aussen':'wohnung',geschoss:'',lage:'',nr:'',nameFrei:'',bei:'',beiIst:'',beiNiemand:false,anwesend:[],von:'',bis:'',bemerkung:'',fotoRefs:[]};}
 function _fsBsStelleLeer(wid,bid){return {id:_fsBsId('s'),wid:_fsBsText(wid),bid:_fsBsText(bid),raumName:'',bauteil:'',wasGenau:'',ort:'',zustand:'',menge:'',text:'',fotoRefs:[]};}
 function _fsBsSignGueltig(u){return !!u&&typeof u==='object'&&Array.isArray(u.striche)&&u.striche.some(s=>Array.isArray(s)&&s.length>0);}
@@ -17897,7 +17920,7 @@ function _fsBsVervollstaendigen(b){
   b.kopf=obj(b.kopf);b.bs=obj(b.bs);
   if(!Array.isArray(b.sektionen))b.sektionen=[];
   if(!Array.isArray(b.fotos))b.fotos=[];
-  ['auftrag','auftraggeber','objektAdresse','anlass','gemeldet','gemeldetText','durch','rolle','wetter','aussenT','aussenRf','letzterRegen','vorgeschichte'].forEach(k=>{b.kopf[k]=_fsBsText(b.kopf[k]);});
+  ['auftrag','auftraggeber','objektAdresse','anlass','gemeldet','gemeldetText','durch','rolle','wetter','aussenT','aussenRf','letzterRegen','vorgeschichte','vorgeschichteKarte','wetterUhr'].forEach(k=>{b.kopf[k]=_fsBsText(b.kopf[k]);});
   if(FS_BS_GEMELDET.indexOf(b.kopf.gemeldet)<0)b.kopf.gemeldet='';
   const s=b.bs;
   s.wohnungen=liste(s.wohnungen);s.stellen=liste(s.stellen);
@@ -18032,17 +18055,29 @@ function _fsBsAnlassKurz(a,max){
 }
 function _fsBsTitelPdf(b){const a=_fsBsAnlassKurz(b&&b.kopf&&b.kopf.anlass);return FS_BS_TITEL+(a?' – '+a:'');}
 /* ── Fotos fürs PDF: in Lesereihenfolge (Block für Block, Stelle für Stelle, dann die Fotos der Wohnung, zuletzt die ohne Zuordnung); nur Fotos mit ✓ ── */
+/* F129: dazu die „Fotos zur Skizze“ (Eintrag mit sk = die Skizze). Sie stehen im PDF direkt unter ihrer Skizze, also VOR den Fotos des Blocks –
+   deshalb kommen sie in der Zählung je Block zuerst (die Nummern steigen im PDF von vorn nach hinten). Ein Foto, das zugleich an einer Stelle oder
+   an der Wohnung hängt, bleibt dort (der Verweis „Foto N“ an der Stelle geht nicht verloren). */
 function _fsBsFotoListe(b){
-  const out=[],drin=f=>out.some(x=>x.f===f),ok=f=>!!f&&f.inReport===true&&!!(f.editedDriveId||f.driveId||f.localUrl||f.localKey);
-  const folge=_fsBsReihenfolge(b);
+  const out=[],da=new Set(),ok=f=>!!f&&f.inReport===true&&!!(f.editedDriveId||f.driveId||f.localUrl||f.localKey);
+  const nimm=(ziel,it,s,w,sk)=>_fsBsFotosVon(b,it).forEach(f=>{if(ok(f)&&!da.has(f)){da.add(f);const e={f:f,s:s,w:w};if(sk)e.sk=sk;ziel.push(e);}});
+  const folge=_fsBsReihenfolge(b),skizzen=(typeof _fsBsSkizzenImPdf==='function')?_fsBsSkizzenImPdf(b):[];
   _fsBsWohnungen(b).forEach(w=>{
-    folge.forEach(s=>{if(s.wid===w.id)_fsBsFotosVon(b,s).forEach(f=>{if(ok(f)&&!drin(f))out.push({f:f,s:s,w:w});});});
-    _fsBsFotosVon(b,w).forEach(f=>{if(ok(f)&&!drin(f))out.push({f:f,s:null,w:w});});
+    const teil=[],zur=[];
+    folge.forEach(s=>{if(s.wid===w.id)nimm(teil,s,s,w);});
+    nimm(teil,w,null,w);
+    skizzen.forEach(e=>{if(e.w===w)nimm(zur,e.sk,null,w,e.sk);});
+    zur.concat(teil).forEach(x=>out.push(x));
   });
-  folge.forEach(s=>{if(!_fsBsWohnung(b,s.wid))_fsBsFotosVon(b,s).forEach(f=>{if(ok(f)&&!drin(f))out.push({f:f,s:s,w:null});});});
-  ((b&&Array.isArray(b.fotos))?b.fotos:[]).forEach(f=>{if(ok(f)&&!drin(f))out.push({f:f,s:null,w:null});});
+  folge.forEach(s=>{if(!_fsBsWohnung(b,s.wid))nimm(out,s,s,null);});
+  ((b&&Array.isArray(b.fotos))?b.fotos:[]).forEach(f=>{if(ok(f)&&!da.has(f)){da.add(f);out.push({f:f,s:null,w:null});}});
   out.forEach((x,i)=>{x.nr=i+1;});
   return out;
+}
+/* F129: für welchen Tag und welche Stunde der Wert des Wetterdienstes gilt – „Wert vom 11.12.2026, 09:00 Uhr“ (ältere Protokolle kennen teils nur die Stunde) */
+function _fsBsWetterWert(k){
+  const tag=_fsBsKurz(k&&k.wetterTag),std=_fsBsKurz(k&&k.wetterStunde);
+  return tag?'Wert vom '+tag+(std?', '+std+' Uhr':''):std?'Wert der Stunde '+std+' Uhr':'';
 }
 /* ── Der Aufbau des PDFs als reine Rechnung (ohne Zeichnen): was steht in welchem Abschnitt. Nur Ausgefülltes. ── */
 function _fsBsAufbau(b,task){
@@ -18053,9 +18088,10 @@ function _fsBsAufbau(b,task){
   const durch=_fsBsKurz(k.durch)+(_fsBsKurz(k.durch)&&_fsBsKurz(k.rolle)?' – '+_fsBsKurz(k.rolle):'');
   const wetter=(typeof _fsWetterKurz==='function')?_fsBsKurz(_fsWetterKurz(k)):'';
   const termin={zeilen:paare([['Datum',b&&b.datum],['Durchgeführt von',durch],[_fsBsKurz(k.wetterAbruf)?'Wetter laut Wetterdienst':'Wetter',wetter]]),tabelle:null,hinweis:'',nach:[]};
-  if(wetter&&_fsBsKurz(k.wetterAbruf))termin.hinweis='Angabe des Wetterdienstes Open-Meteo'+(_fsBsKurz(k.wetterOrt)?' für '+_fsBsKurz(k.wetterOrt):'')+' – laut Wetterdienst, nicht vor Ort gemessen.';
+  termin.wert=(wetter&&_fsBsKurz(k.wetterAbruf))?_fsBsWetterWert(k):''; /* F129: „Wert vom TT.MM.JJJJ, HH:00 Uhr“ – die Stunde steht im PDF */
+  if(wetter&&_fsBsKurz(k.wetterAbruf))termin.hinweis='Angabe des Wetterdienstes Open-Meteo'+(_fsBsKurz(k.wetterOrt)?' für '+_fsBsKurz(k.wetterOrt):'')+(termin.wert?', '+termin.wert:'')+' – laut Wetterdienst, nicht vor Ort gemessen.';
   if(typeof _fsBsAufbauTermin==='function')_fsBsAufbauTermin(b,termin);
-  const fotoText=x=>'Foto '+x.nr+' – '+(x.s?'Stelle '+nrn.get(x.s)+': '+[_fsBsStelleKopf(b,x.s),_fsBsKurz(x.s.ort)].filter(Boolean).join(', '):x.w?_fsBsWohnungName(x.w):'ohne Zuordnung')+(_fsBsKurz(x.f.caption)?(x.s?' – ':': ')+_fsBsKurz(x.f.caption):'');
+  const fotoText=x=>'Foto '+x.nr+' – '+(x.s?'Stelle '+nrn.get(x.s)+': '+[_fsBsStelleKopf(b,x.s),_fsBsKurz(x.s.ort)].filter(Boolean).join(', '):x.sk?'zur Skizze'+((typeof _fsBsSkizzeTitel==='function'&&_fsBsSkizzeTitel(x.sk))?' '+_fsBsSkizzeTitel(x.sk):''):x.w?_fsBsWohnungName(x.w):'ohne Zuordnung')+(_fsBsKurz(x.f.caption)?(x.s?' – ':': ')+_fsBsKurz(x.f.caption):'');
   const stelle=s=>{
     const e={s:s,nr:nrn.get(s),kopf:_fsBsStelleKopf(b,s)||'Stelle',zusatz:[_fsBsKurz(s.ort)].filter(Boolean),text:_fsBsText(s.text).trim(),zeilen:paare([['Zustand',s.zustand],['Größe',s.menge]]),verweise:fotos.filter(x=>x.s===s).map(x=>'Foto '+x.nr)};
     if(typeof _fsBsAufbauStelleAussen==='function')_fsBsAufbauStelleAussen(b,s,e);
@@ -18064,7 +18100,7 @@ function _fsBsAufbau(b,task){
   };
   const bloecke=_fsBsWohnungen(b).map(w=>{
     const direkt=_fsBsStellenVon(b,w.id,'').map(stelle),ber=(typeof _fsBsBereicheVon==='function')?_fsBsBereicheVon(b,w.id):[];
-    const block={w:w,titel:_fsBsWohnungName(w),kopf:paare([['Besichtigung bei',_fsBsBeiText(w)],['Anwesend',_fsBsAnwesendText(w)],['Uhrzeit',_fsBsZeitPdf(w)]]),gruppen:[],extra:[],bemerkung:_fsBsText(w.bemerkung).trim(),skizzen:[],fotos:fotos.filter(x=>x.w===w).map(x=>({f:x.f,nr:x.nr,text:fotoText(x)}))};
+    const block={w:w,titel:_fsBsWohnungName(w),kopf:paare([['Besichtigung bei',_fsBsBeiText(w)],['Anwesend',_fsBsAnwesendText(w)],['Uhrzeit',_fsBsZeitPdf(w)]]),gruppen:[],extra:[],bemerkung:_fsBsText(w.bemerkung).trim(),skizzen:[],fotos:fotos.filter(x=>x.w===w&&!x.sk).map(x=>({f:x.f,nr:x.nr,text:fotoText(x)})),skizzenFotos:fotos.filter(x=>x.w===w&&x.sk).map(x=>({f:x.f,nr:x.nr,text:fotoText(x),sk:x.sk}))};
     if(direkt.length)block.gruppen.push({titel:w.art==='aussen'?'Feststellungen außen':(ber.length?'Feststellungen innen':'Feststellungen'),material:'',stellen:direkt});
     if(typeof _fsBsAufbauBlockAussen==='function')_fsBsAufbauBlockAussen(b,w,block,stelle);
     if(typeof _fsBsAufbauBlockMess==='function')_fsBsAufbauBlockMess(b,w,block);
@@ -18279,7 +18315,7 @@ function _fsBsHilfe(bericht){
   const absatz=[
     ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte. Dann je Wohnung „＋ Wohnung anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann. In der Wohnung legst du mit „＋ Stelle“ an, was du siehst.'],
     ['Eine Stelle','Raum und Bauteil antippen, kurz schreiben, was du siehst, dazu Zustand, Größe und Fotos. Die Nummern laufen über alle Wohnungen durch und gelten überall – im Text und am Foto.'],
-    ['Nur Feststellungen','Schreib, was du siehst und misst – keine Ursache, keine Empfehlung. Was der Auftraggeber erzählt, gehört in „Vorgeschichte laut Auftraggeber“.'],
+    ['Nur Feststellungen','Schreib, was du siehst und misst – keine Ursache, keine Empfehlung. Was der Auftraggeber erzählt, gehört in „Vorgeschichte laut Auftraggeber“ – dort steht beim Anlegen schon der Text aus der Karte als Vorschlag: bitte durchlesen, er steht im PDF.'],
     ['Fotos','Fotos hängst du an die Stelle oder an die Wohnung. Ins PDF kommen nur Fotos mit grünem Haken – bei „Alle Fotos“ antippen.'],
     ['Auf und zu','Tipp auf eine Überschrift klappt den Kasten auf oder zu. „⏶ alles zu“ räumt auf. Es ist immer nur eine Stelle offen.'],
     ['PDF','Das PDF erstellst du am PC. „👁 Vorschau“ zeigt überall, wie es aussehen wird – ins PDF kommt nur, was ausgefüllt ist.']
@@ -18337,31 +18373,31 @@ function _fsBsTeilTermin(ui,body){
   rr.appendChild(rk('✎ eigene','eigene',false,()=>{const e=_fsEingabe('Deine Bezeichnung (steht im PDF hinter dem Namen):',eigen?rolle:'',b);if(e===null)return;const v=_fsBsKurz(e).slice(0,40);if(v)rolleSetzen(v);}));
   inn.appendChild(ui.zeile('als',rr));
   inn.appendChild(ui.klein('Die Bezeichnung merkt sich dieses Gerät für das nächste Protokoll.'));
-  /* Wetter: vom Wetterdienst holen oder von Hand eintragen. Wer von Hand ändert, löst den Vermerk „laut Wetterdienst“. */
-  const vonHand=()=>{['wetterQuelle','wetterAbruf','wetterStunde','wetterOrt','wetterOrtArt','wetterTag'].forEach(x=>{if(k[x])k[x]='';});vermerk.textContent='';};
-  const vermerk=ui.klein((typeof _fsBgWetterQuelle==='function'&&_fsBgWetterQuelle(k))||'','data-fs-bs-wettervermerk');
-  inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;','Wetter am Termin'));
-  inn.appendChild(ui.reihe(ui.knopf('🌐 Wetterdienst','data-fs-bs-wetter','',()=>{
-    const holeW=(typeof _fsWetterHolen==='function')?_fsWetterHolen:null; /* über die Referenz, wie die anderen Formulare */
-    if(!holeW){toast('Der Wetterdienst ist hier nicht verfügbar','error');return;}
-    holeW(b,()=>ui.neu(),{datum:_fsBsKurz(b.datum),uhr:''});
-    if(typeof _fsBsWetterTageHolen==='function')_fsBsWetterTageHolen(ui,true); /* die Tage davor gleich mit – ohne eigene Meldung */
-  })));
-  inn.appendChild(ui.zeile('Wetter',ui.eingabe(k,'wetter','z. B. bedeckt, trocken','wetter',vonHand)));
-  inn.appendChild(ui.zeile('Außentemperatur °C',ui.eingabe(k,'aussenT','°C','aussenT',vonHand)));
-  inn.appendChild(ui.zeile('Luftfeuchte außen %',ui.eingabe(k,'aussenRf','% r. F.','aussenRf',vonHand)));
-  inn.appendChild(ui.zeile('Letzter Regen',ui.eingabe(k,'letzterRegen','z. B. gestern','letzterRegen',vonHand)));
-  inn.appendChild(vermerk);
+  /* F129: das Wetter steht im eigenen Kasten „🌤 Wetter“ (am Anfang zu); dahinter wie bisher „📏 Selbst gemessen – außen“ */
+  if(typeof _fsBsTeilWetter==='function')_fsBsTeilWetter(ui,inn);
   if(typeof _fsBsTeilTerminMess==='function')_fsBsTeilTerminMess(ui,inn);
 }
-/* ── Kasten „Vorgeschichte laut Auftraggeber“ ── */
+/* ── Kasten „Vorgeschichte laut Auftraggeber“ ──
+   F129: Beim Anlegen steht hier als Vorschlag der Text aus dem Feld „Beschreibung & Anweisungen“ der Karte. Solange er unverändert ist, sagt das der
+   Vermerk darunter (und die Liste vor dem PDF). „↻ aus der Karte holen“ holt ihn erneut – steht schon anderer Text da, erst nach Rückfrage. */
 function _fsBsTeilVorgeschichte(ui,body){
-  const k=ui.bericht.kopf;
+  const b=ui.bericht,k=b.kopf;
   const ka=ui.kasten('Vorgeschichte laut Auftraggeber','vor',_fsBsKurz(k.vorgeschichte));
   body.appendChild(ka.k);const inn=ka.inn;if(!inn)return;
   inn.appendChild(ui.klein('Was dir erzählt wurde – nicht selbst festgestellt. Steht im PDF unter genau dieser Überschrift.'));
-  const f=ui.textfeld(k,'vorgeschichte','z. B. seit wann, was wurde schon gemacht','vorgeschichte',4);
+  const vermerk=ui.klein('','data-fs-bs-vorgeschichte-karte');vermerk.style.fontWeight='700';
+  const vermerkNeu=()=>{vermerk.textContent=_fsBsVorgeschichteWieKarte(b)?'↑ aus der Karte – bitte durchlesen, steht im PDF':'';};
+  const f=ui.textfeld(k,'vorgeschichte','z. B. seit wann, was wurde schon gemacht','vorgeschichte',4,vermerkNeu);
   inn.appendChild(f);
+  vermerkNeu();inn.appendChild(vermerk);
+  inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte holen','data-fs-bs-vorgeschichte-holen','',()=>{
+    const neu=_fsBsVorgeschichteAusKarte(ui.karte()),alt=_fsBsText(k.vorgeschichte).trim();
+    if(!neu){toast('In der Karte steht unter „Beschreibung & Anweisungen“ kein Text','info',4000);return;}
+    if(_fsBsKurz(alt)===_fsBsKurz(neu)){if(k.vorgeschichteKarte!==neu){k.vorgeschichteKarte=neu;scheduleSave();ui.neu();}toast('Der Text aus der Karte steht schon da','info',3500);return;}
+    if(alt&&!_fsFrage('Den Text hier durch den Text aus der Karte ersetzen? Was jetzt da steht, geht verloren.',b))return;
+    k.vorgeschichte=neu;k.vorgeschichteKarte=neu;scheduleSave();ui.neu();
+    toast('Text aus der Karte geholt – bitte durchlesen','info',3500);
+  })));
   if(typeof _fsBsSchreibhilfe==='function')_fsBsSchreibhilfe(ui,inn,f,'vorgeschichte');
 }
 /* ── Kasten „Alle Fotos“ – das Gitter der App (aufnehmen, ✓ fürs PDF, Beschriftung) ── */
@@ -18413,24 +18449,59 @@ function _fsBsBeiWahl(t){
   const l=(typeof _fsVbKontakte==='function')?_fsVbKontakte(t):[];
   return l.filter(k=>(typeof _fsVbBeiPerson==='function')?_fsVbBeiPerson(k):true).map(k=>({name:_fsBsKurz(k.name),ist:k.rk==='mieter'?'Mieter':k.rk==='eigentuemer'?'Eigentümer':'nicht erfragt'})).filter(k=>k.name);
 }
-/* Wer dabei gewesen sein kann: alle Kontakte der Karte („Name – Rolle“), du selbst und wer in dieser Wohnung schon eingetragen ist */
+/* Wer dabei gewesen sein kann: die Kontakte der Karte, du selbst und wer in diesem Block schon eingetragen ist.
+   F129 – eigene Fassung dieses Formulars (der Helfer der älteren Formulare wird nur für die festen Rollen-Wörter BENUTZT, nicht verändert):
+   · Hausverwaltung und Auftraggeber: steht in der Karte eine „Person bei der Firma“ (kontakt.ansprechpartner), steht DIE auf dem Knopf –
+     „Name – Vertreter Hausverwaltung“ bzw. „Name – Vertreter Auftraggeber“.
+   · Ohne Person bleibt der Firmen-Knopf, wie er war. Er trägt firma:true: beim Antippen fragt das Formular, wer für die Firma da war (_fsBsFirmaAnwesend).
+   · Eine frei geschriebene Rolle der Karte steht so da, wie sie dort geschrieben ist. */
+function _fsBsVertreterWort(rolle){const r=_fsBsKurz(rolle);return r==='hausverwaltung'?'Vertreter Hausverwaltung':r==='ag'?'Vertreter Auftraggeber':'';}
+const FS_BS_KARTE_ROLLEN=['ag','mieter','eigentuemer','hausverwaltung','privatkunde','subunternehmer','handwerker','sonstiges'];
+function _fsBsKontaktRolleWort(k){
+  const fest=(typeof _fsKontaktRolleW==='function')?_fsBsKurz(_fsKontaktRolleW(k)):'';
+  if(fest)return fest;
+  const r=_fsBsKurz(k&&k.rolle);
+  return (r&&FS_BS_KARTE_ROLLEN.indexOf(r.toLowerCase())<0)?r:'';
+}
 function _fsBsAnwesendWahl(b,t,w){
-  const out=[],da=n=>out.some(x=>x.name.toLowerCase()===n.toLowerCase()),dazu=(n,r)=>{n=_fsBsKurz(n);if(n&&!da(n))out.push({name:n,rolle:_fsBsKurz(r)});};
-  ((typeof _fsAnwesendWahl==='function')?_fsAnwesendWahl(t,''):[]).forEach(p=>dazu(p.name,p.rolle));
+  const out=[],da=n=>out.some(x=>x.name.toLowerCase()===n.toLowerCase());
+  const dazu=(n,r,mehr)=>{n=_fsBsKurz(n);if(n&&!da(n))out.push(Object.assign({name:n,rolle:_fsBsKurz(r)},mehr||{}));};
+  ((t&&Array.isArray(t.kontakte))?t.kontakte:[]).forEach(k=>{
+    if(!k||typeof k!=='object')return;
+    const firma=_fsBsKurz(k.name||k.firma),vertreter=_fsBsVertreterWort(k.rolle),person=_fsBsKurz(k.ansprechpartner);
+    if(vertreter&&person)dazu(person,vertreter);
+    else if(firma)dazu(firma,_fsBsKontaktRolleWort(k),vertreter?{firma:true,vertreter:vertreter,kontakt:k}:null);
+  });
   dazu(b&&b.kopf&&b.kopf.durch,(b&&b.kopf&&_fsBsKurz(b.kopf.rolle))||_fsBsRolle());
   ((w&&Array.isArray(w.anwesend))?w.anwesend:[]).forEach(p=>dazu(p.name,p.rolle));
   return out;
 }
-/* Fenster „Wohnung anlegen“ / „Wohnung ändern“ – gearbeitet wird an einer Kopie; erst der Knopf unten übernimmt */
+/* F129: Runde Knöpfe wie ui.wahl, dazu „✎ anderes“ für ein eigenes Wort. Ein eigenes (oder aus einer früheren Fassung stammendes) Wort steht als
+   eigener, gewählter Knopf da – antippen nimmt es zurück. */
+function _fsBsWahlFrei(ui,obj,key,optionen,name,frage,danach){
+  const jetzt=_fsBsKurz(obj[key]),eigen=!!jetzt&&optionen.indexOf(jetzt)<0,alle=eigen?optionen.concat([jetzt]):optionen.slice();
+  const r=ui.wahl(obj,key,alle,name,danach);
+  r.appendChild(ui.knopf('✎ anderes',['data-fs-bs-frei',name],'border-radius:20px;',()=>{
+    const v=_fsEingabe(frage,eigen?jetzt:'',ui.bericht);if(v===null)return;
+    const wort=_fsBsKurz(v).slice(0,60);if(!wort)return;
+    obj[key]=wort;scheduleSave();if(typeof danach==='function')danach(wort);else ui.neu();
+  }));
+  return r;
+}
+/* Fenster „Wohnung anlegen“ / „Wohnung ändern“ – gearbeitet wird an einer Kopie; erst der Knopf unten übernimmt.
+   F129: Für den Block „Außen allgemein“ (reine Außenbesichtigung) zeigt dasselbe Fenster nur „Anwesend“ – ohne „Welche Wohnung?“, ohne „Besichtigung bei“
+   und ohne Uhrzeit (die steht im Block selbst). */
 function _fsBsWohnungFenster(ui,vorhanden,vorgabe){
-  const b=ui.bericht,t=ui.karte(),neuAnlage=!vorhanden;
+  const b=ui.bericht,t=ui.karte(),neuAnlage=!vorhanden,nurAnwesend=!!vorhanden&&vorhanden.art==='aussen';
   const e=neuAnlage?_fsBsWohnungLeer('wohnung'):JSON.parse(JSON.stringify(vorhanden));
   if(neuAnlage){
     _fsBsAnwesendDazu(e,b.kopf.durch,_fsBsKurz(b.kopf.rolle)||_fsBsRolle());
     if(vorgabe&&_fsBsKurz(vorgabe.geschoss))e.geschoss=_fsBsKurz(vorgabe.geschoss); /* z. B. „Raum darüber“: das Geschoss darüber ist vorgeschlagen */
   }
-  return _fsBsFenster(b,neuAnlage?'＋ Wohnung anlegen':'✎ Wohnung ändern',(inhalt,zu,neu)=>{
+  return _fsBsFenster(b,nurAnwesend?'✎ Personen – Außen allgemein':neuAnlage?'＋ Wohnung anlegen':'✎ Wohnung ändern',(inhalt,zu,neu)=>{
     const titel=x=>ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:12px 0 6px;color:var(--fs-hfa,'+FS_FARBE+');',x);
+    const wahlK=(text,wert,an,fn)=>{const x=ui.knopf(text,['data-wert',wert],'border-radius:20px;'+(an?ui.HAUPT:''),fn);x.setAttribute('data-an',an?'1':'0');return x;};
+    if(!nurAnwesend){
     /* Welche Wohnung */
     inhalt.appendChild(titel('Welche Wohnung?'));
     const g=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');
@@ -18445,7 +18516,6 @@ function _fsBsWohnungFenster(ui,vorhanden,vorgabe){
     /* Besichtigung bei */
     inhalt.appendChild(titel('Besichtigung bei'));
     const bei=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');bei.setAttribute('data-fs-bs-wahl','bei');
-    const wahlK=(text,wert,an,fn)=>{const x=ui.knopf(text,['data-wert',wert],'border-radius:20px;'+(an?ui.HAUPT:''),fn);x.setAttribute('data-an',an?'1':'0');return x;};
     const beiSetzen=(name,ist)=>{
       const alt=_fsBsKurz(e.bei);if(alt)_fsBsAnwesendWeg(e,alt);
       e.beiNiemand=false;e.bei=name;e.beiIst=name?ist:'';
@@ -18462,39 +18532,47 @@ function _fsBsWohnungFenster(ui,vorhanden,vorgabe){
       inhalt.appendChild(ui.el('div',ui.KLEIN+'margin:8px 0 4px;','… ist'));
       inhalt.appendChild(ui.wahl(e,'beiIst',FS_BS_BEI_IST,'beiIst',neu));
     }
+    }
     /* Anwesend */
     inhalt.appendChild(titel('Anwesend'));
     const anw=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');anw.setAttribute('data-fs-bs-wahl','anwesend');
     _fsBsAnwesendWahl(b,t,e).forEach(p=>{
       const an=_fsBsAnwesendHat(e,p.name);
-      anw.appendChild(wahlK(p.name+(p.rolle?' – '+p.rolle:''),p.name,an,()=>{if(an)_fsBsAnwesendWeg(e,p.name);else _fsBsAnwesendDazu(e,p.name,p.rolle);neu();}));
+      anw.appendChild(wahlK(p.name+(p.rolle?' – '+p.rolle:''),p.name,an,()=>{
+        if(an){_fsBsAnwesendWeg(e,p.name);neu();return;}
+        if(p.firma&&typeof _fsBsFirmaAnwesend==='function'){_fsBsFirmaAnwesend(ui,e,p,neu);return;} /* F129: „Wer war für die Firma da?“ */
+        _fsBsAnwesendDazu(e,p.name,p.rolle);neu();
+      }));
     });
     anw.appendChild(wahlK('＋ Person','+',false,()=>{
       const v=_fsEingabe('Name der Person:','',b);if(v===null)return;const n=_fsBsKurz(v).slice(0,80);if(!n)return;
-      const r=_fsEingabe('Rolle (z. B. Hausmeister, Verwalter) – darf leer bleiben:','',b);
+      const r=_fsEingabe('Bezeichnung (z. B. Hausmeister, Verwalter) – darf leer bleiben:','',b);
       const rolle=(r===null)?'':_fsBsKurz(r).slice(0,40);
       if(_fsBsAnwesendDazu(e,n,rolle)&&typeof _fsBsPersonNeu==='function')_fsBsPersonNeu(ui,n,rolle);
       neu();
     }));
     inhalt.appendChild(anw);
     inhalt.appendChild(ui.klein('Blau = steht im PDF. Antippen nimmt eine Person wieder heraus.'));
+    if(!nurAnwesend){
     /* Uhrzeit */
     inhalt.appendChild(titel('Uhrzeit'));
     const von=ui.eingabe(e,'von','von, z. B. 08:30','wvon');von.style.maxWidth='170px';
     if(typeof _fsUhrFeld==='function')_fsUhrFeld(von,v=>{e.von=v;});
     inhalt.appendChild(ui.reihe(von,ui.knopf('📍 jetzt','data-fs-bs-wvon-jetzt','',()=>{e.von=_fsBsJetzt().uhr;neu();})));
+    }
     /* Übernehmen */
     const ok=ui.knopf(neuAnlage?'Wohnung anlegen':'Übernehmen','data-fs-bs-wohnung-ok',ui.HAUPT+'flex:1 1 180px;min-height:var(--fsh44,44px);',()=>{
-      if(!_fsBsKurz(e.geschoss)&&!_fsBsKurz(e.nameFrei)&&!_fsBsKurz(e.nr)&&!_fsBsKurz(e.lage)){toast('Bitte ein Geschoss wählen oder einen eigenen Namen geben','error',4500);return;}
+      if(!nurAnwesend&&!_fsBsKurz(e.geschoss)&&!_fsBsKurz(e.nameFrei)&&!_fsBsKurz(e.nr)&&!_fsBsKurz(e.lage)){toast('Bitte ein Geschoss wählen oder einen eigenen Namen geben','error',4500);return;}
       e.von=_fsBsUhrText(e.von)||_fsBsKurz(e.von);
       if(neuAnlage){b.bs.wohnungen.push(e);ui.auf['w:'+e.id]=true;ui.letzteWohnung=e.id;}
+      else if(nurAnwesend)vorhanden.anwesend=e.anwesend; /* nur die Personen – Uhrzeit und alles andere des Blocks bleiben unberührt */
       else Object.keys(e).forEach(k=>{vorhanden[k]=e[k];});
       scheduleSave();zu();ui.neu();
     });
     const ab=ui.knopf('Abbrechen','data-fs-bs-wohnung-ab','min-height:var(--fsh44,44px);',()=>zu());
     const fuss=ui.reihe(ok,ab);fuss.style.marginTop='16px';
     inhalt.appendChild(fuss);
-  },{name:'wohnung'});
+  },{name:nurAnwesend?'personen':'wohnung'});
 }
 /* Neue Stelle in einem Block (bid = Außenbereich, leer = direkt im Block); sie ist danach die eine offene Stelle */
 function _fsBsStelleNeu(ui,wid,bid){
@@ -18527,6 +18605,7 @@ function _fsBsWohnungLoeschen(ui,w){
   if(Array.isArray(b.bs.umgebung))b.bs.umgebung=b.bs.umgebung.filter(u=>u&&u.wid!==w.id);
   if(Array.isArray(b.bs.skizzen)&&typeof _fsBsSkizzeWeg==='function')b.bs.skizzen.filter(k=>k&&k.wid===w.id).forEach(k=>_fsBsSkizzeWeg(b,k));
   b.bs.wohnungen=b.bs.wohnungen.filter(x=>x!==w);
+  if(typeof _fsBsBezugAufraeumen==='function')_fsBsBezugAufraeumen(b);
   scheduleSave();ui.neu();
   return true;
 }
@@ -18568,9 +18647,11 @@ function _fsBsTeilWohnung(ui,body,w,nrn){
   };
   const v=uhr('von','von','📍 jetzt','data-fs-bs-von-jetzt'),e=uhr('bis','bis','🏁 jetzt','data-fs-bs-bis-jetzt');
   inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'von'),v[0],v[1],ui.el('span',ui.KLEIN,'bis'),e[0],e[1]));
-  if(!aussen){
+  {
+    /* F129: „✎ Personen“ auch im Block „Außen allgemein“ – dort nur „Anwesend“ (reine Außenbesichtigung) */
     const wer=[_fsBsBeiText(w)?'Besichtigung bei: '+_fsBsBeiText(w):'',_fsBsAnwesendText(w)?'Anwesend: '+_fsBsAnwesendText(w):''].filter(Boolean).join(' · ');
-    inn.appendChild(ui.reihe(ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,wer||'Noch niemand eingetragen.'),ui.knopf('✎ Personen','data-fs-bs-personen','',()=>_fsBsWohnungFenster(ui,w))));
+    const wz=ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,wer||'Noch niemand eingetragen.');wz.setAttribute('data-fs-bs-wer',w.id);
+    inn.appendChild(ui.reihe(wz,ui.knopf('✎ Personen','data-fs-bs-personen','',()=>_fsBsWohnungFenster(ui,w))));
   }
   if(typeof _fsBsTeilRaumklima==='function')_fsBsTeilRaumklima(ui,inn,w);
   /* Stellen direkt im Block */
@@ -18626,11 +18707,13 @@ function _fsBsTeilStelle(ui,box,s,nr){
   inn.appendChild(was);
   if(typeof _fsBsSchreibhilfe==='function')_fsBsSchreibhilfe(ui,inn,was,'stelle',s);
   inn.appendChild(kopfz('Zustand'));
-  inn.appendChild(ui.wahl(s,'zustand',FS_BS_ZUSTAND,'zustand'));
+  if(aussen)inn.appendChild(_fsBsWahlFrei(ui,s,'zustand',FS_BS_ZUSTAND_AUSSEN,'zustand','Zustand – eigenes Wort:')); /* F129: außen andere Wörter und „✎ anderes“ */
+  else inn.appendChild(ui.wahl(s,'zustand',(_fsBsKurz(s.zustand)&&FS_BS_ZUSTAND.indexOf(_fsBsKurz(s.zustand))<0)?FS_BS_ZUSTAND.concat([_fsBsKurz(s.zustand)]):FS_BS_ZUSTAND,'zustand'));
   inn.appendChild(kopfz('Menge / Größe'));
   inn.appendChild(ui.eingabe(s,'menge','z. B. Fleck ca. 30 × 40 cm','menge',zeileNeu));
   if(typeof _fsBsTeilStelleLage==='function')_fsBsTeilStelleLage(ui,inn,s,nr);
   if(typeof _fsBsTeilStelleMess==='function')_fsBsTeilStelleMess(ui,inn,s,nr);
+  if(typeof _fsBsTeilStelleBereich==='function')_fsBsTeilStelleBereich(ui,inn,s,nr); /* F129: „↕ Anderer Gebäudebereich“ – hinter der Feuchtemessung */
   inn.appendChild(kopfz('Fotos'));
   inn.appendChild(ui.fotoLeiste(s,'Stelle '+nr+(_fsBsStelleKopf(b,s)?': '+_fsBsStelleKopf(b,s):''),'Foto zur Stelle'));
   const fuss=ui.reihe(ui.knopf('✓ fertig','data-fs-bs-stelle-fertig',ui.HAUPT,()=>{ui.stelleAuf='';ui.neu();}),
@@ -18797,7 +18880,9 @@ async function _fsBsPdf(bericht,task){
 /* ── F126: Außen – Außenbereiche mit Material, Außen-Stellen, Abstände und Bezug, Umgebung abgehen ──
    bs.bereiche[{id, wid, name, art, liegt, eindeckung[], entw[], rinneStoff, rinneGroesse, ablaufGroesse, drauf[{t, n}]}] – Außenbereiche eines Blocks.
    bs.umgebung[{id, wid, text, status 'ok'|'auff'|'nicht'|'', grund}] – nur Zeilen, die angetippt oder selbst angelegt wurden.
-   Stelle zusätzlich: abstaende[{zu, m}], bezug{art, sid}, pin{lat, lon}|null (Luftbild), skz{k, x, y}|null (Skizze).
+   Stelle zusätzlich: abstaende[{zu, m}], bezug{art, sid, zu, bereich}, pin{lat, lon}|null (Luftbild), skz{k, x, y}|null (Skizze).
+   F129 – bezug ist der Kasten „↕ Anderer Gebäudebereich“: art = die Richtung · zu = 'w:<id>' (Wohnung dieses Protokolls) oder 'r:<id>' (Außenbereich
+   dieses Protokolls) – gedruckt wird der HEUTIGE Name · bereich = festes oder eigenes Wort (nur ohne zu) · sid = freiwillig „genau diese Stelle“.
    Alles hier ist Feststellung: Material und Umgebung stehen im PDF, aber ohne Wertung. */
 const FS_BS_BEREICH_ARTEN=['Steildach','Flachdach','Terrasse/Balkon','Gaube'];
 const FS_BS_BEREICH_LIEGT=['Steildach','Flachdach','Gaube','eigenständig'];
@@ -18813,6 +18898,7 @@ const FS_BS_IM_DACH=['Dachbalkon (Dacheinschnitt)','Dachfenster','Dachausstieg',
 const FS_BS_MEHRZAHL={'Lichtkuppel':'Lichtkuppeln','Dachterrasse':'Dachterrassen','Dachausstieg':'Dachausstiege','Lüfter/Entlüftung':'Lüfter/Entlüftungen','Notüberlauf':'Notüberläufe','Solar/PV':'Solar/PV-Anlagen','Klimagerät':'Klimageräte','Blitzschutz':'Blitzschutz-Anlagen',
   'Dachfenster':'Dachfenster','Schornstein':'Schornsteine','Dachbalkon (Dacheinschnitt)':'Dachbalkone (Dacheinschnitt)','Gaube':'Gauben','Antenne/Sat':'Antennen/Sat','Schneefang':'Schneefänge'};
 const FS_BS_BEZUG=['liegt über','liegt unter','liegt neben','gegenüber'];
+const FS_BS_GEBAEUDEBEREICH=['Wohnung','Balkon','Terrasse','Loggia','Dach','Keller','Treppenhaus','Fassade'];
 const FS_BS_ABSTAND_FLAECHE=['Fensterwand','Außenwand','Innenwand','Tür'];
 const FS_BS_ABSTAND_WAND=['Decke','Boden','Ecke','Fenster','Tür'];
 const FS_BS_ABSTAND_WORT={'Fensterwand':'von der Fensterwand','Außenwand':'von der Außenwand','Innenwand':'von der Innenwand','Tür':'von der Tür','Decke':'von der Decke','Boden':'vom Boden','Ecke':'von der Ecke','Fenster':'vom Fenster'};
@@ -18851,7 +18937,8 @@ function _fsBsAussenDaten(b){
     if(x.bid&&!s.bereiche.some(r=>r.id===x.bid&&r.wid===x.wid))x.bid=''; /* Bereich gibt es nicht mehr: die Stelle bleibt, direkt im Block */
     x.abstaende=liste(x.abstaende).map(a=>({zu:_fsBsKurz(a.zu),m:_fsBsKurz(a.m)})).slice(0,2);
     const z=(x.bezug&&typeof x.bezug==='object'&&!Array.isArray(x.bezug))?x.bezug:{};
-    x.bezug={art:FS_BS_BEZUG.indexOf(z.art)>=0?z.art:'',sid:_fsBsText(z.sid)};
+    const zu=_fsBsText(z.zu),zuDa=(zu.slice(0,2)==='w:'&&(Array.isArray(s.wohnungen)?s.wohnungen:[]).some(w=>w&&w.id===zu.slice(2)))||(zu.slice(0,2)==='r:'&&s.bereiche.some(r=>r.id===zu.slice(2)));
+    x.bezug={art:FS_BS_BEZUG.indexOf(z.art)>=0?z.art:'',sid:_fsBsText(z.sid),zu:zuDa?zu:'',bereich:zuDa?'':_fsBsKurz(z.bereich).slice(0,60)};
     if(_fsBsPinGesetzt(x)){x.pin.lat=+x.pin.lat;x.pin.lon=+x.pin.lon;}else x.pin=null;
     if(!(typeof _fsAsMarkeOk==='function'&&_fsAsMarkeOk(x)))x.skz=null;
   });
@@ -18945,19 +19032,54 @@ function _fsBsBezugZiel(b,s){
   const ziel=_fsBsStellen(b).find(x=>x&&x.id===z.sid);
   return (ziel&&ziel!==s)?ziel:null;
 }
-/* „liegt über Stelle 1 (Wohnung 3. OG)“ – der Block steht nur dabei, wenn es ein anderer ist */
+/* F129: Der Gebäudebereich als Wort – Wohnung oder Außenbereich dieses Protokolls (mit dem heutigen Namen) oder das feste/eigene Wort */
+function _fsBsBezugBereich(b,s){
+  const z=(s&&s.bezug)||{},zu=_fsBsText(z.zu);
+  if(zu.slice(0,2)==='w:'){const w=_fsBsWohnung(b,zu.slice(2));return (w&&w.art!=='aussen')?_fsBsWohnungName(w):'';}
+  if(zu.slice(0,2)==='r:')return _fsBsBereichName(_fsBsBereich(b,zu.slice(2)));
+  return _fsBsKurz(z.bereich);
+}
+/* Was zur Wahl steht: die Wohnungen und Außenbereiche, die es im Protokoll schon gibt – ohne den Block bzw. Bereich, in dem die Stelle selbst liegt */
+function _fsBsBezugBereichWahl(b,s){
+  const out=[];
+  _fsBsWohnungen(b).forEach(w=>{
+    if(!w)return;
+    if(w.art!=='aussen'&&!(w.id===s.wid&&!_fsBsKurz(s.bid))){const n=_fsBsWohnungName(w);if(n)out.push({zu:'w:'+w.id,text:n});}
+    _fsBsBereicheVon(b,w.id).forEach(r=>{if(r.id!==s.bid)out.push({zu:'r:'+r.id,text:_fsBsBereichName(r)});});
+  });
+  return out;
+}
+/* Nur die Lage: „liegt unter: Balkon“ · wie bisher „liegt über Stelle 1 (Wohnung 3. OG)“ – der Block steht nur dabei, wenn es ein
+   anderer ist · beides zusammen „liegt unter: Balkon, Stelle 2“. Ohne Richtung steht nichts da. */
 function _fsBsBezugText(b,s,nrn){
-  const ziel=_fsBsBezugZiel(b,s);if(!ziel)return '';
-  const w=_fsBsWohnung(b,ziel.wid);
-  return s.bezug.art+' Stelle '+(nrn||_fsBsNummern(b)).get(ziel)+((w&&ziel.wid!==s.wid)?' ('+_fsBsWohnungName(w)+')':'');
+  const art=_fsBsKurz(s&&s.bezug&&s.bezug.art);if(!art)return '';
+  const ziel=_fsBsBezugZiel(b,s),bereich=_fsBsBezugBereich(b,s),w=ziel?_fsBsWohnung(b,ziel.wid):null,wn=w?_fsBsWohnungName(w):'';
+  const stelle=ziel?'Stelle '+(nrn||_fsBsNummern(b)).get(ziel)+((wn&&ziel.wid!==s.wid&&wn!==bereich)?' ('+wn+')':''):'';
+  return bereich?art+': '+bereich+(stelle?', '+stelle:''):stelle?art+' '+stelle:'';
 }
 function _fsBsBezugKurz(b,s,nrn){
   const ziel=_fsBsBezugZiel(b,s);
   return ziel?s.bezug.art+' '+_fsBsKreis((nrn||_fsBsNummern(b)).get(ziel)):'';
 }
-/* Eine Stelle wurde gelöscht: Bezüge anderer Stellen auf sie lösen */
+/* Halb ausgefüllt = steht nicht im PDF: Richtung ohne Bereich und ohne Stelle, oder Bereich/Stelle ohne Richtung. Reine Rechnung. */
+function _fsBsBezugHalb(b,s){
+  const z=(s&&s.bezug)||{},art=_fsBsKurz(z.art),etwas=!!_fsBsBezugBereich(b,s)||!!_fsBsStellen(b).find(x=>x&&x!==s&&x.id===_fsBsKurz(z.sid));
+  return art?(etwas?'':'bereich'):(etwas?'richtung':'');
+}
+/* Eine Stelle wurde gelöscht: die Angabe „genau diese Stelle“ anderer Stellen lösen. Richtung und Gebäudebereich bleiben, wenn einer gewählt ist. */
 function _fsBsStelleWeg(b,s){
-  _fsBsStellen(b).forEach(x=>{if(x&&x.bezug&&s&&x.bezug.sid===s.id)x.bezug={art:'',sid:''};});
+  _fsBsStellen(b).forEach(x=>{
+    if(!x||!x.bezug||!s||x.bezug.sid!==s.id)return;
+    x.bezug.sid='';
+    if(!_fsBsBezugBereich(b,x))x.bezug.art='';
+  });
+}
+/* Eine Wohnung oder ein Außenbereich wurde gelöscht: wer darauf zeigte, zeigt auf nichts mehr */
+function _fsBsBezugAufraeumen(b){
+  _fsBsStellen(b).forEach(x=>{
+    const z=x&&x.bezug;if(!z||!_fsBsKurz(z.zu))return;
+    if(!_fsBsBezugBereich(b,x)){z.zu='';if(!_fsBsBezugZiel(b,x))z.art='';}
+  });
 }
 /* ── Umgebung ── */
 function _fsBsUmgKlasse(bt){
@@ -19003,6 +19125,7 @@ function _fsBsAufbauBlockAussen(b,w,block,stelle){
   const u=_fsBsUmgebungZeilen(b,w.id);
   if(u.length)block.extra.push({titel:'Umgebung',zeilen:u,hinweis:''});
   block.skizzen=(typeof _fsBsSkizzenVon==='function')?_fsBsSkizzenVon(b,w.id).filter(k=>!_fsBsSkizzeLeer(b,k)).map(_fsBsSkizzeTitel):[];
+  block.skizzenTeile=(typeof _fsBsSkizzenVon==='function'&&typeof _fsBsSkizzeTeil==='function')?_fsBsSkizzenVon(b,w.id).filter(k=>!_fsBsSkizzeLeer(b,k)).map(k=>_fsBsSkizzeTeil(b,k,block)):[]; /* F129 */
 }
 function _fsBsAufbauEnde(b,bau){
   const pk=(typeof _fsBsLuftbildPunkte==='function')?_fsBsLuftbildPunkte(b):[];
@@ -19076,6 +19199,7 @@ function _fsBsBereichLoeschen(ui,r){
   st.forEach(s=>{if(ui.stelleAuf===s.id)ui.stelleAuf='';_fsBsStelleWeg(b,s);});
   if(typeof _fsBsSkizzeWeg==='function'&&typeof _fsBsSkizzen==='function')_fsBsSkizzen(b).filter(k=>k&&k.bid===r.id).forEach(k=>_fsBsSkizzeWeg(b,k));
   b.bs.bereiche=b.bs.bereiche.filter(x=>x!==r);
+  _fsBsBezugAufraeumen(b);
   scheduleSave();ui.neu();
   return true;
 }
@@ -19164,7 +19288,7 @@ function _fsBsTeilStelleAussen(ui,inn,s,nr,zeileNeu){
     inn.appendChild(ui.liste(s,'wasGenau',_fsBsWasGenauWahl(r?r.art:''),'wasGenau'));
   }
 }
-/* Unter „Menge / Größe“: Luftbild und Skizze, dazu – zugeklappt – Abstände und der Bezug zu einer anderen Stelle */
+/* Unter „Menge / Größe“: Luftbild und Skizze, dazu – zugeklappt – die Abstände. (F129: der Bezug steht als „↕ Anderer Gebäudebereich“ hinter der Feuchtemessung.) */
 function _fsBsTeilStelleLage(ui,inn,s,nr){
   const b=ui.bericht,nrn=_fsBsNummern(b),pin=_fsBsPinGesetzt(s);
   const sk=(typeof _fsBsSkizzeVonStelle==='function')?_fsBsSkizzeVonStelle(b,s):null;
@@ -19186,24 +19310,53 @@ function _fsBsTeilStelleLage(ui,inn,s,nr){
       ka.inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'Abstand zu'),z,ui.el('span',ui.KLEIN,'ca.'),m,ui.el('span',ui.KLEIN,'m')));
     });
   }
-  if(!s.bezug||typeof s.bezug!=='object')s.bezug={art:'',sid:''};
-  const bz=s.bezug,kb=ui.kasten('↕ Bezug zu einer anderen Stelle','bz:'+s.id,_fsBsBezugText(b,s,nrn));kb.k.style.margin='8px 0 0';
+}
+/* F129 – Kasten „↕ Anderer Gebäudebereich“, hinter „📏 Feuchte gemessen“. Erst die Richtung, dann der Gebäudebereich als Knöpfe:
+   (1) Wohnungen und Außenbereiche dieses Protokolls · (2) feste Wörter · (3) „✎ anderes“. Dazu – freiwillig – „genau diese Stelle“.
+   ⛔ Nur die Lage. Kein Wort darüber, ob die Stellen etwas miteinander zu tun haben – das wäre eine Bewertung. */
+function _fsBsTeilStelleBereich(ui,inn,s,nr){
+  const b=ui.bericht,nrn=_fsBsNummern(b);
+  if(!s.bezug||typeof s.bezug!=='object')s.bezug={art:'',sid:'',zu:'',bereich:''};
+  const bz=s.bezug,kb=ui.kasten('↕ Anderer Gebäudebereich','bz:'+s.id,_fsBsBezugText(b,s,nrn));kb.k.style.margin='8px 0 0';
   inn.appendChild(kb.k);
-  if(kb.inn){
-    kb.inn.appendChild(ui.klein('Reine Lage, keine Ursache. Im PDF steht z. B. „liegt über Stelle 1“ – mit dem Namen der Wohnung, wenn es eine andere ist.'));
-    kb.inn.appendChild(ui.wahl(bz,'art',FS_BS_BEZUG,'bezugArt'));
-    const andere=_fsBsReihenfolge(b).filter(x=>x!==s);
-    if(!andere.length)kb.inn.appendChild(ui.klein('Es gibt noch keine andere Stelle.'));
-    else{
-      const sel=ui.el('select',ui.FELD+'margin-top:8px;');sel.setAttribute('data-fs-bs-liste','bezugStelle');sel.setAttribute('aria-label','Stelle, auf die sich der Bezug richtet');
-      [null].concat(andere).forEach(x=>{
-        const op=ui.el('option','',x?'Stelle '+nrn.get(x)+' – '+([_fsBsWohnungName(_fsBsWohnung(b,x.wid)),_fsBsStelleKopf(b,x)].filter(Boolean).join(', ')||'ohne Angaben'):'– Stelle wählen –');
-        op.value=x?x.id:'';if(x&&x.id===bz.sid)op.selected=true;sel.appendChild(op);
-      });
-      sel.value=andere.some(x=>x.id===bz.sid)?bz.sid:'';
-      sel.onchange=()=>{bz.sid=_fsBsText(sel.value);scheduleSave();ui.neu();};
-      kb.inn.appendChild(sel);
-    }
+  if(!kb.inn)return;
+  const kopfz=x=>ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;',x);
+  kb.inn.appendChild(ui.klein('Nur die Lage, keine Ursache. Im PDF steht z. B. „liegt unter: Balkon“. Leer = steht nicht im PDF.'));
+  kb.inn.appendChild(kopfz('Diese Stelle …'));
+  kb.inn.appendChild(ui.wahl(bz,'art',FS_BS_BEZUG,'bezugArt'));
+  kb.inn.appendChild(kopfz('… welchem Gebäudebereich?'));
+  const r=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;');r.setAttribute('data-fs-bs-wahl','bezugBereich');
+  const knopf=(text,wert,an,fn)=>{const k=ui.knopf(text,['data-wert',wert],'border-radius:20px;'+(an?ui.HAUPT:''),()=>{fn();scheduleSave();ui.neu();});k.setAttribute('data-an',an?'1':'0');k.setAttribute('aria-pressed',an?'true':'false');r.appendChild(k);};
+  const zuJetzt=_fsBsBezugBereich(b,s)?_fsBsKurz(bz.zu):'',wort=zuJetzt?'':_fsBsKurz(bz.bereich),da=_fsBsBezugBereichWahl(b,s);
+  da.forEach(o=>{const an=zuJetzt===o.zu;knopf(o.text,o.zu,an,()=>{bz.zu=an?'':o.zu;bz.bereich='';});});
+  const feste=FS_BS_GEBAEUDEBEREICH.filter(x=>!da.some(o=>o.text.toLowerCase()===x.toLowerCase()));
+  feste.forEach(x=>{const an=wort===x;knopf(x,x,an,()=>{bz.bereich=an?'':x;bz.zu='';});});
+  const eigen=!!wort&&feste.indexOf(wort)<0;
+  if(eigen)knopf(wort,wort,true,()=>{bz.bereich='';bz.zu='';});
+  const frei=ui.knopf('✎ anderes',['data-fs-bs-frei','bezugBereich'],'border-radius:20px;',()=>{
+    const v=_fsEingabe('Gebäudebereich – eigenes Wort (z. B. Tiefgarage):',eigen?wort:'',b);if(v===null)return;
+    const neuW=_fsBsKurz(v).slice(0,60);if(!neuW)return;
+    bz.bereich=neuW;bz.zu='';scheduleSave();ui.neu();
+  });
+  r.appendChild(frei);
+  kb.inn.appendChild(r);
+  const andere=_fsBsReihenfolge(b).filter(x=>x!==s);
+  if(andere.length){
+    kb.inn.appendChild(kopfz('Genau diese Stelle (freiwillig)'));
+    const sel=ui.el('select',ui.FELD);sel.setAttribute('data-fs-bs-liste','bezugStelle');sel.setAttribute('aria-label','Genau diese Stelle (freiwillig)');
+    [null].concat(andere).forEach(x=>{
+      const op=ui.el('option','',x?'Stelle '+nrn.get(x)+' – '+([_fsBsWohnungName(_fsBsWohnung(b,x.wid)),_fsBsStelleKopf(b,x)].filter(Boolean).join(', ')||'ohne Angaben'):'– keine bestimmte Stelle –');
+      op.value=x?x.id:'';if(x&&x.id===bz.sid)op.selected=true;sel.appendChild(op);
+    });
+    sel.value=andere.some(x=>x.id===bz.sid)?bz.sid:'';
+    sel.onchange=()=>{bz.sid=_fsBsText(sel.value);scheduleSave();ui.neu();};
+    kb.inn.appendChild(sel);
+  }
+  const halb=_fsBsBezugHalb(b,s);
+  if(halb){
+    const w=ui.klein(halb==='richtung'?'⚠ Die Richtung fehlt noch (z. B. „liegt unter“) – ohne sie steht nichts im PDF.':'⚠ Der Gebäudebereich fehlt noch – ohne ihn steht nichts im PDF.');
+    w.setAttribute('data-fs-bs-bezug-halb',halb);w.style.color='var(--orange,#c96a00)';w.style.fontWeight='700';w.style.marginTop='8px';
+    kb.inn.appendChild(w);
   }
 }
 /* Umgebung abgehen – im Block hinter den Stellen. Nur was angetippt ist, wird gespeichert und gedruckt. */
@@ -19261,7 +19414,10 @@ function _fsBsAndereWohnungFrage(ui,w,text){
    Skizze: bs.skizzen[{id, an, typ, aussen, bereich, name, oben, striche, stempel, wid, bid}] – gezeichnet wird im Zeichenfenster der älteren
    Formulare. Damit dort die Nummern der Stellen dieses Protokolls stehen (1, 2, 3 … durchlaufend), bekommt das Zeichenfenster ein
    „Stellvertreter-Protokoll“: je Stelle ein kleines Objekt, das Lage und Beschreibung an die echte Stelle durchreicht. Gespeichert wird nur das Echte.
-   Luftbild: je Stelle ein Pin (pin{lat, lon}); im PDF EIN Bild mit allen Nummern, dazu die Legende. */
+   Luftbild: je Stelle ein Pin (pin{lat, lon}); im PDF EIN Bild mit allen Nummern, dazu die Legende.
+   F129 – je Skizze zusätzlich: zuSehen („Was ist zu sehen?“, steht im PDF unter der Überschrift der Skizze) · fotoRefs[] („📷 Foto zur Skizze“, steht im
+   PDF direkt unter der Skizze) · und die Beschriftung der freien Pins des Zeichenfensters (A, B, C …) steht jetzt als Legende „A = …“ unter der Skizze –
+   im Formular und im PDF. Bis F128 wurde sie nirgends ausgegeben. */
 const FS_BS_SKIZZE_ARTEN=[['raum','Raum – von oben'],['decke','Decke – von unten'],['iwand','Wand innen – von vorn'],['wand','Wand außen – von vorn'],['dach','Dachfläche – von oben']];
 const FS_BS_SKIZZE_MAX=12;
 
@@ -19291,6 +19447,8 @@ function _fsBsSkizzenDaten(b){
     if(!Array.isArray(k.striche))k.striche=[];
     if(!Array.isArray(k.stempel))k.stempel=[];
     k.wid=_fsBsText(k.wid);k.bid=_fsBsText(k.bid);
+    k.zuSehen=_fsBsText(k.zuSehen);
+    if(!Array.isArray(k.fotoRefs))k.fotoRefs=[];
   });
   s.stellen.forEach(x=>{if(x.skz&&!s.skizzen.some(k=>k.id===x.skz.k))x.skz=null;});
 }
@@ -19299,9 +19457,24 @@ function _fsBsSkizzeNeu(b,wid,bid,bereich,art){
   if(b.bs.skizzen.length>=FS_BS_SKIZZE_MAX)return null;
   const a=FS_BS_SKIZZE_ARTEN.some(x=>x[0]===art)?art:'raum',br=_fsBsKurz(bereich).slice(0,40);
   const n=b.bs.skizzen.filter(k=>k&&k.wid===wid&&k.bereich===br&&k.aussen===a).length;
-  const sk={id:_fsBsId('k'),an:true,typ:(a==='wand'||a==='dach')?'aussen':'innen',aussen:a,bereich:br,name:(br||'Skizze')+(n?' '+(n+1):''),oben:'',striche:[],stempel:[],wid:_fsBsText(wid),bid:_fsBsText(bid)};
+  const sk={id:_fsBsId('k'),an:true,typ:(a==='wand'||a==='dach')?'aussen':'innen',aussen:a,bereich:br,name:(br||'Skizze')+(n?' '+(n+1):''),oben:'',striche:[],stempel:[],wid:_fsBsText(wid),bid:_fsBsText(bid),zuSehen:'',fotoRefs:[]};
   b.bs.skizzen.push(sk);
   return sk;
+}
+/* F129: Legende der freien Pins – „A = Text“, ohne Text „A = ohne Text“. Die Pins setzt das Zeichenfenster der älteren Formulare. */
+function _fsBsSkizzeLegende(sk){
+  try{return (typeof _fsSkPinEintraege==='function')?_fsSkPinEintraege(sk).map(e=>e.k+' = '+(_fsBsKurz(e.t)||'ohne Text')):[];}catch(e){return [];}
+}
+/* F129: Welche Skizzen stehen im PDF – je Block, in der Reihenfolge des Drucks. Leere Skizzen fehlen. */
+function _fsBsSkizzenImPdf(b){
+  const out=[];
+  _fsBsWohnungen(b).forEach(w=>{if(w)_fsBsSkizzenVon(b,w.id).forEach(sk=>{if(!_fsBsSkizzeLeer(b,sk))out.push({sk:sk,w:w});});});
+  return out;
+}
+/* F129: Was im PDF zu EINER Skizze steht – reine Rechnung. fotos = die Fotos zur Skizze aus dem Aufbau des Blocks ({f, nr, text, sk}). */
+function _fsBsSkizzeTeil(b,sk,block){
+  return {sk:sk,titel:'Skizze – '+_fsBsSkizzeTitel(sk),zuSehen:_fsBsText(sk&&sk.zuSehen).trim(),legende:_fsBsSkizzeLegende(sk),
+    fotos:((block&&Array.isArray(block.skizzenFotos))?block.skizzenFotos:[]).filter(x=>x&&x.sk===sk)};
 }
 /* Skizze löschen: die Stellen bleiben, nur ihre Lage in dieser Skizze geht */
 function _fsBsSkizzeWeg(b,sk){
@@ -19418,7 +19591,7 @@ function _fsBsTeilSkizzen(ui,inn,w){
   ka.k.style.margin='10px 0 0';ka.k.setAttribute('data-fs-bs-skizzen',w.id);
   inn.appendChild(ka.k);
   const box=ka.inn;if(!box)return;
-  box.appendChild(ui.klein('Nicht maßstäblich. Die Nummern in der Skizze sind die Nummern der Stellen. Eine leere Skizze steht nicht im PDF.'));
+  box.appendChild(ui.klein('Nicht maßstäblich. Die Nummern in der Skizze sind die Nummern der Stellen; Buchstaben (A, B, C …) stehen mit ihrem Text unter der Skizze. Eine leere Skizze steht nicht im PDF.'));
   l.forEach(sk=>{
     const titel=_fsBsSkizzeTitel(sk),n=_fsBsSkizzeStellen(b,sk).length,auf=()=>_fsBsSkizzeOeffnen(ui,sk,null);
     let url=null;
@@ -19432,18 +19605,36 @@ function _fsBsTeilSkizzen(ui,inn,w){
       _fsBsSkizzeWeg(b,sk);scheduleSave();ui.neu();
     }));
     box.appendChild(z);
+    /* F129: unter der Skizze – Legende der Pins, „Was ist zu sehen?“, Foto zur Skizze */
+    const mehr=ui.el('div','margin:-2px 0 14px;padding:0 0 12px;border-bottom:1px solid var(--border);');mehr.setAttribute('data-fs-bs-skizze-mehr',sk.id);
+    const leg=_fsBsSkizzeLegende(sk);
+    if(leg.length){
+      const lg=ui.el('div','font-size:var(--fs14,14px);line-height:1.45;margin:0 0 8px;');lg.setAttribute('data-fs-bs-skizze-legende',sk.id);
+      leg.forEach(t=>lg.appendChild(ui.el('div','',t)));
+      mehr.appendChild(lg);
+    }
+    mehr.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:0 0 6px;','Was ist zu sehen?'));
+    mehr.appendChild(ui.textfeld(sk,'zuSehen','z. B. Decke im Wohnzimmer, von unten gesehen – steht im PDF unter der Überschrift der Skizze','skZuSehen:'+sk.id,2));
+    const fl=ui.fotoLeiste(sk,'Skizze – '+titel,'📷 Foto zur Skizze');fl.style.marginTop='8px';
+    mehr.appendChild(fl);
+    box.appendChild(mehr);
   });
   box.appendChild(ui.knopf('＋ Skizze',['data-fs-bs-skizze-neu',w.id],'',()=>_fsBsSkizzeFenster(ui,w,null)));
 }
-/* ── Skizze: PDF – hinter den Bemerkungen des Blocks, vor den Fotos ── */
+/* ── Skizze: PDF – hinter den Bemerkungen des Blocks, vor den Fotos ──
+   F129: unter der Überschrift „Was ist zu sehen?“ · unter der Skizze die Legende der Pins („A = …“) · direkt darunter die Fotos zur Skizze */
 async function _fsBsPdfBlockBilder(pd,b,block){
   for(const sk of _fsBsSkizzenVon(b,block.w.id)){
     if(_fsBsSkizzeLeer(b,sk))continue;
+    const teil=_fsBsSkizzeTeil(b,sk,block);
     const url=_fsBsSkizzeBild(b,sk),M=(typeof _fsSkMasse==='function')?_fsSkMasse(sk):{W:900,H:640,hoch:false};
     pd.platz(url?70:14);
-    pd.unterkap('Skizze – '+_fsBsSkizzeTitel(sk));
+    pd.unterkap(teil.titel);
+    if(teil.zuSehen)pd.absatz(teil.zuSehen,9,4.3);
     if(url&&pd.bild({dataUrl:url,w:M.W,h:M.H},M.hoch?150:108))pd.grau('Nicht maßstäblich. Die Nummern sind die Nummern der Stellen.');
     else pd.grau('Die Skizze ließ sich hier nicht zeichnen.');
+    teil.legende.forEach(z=>pd.absatz(z,9,4.3));
+    if(teil.fotos.length){pd.y+=1.5;await pd.fotoGitter(teil.fotos);}
   }
 }
 
@@ -19618,15 +19809,20 @@ function _fsBsLuftbildFenster(ui,s){
   }
   return {fenster:lf,zu:zu,setzen:setzen};
 }
-/* ── F127: Raumklima (innen, je Raum), Messung je Stelle, Wetter der Tage davor, eigene Messung außen ──
-   bs.raumklima[{id, wid, raum, uhr, t, rf, geraet}] – Messung der Raumluft, je Wohnung beliebig viele Räume.
-   Stelle zusätzlich: mess{ot, digits, vglWo, vglDigits, nicht, wbNr, wbTemp} – Oberflächentemperatur, Bauteilfeuchte mit Vergleichsstelle, Wärmebild.
-   bs.aussenMess{uhr, t, rf, geraet} – die eigene Messung draußen. bs.wetterTage{abruf, ort, datum, tage[{tag, bis, regen, boe, tmin, schnee}]} – vom Wetterdienst.
-   ⛔ Im PDF stehen nur Messwerte und Angaben des Wetterdienstes. Den Taupunkt zeigt nur das Formular – er ist ein Rechenwert. */
-const FS_BS_GERAET_LS='pam_fs_bs_geraet';
-const FS_BS_WETTER_TAGE=3;
-function _fsBsMessLeer(){return {ot:'',digits:'',vglWo:'',vglDigits:'',nicht:false,wbNr:'',wbTemp:''};}
-function _fsBsKlimaLeer(wid){return {id:_fsBsId('k'),wid:_fsBsText(wid),raum:'',uhr:'',t:'',rf:'',geraet:''};}
+/* ── F127: Raumklima (innen, je Raum), Messung je Stelle, eigene Messung außen · F129: Wetter-Kasten, Geräte als Knöpfe, an der Stelle nur noch Feuchte ──
+   bs.raumklima[{id, wid, raum, uhr, t, rf, geraet, geraetAus}] – Messung der Raumluft, je Wohnung beliebig viele Räume.
+   Stelle zusätzlich: mess{digits, vglWo, vglDigits, geraet, geraetAus} – Bauteilfeuchte mit Vergleichsstelle und Messgerät. Aus der Fassung vor F129 bleiben
+   in bestehenden Protokollen: ot (Oberflächentemperatur), nicht („nicht gemessen“), wbNr, wbTemp (Wärmebild) – sie stehen weiter im PDF, bis man sie entfernt.
+   bs.aussenMess{uhr, t, rf, geraet, geraetAus} – die eigene Messung draußen. geraetAus = das vorgewählte Gerät wurde abgewählt.
+   bs.wetterTage{abruf, ort, datum, tage[…]} – die Tabelle „Wetter in den Tagen davor“ gibt es seit F129 nicht mehr; eine schon geholte bleibt (Formular und
+   PDF), bis man sie entfernt. Neu holen geht nicht mehr.
+   ⛔ Im PDF stehen nur Messwerte und Angaben des Wetterdienstes. Den Taupunkt zeigt nur das Formular – er ist ein Rechenwert.
+   ⛔ Geräte nur mit Hersteller und Typ – keine Seriennummer im Code. */
+const FS_BS_GERAET_LS='pam_fs_bs_geraet_f129'; /* F129: neuer Merkplatz – hier stehen nur Geräte, die über „✎ anderes“ kamen */
+const FS_BS_GERAET_KLIMA='testo 605i';     /* vorgewählt bei „🌡 Raumklima – innen“ und „📏 Selbst gemessen – außen“ */
+const FS_BS_GERAET_FEUCHTE='Trotec BM31WP'; /* vorgewählt bei „📏 Feuchte gemessen“ an der Stelle */
+function _fsBsMessLeer(){return {ot:'',digits:'',vglWo:'',vglDigits:'',nicht:false,wbNr:'',wbTemp:'',geraet:'',geraetAus:false};}
+function _fsBsKlimaLeer(wid){return {id:_fsBsId('k'),wid:_fsBsText(wid),raum:'',uhr:'',t:'',rf:'',geraet:'',geraetAus:false};}
 function _fsBsMessDaten(b){
   if(!b||!b.bs||typeof b.bs!=='object')return;
   const bs=b.bs,wids=_fsBsWohnungen(b).map(w=>w.id);
@@ -19634,16 +19830,18 @@ function _fsBsMessDaten(b){
     const n=_fsBsKlimaLeer(e.wid);
     if(_fsBsKurz(e.id))n.id=_fsBsKurz(e.id);
     ['raum','uhr','t','rf','geraet'].forEach(k=>{n[k]=_fsBsKurz(e[k]);});
+    n.geraetAus=e.geraetAus===true&&!n.geraet;
     return n;
   }).filter(e=>e.raum||e.uhr||e.t||e.rf||e.geraet);
   _fsBsStellen(b).forEach(s=>{
     const m=(s.mess&&typeof s.mess==='object')?s.mess:{},n=_fsBsMessLeer();
-    ['ot','digits','vglWo','vglDigits','wbNr','wbTemp'].forEach(k=>{n[k]=_fsBsKurz(m[k]);});
+    ['ot','digits','vglWo','vglDigits','wbNr','wbTemp','geraet'].forEach(k=>{n[k]=_fsBsKurz(m[k]);});
     n.nicht=m.nicht===true&&!n.digits;
+    n.geraetAus=m.geraetAus===true&&!n.geraet;
     s.mess=n;
   });
   const a=(bs.aussenMess&&typeof bs.aussenMess==='object')?bs.aussenMess:{};
-  bs.aussenMess={uhr:_fsBsKurz(a.uhr),t:_fsBsKurz(a.t),rf:_fsBsKurz(a.rf),geraet:_fsBsKurz(a.geraet)};
+  bs.aussenMess={uhr:_fsBsKurz(a.uhr),t:_fsBsKurz(a.t),rf:_fsBsKurz(a.rf),geraet:_fsBsKurz(a.geraet),geraetAus:a.geraetAus===true&&!_fsBsKurz(a.geraet)};
   const wt=bs.wetterTage;
   let tage=[];
   if(wt&&typeof wt==='object'&&Array.isArray(wt.tage))tage=wt.tage.filter(x=>x&&typeof x==='object'&&_fsBsKurz(x.tag)).map(x=>({tag:_fsBsKurz(x.tag),bis:_fsBsKurz(x.bis),regen:_fsBsKurz(x.regen),boe:_fsBsKurz(x.boe),tmin:_fsBsKurz(x.tmin),schnee:_fsBsKurz(x.schnee)}));
@@ -19661,6 +19859,7 @@ function _fsBsMerkListe(key,neu,max,lang){
   }catch(e){return [];}
 }
 function _fsBsGeraete(neu){return _fsBsMerkListe(FS_BS_GERAET_LS,neu,4,50);}
+function _fsBsGeraetFest(v){return v===FS_BS_GERAET_KLIMA||v===FS_BS_GERAET_FEUCHTE;} /* die beiden vorgewählten braucht sich das Gerät nicht zu merken */
 /* Eine Zahl so, wie sie im Protokoll steht: mit Komma und einer Nachkommastelle. Was keine Zahl ist, bleibt, wie es getippt wurde. */
 function _fsBsGrad(v){const n=(typeof _fsZahl==='function')?_fsZahl(v):null;return n===null?_fsBsKurz(v):_fsEins(n);}
 /* ── Raumklima ── */
@@ -19680,18 +19879,23 @@ function _fsBsTaupunktText(e){
   const tp=(typeof _fsTaupunkt==='function'&&e)?_fsTaupunkt(e.t,e.rf):null;
   return (tp===null||!isFinite(tp))?'':'PAM rechnet: Taupunkt '+_fsEins(tp)+' °C · 🔒 nicht im PDF';
 }
-/* ── Messung an der Stelle ── */
-function _fsBsMessText(s){
-  const m=(s&&s.mess&&typeof s.mess==='object')?s.mess:{},t=[];
-  if(_fsBsKurz(m.ot))t.push('Oberflächentemperatur '+_fsBsGrad(m.ot)+' °C');
+/* ── Feuchte an der Stelle ──
+   F129: im Formular gibt es an der Stelle nur noch die Bauteilfeuchte (Digits) mit Vergleichsstelle und Gerät. Das Gerät steht nur im PDF, wenn ein
+   Messwert eingetragen ist. Was ein Protokoll aus der Fassung davor mitbringt (Oberflächentemperatur, „nicht gemessen“, Wärmebild), steht weiter im PDF. */
+function _fsBsMessTeile(s){
+  const m=(s&&s.mess&&typeof s.mess==='object')?s.mess:{},x={ot:'',feuchte:'',nicht:'',wb:''};
+  if(_fsBsKurz(m.ot))x.ot='Oberflächentemperatur '+_fsBsGrad(m.ot)+' °C';
   if(_fsBsKurz(m.digits)){
     const v=[_fsBsKurz(m.vglWo),_fsBsKurz(m.vglDigits)?_fsBsKurz(m.vglDigits)+' Digits':''].filter(Boolean).join(': ');
-    t.push('Bauteilfeuchte '+_fsBsKurz(m.digits)+' Digits'+(v?', Vergleichsstelle '+v:''));
-  }else if(m.nicht===true)t.push('Bauteilfeuchte nicht gemessen');
-  if(_fsBsKurz(m.wbNr))t.push('Wärmebild Nr. '+_fsBsKurz(m.wbNr)+(_fsBsKurz(m.wbTemp)?': '+_fsBsKurz(m.wbTemp):''));
-  else if(_fsBsKurz(m.wbTemp))t.push('Wärmebild: '+_fsBsKurz(m.wbTemp));
-  return t.join(' · ');
+    x.feuchte='Bauteilfeuchte '+_fsBsKurz(m.digits)+' Digits'+(v?', Vergleichsstelle '+v:'')+(_fsBsKurz(m.geraet)?' (Gerät: '+_fsBsKurz(m.geraet)+')':'');
+  }else if(m.nicht===true)x.nicht='Bauteilfeuchte nicht gemessen';
+  if(_fsBsKurz(m.wbNr))x.wb='Wärmebild Nr. '+_fsBsKurz(m.wbNr)+(_fsBsKurz(m.wbTemp)?': '+_fsBsKurz(m.wbTemp):'');
+  else if(_fsBsKurz(m.wbTemp))x.wb='Wärmebild: '+_fsBsKurz(m.wbTemp);
+  return x;
 }
+function _fsBsMessText(s){const x=_fsBsMessTeile(s);return [x.ot,x.feuchte||x.nicht,x.wb].filter(Boolean).join(' · ');}
+/* Nur das, wofür es seit F129 kein Feld mehr gibt */
+function _fsBsMessAltText(s){const x=_fsBsMessTeile(s);return [x.ot,x.nicht,x.wb].filter(Boolean).join(' · ');}
 /* ── Eigene Messung außen ── */
 function _fsBsAussenMessWerte(b){const a=(b&&b.bs&&b.bs.aussenMess)||{};return [_fsBsKurz(a.t)?_fsBsGrad(a.t)+' °C':'',_fsBsKurz(a.rf)?_fsBsGrad(a.rf)+' % rel. Feuchte':''].filter(Boolean).join(', ');}
 function _fsBsAussenMessText(b){
@@ -19700,37 +19904,17 @@ function _fsBsAussenMessText(b){
   const uhr=_fsBsUhrText(a.uhr);
   return 'Außen, selbst gemessen'+(uhr?' um '+uhr+' Uhr':'')+': '+w+(_fsBsKurz(a.geraet)?' · Gerät: '+_fsBsKurz(a.geraet):'');
 }
-/* ── Wetter der Tage davor (Wetterdienst) ──
-   d = Antwort des Wetterdienstes mit Stundenwerten, iso = Termintag „JJJJ-MM-TT“, bisStd = volle Stunde des Termins (0–23) oder null = der ganze Tag.
-   Regen, Schnee und Böe gelten beim Wetterdienst für die Stunde VOR dem Zeitstempel – ein Tag reicht deshalb von 01:00 bis 24:00 Uhr.
-   Zurück kommen vier Zeilen (drei Tage davor und der Termintag); wo der Wetterdienst nichts liefert, bleibt die Zelle leer. Reine Funktion. */
-function _fsBsWetterTageRechnen(d,iso,bisStd){
-  const h=d&&d.hourly,m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(_fsBsText(iso));
-  if(!h||!Array.isArray(h.time)||!m)return [];
-  const p=n=>('0'+n).slice(-2),tagIso=dt=>dt.getFullYear()+'-'+p(dt.getMonth()+1)+'-'+p(dt.getDate());
-  const zahl=(a,i)=>(Array.isArray(a)&&typeof a[i]==='number'&&isFinite(a[i]))?a[i]:null;
-  const out=[];
-  for(let ab=FS_BS_WETTER_TAGE;ab>=0;ab--){
-    const tag=new Date(+m[1],+m[2]-1,+m[3]-ab),danach=new Date(+m[1],+m[2]-1,+m[3]-ab+1);
-    const teil=ab===0&&typeof bisStd==='number'&&bisStd>=0&&bisStd<24;
-    const von=tagIso(tag)+'T00:00',bis=teil?tagIso(tag)+'T'+p(bisStd)+':00':tagIso(danach)+'T00:00',bisT=teil?bis:tagIso(tag)+'T23:59';
-    let regen=null,schnee=null,boe=null,tmin=null;
-    h.time.forEach((z,i)=>{
-      const zeit=_fsBsText(z);
-      if(zeit>von&&zeit<=bis){
-        const r=zahl(h.precipitation,i),s=zahl(h.snowfall,i),g=zahl(h.wind_gusts_10m,i);
-        if(r!==null)regen=(regen||0)+r;
-        if(s!==null)schnee=(schnee||0)+s;
-        if(g!==null&&(boe===null||g>boe))boe=g;
-      }
-      if(zeit>=von&&zeit<=bisT){const t=zahl(h.temperature_2m,i);if(t!==null&&(tmin===null||t<tmin))tmin=t;}
-    });
-    out.push({tag:p(tag.getDate())+'.'+p(tag.getMonth()+1)+'.',bis:teil?p(bisStd)+':00':'',regen:regen===null?'':_fsEins(regen),boe:boe===null?'':String(Math.round(boe)),tmin:tmin===null?'':_fsEins(tmin),schnee:schnee===null?'':_fsEins(schnee)});
-  }
-  return out;
+/* ── F129: „Uhrzeit vor Ort“ für den Wetterdienst – getippt (kopf.wetterUhr) oder, solange nichts getippt ist, der früheste Beginn in den Wohnungen.
+   Was getippt wurde und keine Uhrzeit ist, ergibt nichts (dann fragt der Wetterdienst-Knopf nach). ── */
+function _fsBsWetterUhr(b){
+  const roh=_fsBsKurz(b&&b.kopf&&b.kopf.wetterUhr);
+  if(roh)return _fsBsUhrText(roh);
+  const zeiten=_fsBsWohnungen(b).map(w=>_fsBsUhrText(w&&w.von)).filter(Boolean).sort();
+  return zeiten.length?zeiten[0]:'';
 }
-/* Termintag und Stunde, bis zu der gezählt wird: der früheste Beginn in den Wohnungen (ab :30 die nächste volle Stunde – wie beim Stundenwert des Wetters);
-   am Termintag selbst nie über die laufende Stunde hinaus (was danach kommt, wäre eine Vorhersage). null = Datum nicht lesbar. */
+/* Termintag und Stunde, deren Wert der Wetterdienst liefern soll: die „Uhrzeit vor Ort“ (ab :30 die nächste volle Stunde – wie beim Stundenwert des Wetters);
+   am Termintag selbst nie über die laufende Stunde hinaus (was danach kommt, wäre eine Vorhersage) – ohne Uhrzeit ist es dort die laufende Stunde.
+   An einem späteren Tag ohne Uhrzeit: std = null (es wird NICHT still 12:00 Uhr genommen). null = Datum nicht lesbar. */
 function _fsBsTerminStunde(b,jetzt){
   const dm=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(_fsBsKurz(b&&b.datum));
   if(!dm)return null;
@@ -19738,19 +19922,15 @@ function _fsBsTerminStunde(b,jetzt){
   if(tag.getFullYear()!==+dm[3]||tag.getMonth()!==+dm[2]-1||tag.getDate()!==+dm[1])return null;
   const j=(jetzt instanceof Date)?jetzt:new Date(),heute=new Date(j.getFullYear(),j.getMonth(),j.getDate());
   const zurueck=Math.round((heute.getTime()-tag.getTime())/86400000);
-  const zeiten=_fsBsWohnungen(b).map(w=>_fsBsUhrText(w&&w.von)).filter(Boolean).sort();
   let std=null;
-  if(zeiten.length){const um=/^(\d{2}):(\d{2})$/.exec(zeiten[0]);if(um)std=+um[1]+(+um[2]>=30?1:0);}
+  const um=/^(\d{2}):(\d{2})$/.exec(_fsBsWetterUhr(b));
+  if(um)std=+um[1]+(+um[2]>=30?1:0);
   if(zurueck===0&&(std===null||std>j.getHours()))std=j.getHours();
   if(std!==null&&std>=24)std=null;
   return {iso:dm[3]+'-'+p(+dm[2])+'-'+p(+dm[1]),zurueck:zurueck,std:std};
 }
-function _fsBsWetterTageUrl(lat,lon,iso){
-  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso),p=n=>('0'+n).slice(-2),f=dt=>dt.getFullYear()+'-'+p(dt.getMonth()+1)+'-'+p(dt.getDate());
-  return 'https://api.open-meteo.com/v1/forecast?timezone=auto&hourly=precipitation,snowfall,wind_gusts_10m,temperature_2m&start_date='+f(new Date(+m[1],+m[2]-1,+m[3]-FS_BS_WETTER_TAGE))+'&end_date='+f(new Date(+m[1],+m[2]-1,+m[3]+1))+'&latitude='+lat+'&longitude='+lon;
-}
 function _fsBsWetterTageSchnee(wt){return !!(wt&&Array.isArray(wt.tage)&&wt.tage.some(x=>{const n=(typeof _fsZahl==='function')?_fsZahl(x.schnee):null;return n!==null&&n>0;}));}
-/* Die Tabelle fürs PDF und fürs Formular. Die Spalte „Schnee“ gibt es nur, wenn welcher fiel. */
+/* Die Tabelle „Wetter in den Tagen davor“ – nur noch für Protokolle, die sie vor F129 geholt haben (PDF und Formular). Die Spalte „Schnee“ gibt es nur, wenn welcher fiel. */
 function _fsBsWetterTageTabelle(b){
   const wt=b&&b.bs&&b.bs.wetterTage;
   if(!wt||!Array.isArray(wt.tage)||!wt.tage.length)return null;
@@ -19766,35 +19946,67 @@ function _fsBsRegenTermintag(b){
   const x=wt.tage[wt.tage.length-1];
   return x.regen?x.tag+(x.bis?' bis '+x.bis+' Uhr':'')+': '+x.regen+' mm':'';
 }
-function _fsBsWetterTageHolen(ui,leise){
-  const b=ui.bericht,tm=_fsBsTerminStunde(b);
-  const sag=(text,art)=>{if(!leise)toast(text,art||'error',6000);};
-  if(!tm){sag('Für die Wetter-Tabelle fehlt das Datum des Termins (TT.MM.JJJJ)');return;}
-  if(tm.zurueck<0){sag('Die Wetter-Tabelle gibt es erst am Tag des Termins');return;}
-  if(tm.zurueck>((typeof FS_WETTER_ZURUECK_MAX==='number')?FS_WETTER_ZURUECK_MAX:70)){sag('Der Wetterdienst hat nur die letzten gut zwei Monate – die Tage vor dem '+_fsBsKurz(b.datum)+' gibt es dort nicht mehr');return;}
-  if(typeof fetch!=='function'){sag('Der Wetterdienst ist hier nicht erreichbar');return;}
-  const adr=_fsBsKurz(b.kopf&&b.kopf.objektAdresse),mitPin=_fsBsReihenfolge(b).find(_fsBsPinGesetzt)||null;
-  const laden=async(lat0,lon0,ort)=>{
+/* ── F129: Wetter am Termin vom Wetterdienst – der Wert der STUNDE vor Ort, auch Tage später im Büro ──
+   Vorher: am Termintag der Wert des Augenblicks, an einem späteren Tag der von 12:00 Uhr, und das PDF nannte die Stunde nicht.
+   Jetzt: immer der Stundenwert des Termintags zur „Uhrzeit vor Ort“. Der Ort ist die Objekt-Adresse, sonst die im Luftbild markierte Stelle; der Standort
+   des Geräts zählt nur am Termintag selbst (später wäre das der Schreibtisch). Benutzt die Helfer der älteren Formulare, ändert sie nicht. */
+function _fsBsWetterHolen(ui){
+  const b=ui.bericht,k=b.kopf,p=n=>('0'+n).slice(-2);
+  const sag=(text,art,ms)=>toast(text,art||'error',ms||6000);
+  if(_fsBsKurz(k.wetterUhr)&&!_fsBsUhrText(k.wetterUhr)){sag('„Uhrzeit vor Ort“ bitte so schreiben: 09:30');return;}
+  const tm=_fsBsTerminStunde(b);
+  if(!tm){sag('Datum des Termins bitte so schreiben: TT.MM.JJJJ');return;}
+  if(tm.zurueck<0){sag('Der Termin liegt noch vor dir – der Wetterdienst liefert hier nur, was schon war');return;}
+  if(tm.zurueck>((typeof FS_WETTER_ZURUECK_MAX==='number')?FS_WETTER_ZURUECK_MAX:70)){sag('Der Wetterdienst liefert nur die letzten gut zwei Monate – für den '+_fsBsKurz(b.datum)+' bitte das Wetter von Hand eintragen',null,7000);return;}
+  if(tm.std===null){sag('Bitte zuerst die „Uhrzeit vor Ort“ eintragen – PAM holt den Wert genau dieser Stunde');return;}
+  if(typeof fetch!=='function'||typeof _fsWetterUrlTag!=='function'||typeof _fsWetterStunde!=='function'||typeof _fsWetterAuswerten!=='function'){sag('Der Wetterdienst ist hier nicht verfügbar');return;}
+  const tag=tm.iso.slice(8,10)+'.'+tm.iso.slice(5,7)+'.'+tm.iso.slice(0,4),uhr=p(tm.std)+':00';
+  const adr=_fsBsKurz(k.objektAdresse),mitPin=_fsBsReihenfolge(b).find(_fsBsPinGesetzt)||null;
+  const laden=async(lat0,lon0,ort,ortArt)=>{
     try{
-      const r=await fetch(_fsBsWetterTageUrl((+lat0).toFixed(4),(+lon0).toFixed(4),tm.iso));
+      const r=await fetch(_fsWetterUrlTag((+lat0).toFixed(4),(+lon0).toFixed(4),{iso:tm.iso}));
       if(!r.ok)throw new Error('HTTP '+r.status);
-      const tage=_fsBsWetterTageRechnen(await r.json(),tm.iso,tm.std);
-      if(!tage.some(x=>x.regen||x.boe||x.tmin))throw new Error('keine Werte für diese Tage');
+      const daten=await r.json(),stunde=_fsWetterStunde(daten,tag,uhr);
+      if(!stunde||(stunde.temperature_2m===undefined&&stunde.relative_humidity_2m===undefined&&stunde.weather_code===undefined))throw new Error('für den '+tag+' um '+uhr+' Uhr liefert der Wetterdienst keine Werte');
+      const w=_fsWetterAuswerten(Object.assign({},daten,{current:stunde}),true);
+      if(w.wetter)k.wetter=w.wetter;
+      if(w.aussenT)k.aussenT=w.aussenT;
+      if(w.aussenRf)k.aussenRf=w.aussenRf;
+      if(w.letzterRegen)k.letzterRegen=w.letzterRegen;
       const j=_fsBsJetzt();
-      b.bs.wetterTage={abruf:j.datum+' um '+j.uhr,ort:ort,datum:_fsBsKurz(b.datum),tage:tage};
+      k.wetterQuelle='Open-Meteo '+j.datum.slice(0,6)+', '+j.uhr;
+      k.wetterAbruf=new Date().toISOString();
+      k.wetterTag=tag;k.wetterStunde=stunde.stunde;k.wetterOrt=ort;k.wetterOrtArt=ortArt;
       scheduleSave();ui.neu();
-      sag('✓ Wetter der '+FS_BS_WETTER_TAGE+' Tage davor geholt','success');
-    }catch(e){console.warn('[Besichtigung] Wetter-Tabelle:',e);sag('Die Wetter-Tabelle kam nicht: '+((e&&e.message)||e));}
+      sag('✓ '+[w.wetter,w.aussenT?w.aussenT+' °C':'',w.aussenRf?w.aussenRf+' %':''].filter(Boolean).join(' · ')+' – Wert vom '+tag+', '+stunde.stunde+' Uhr'+(ortArt==='objekt'?(ort===adr?' – für die Objekt-Adresse':' – für '+ort):' – für den Standort des Geräts'),'success',5000);
+    }catch(e){console.warn('[Besichtigung] Wetter:',e);sag('Wetter nicht abrufbar: '+((e&&e.message)||e));}
   };
-  const ersatz=grund=>{if(mitPin)laden(mitPin.pin.lat,mitPin.pin.lon,'die im Luftbild markierte Stelle');else sag(grund);};
-  if(adr&&typeof _fsLbGeocode==='function')_fsLbGeocode(adr).then(p=>{if(p)laden(p.lat,p.lon,adr);else ersatz('Die Objekt-Adresse wurde nicht gefunden – bitte die Adresse oben prüfen');}).catch(()=>ersatz('Die Adresse ließ sich nicht suchen – bitte mit Internet noch einmal versuchen'));
-  else ersatz('Für die Wetter-Tabelle fehlt die Objekt-Adresse');
+  const ersatz=grund=>{
+    if(mitPin){laden(mitPin.pin.lat,mitPin.pin.lon,'die im Luftbild markierte Stelle','objekt');return;}
+    if(tm.zurueck===0&&typeof navigator!=='undefined'&&navigator.geolocation){
+      navigator.geolocation.getCurrentPosition(pos=>laden(pos.coords.latitude,pos.coords.longitude,'','geraet'),()=>sag(grund),{timeout:15000,maximumAge:300000,enableHighAccuracy:false});
+      return;
+    }
+    sag(grund);
+  };
+  if(adr&&typeof _fsLbGeocode==='function'){
+    toast('🌤 Wetter für die Objekt-Adresse wird geholt …','info',3000);
+    _fsLbGeocode(adr).then(o=>{if(o)laden(o.lat,o.lon,adr,'objekt');else ersatz('Die Objekt-Adresse wurde nicht gefunden – bitte die Adresse oben prüfen');}).catch(()=>ersatz('Die Adresse ließ sich nicht suchen – bitte mit Internet noch einmal versuchen'));
+  }else ersatz('Für den Wetterdienst fehlt die Objekt-Adresse (oben unter „Auftrag und Objekt“)');
+}
+/* Der Vermerk unter den Wetter-Feldern im Formular: woher, für welche Stunde, wann abgerufen */
+function _fsBsWetterVermerk(k){
+  if(!k||!_fsBsKurz(k.wetterQuelle))return '';
+  const d=new Date(_fsBsText(k.wetterAbruf)),p=n=>('0'+n).slice(-2),wert=_fsBsWetterWert(k);
+  const ort=k.wetterOrtArt==='geraet'?' für den Standort des Geräts beim Abruf':(_fsBsKurz(k.wetterOrt)?' für '+_fsBsKurz(k.wetterOrt):'');
+  const ab=isFinite(d.getTime())?'abgerufen am '+p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear()+' um '+p(d.getHours())+':'+p(d.getMinutes())+' Uhr':'';
+  return 'Angabe des Wetterdienstes Open-Meteo'+ort+[wert,ab].filter(Boolean).map(x=>', '+x).join('')+' – nicht vor Ort gemessen.';
 }
 /* ── Aufbau fürs PDF ── */
 function _fsBsAufbauTermin(b,termin){
   const tab=_fsBsWetterTageTabelle(b);
   if(tab){
-    termin.tabelle=tab;termin.hinweis=''; /* der Vermerk „laut Wetterdienst“ steht dann einmal – unter der Tabelle */
+    termin.tabelle=tab;termin.hinweis=termin.wert?termin.wert+'.':''; /* der Vermerk „laut Wetterdienst“ steht dann einmal – unter der Tabelle; F129: die Stunde des Werts bleibt stehen */
     const regen=_fsBsRegenTermintag(b);
     if(regen)termin.zeilen.push(['Regen am Termintag',regen]);
   }
@@ -19812,16 +20024,22 @@ function _fsBsZahlFeld(ui,obj,key,platz,name,danach){
   i.inputMode='decimal';i.style.flex='0 1 110px';i.style.width='110px';
   return i;
 }
-function _fsBsGeraetZeile(ui,box,obj,name){
-  const g=ui.eingabe(obj,'geraet','Messgerät – z. B. Hersteller und Typ',name);
-  g.onchange=()=>{if(_fsBsKurz(g.value))_fsBsGeraete(g.value);};
-  box.appendChild(ui.zeile('Gerät',g));
-  const bekannt=_fsBsGeraete().filter(x=>x!==_fsBsKurz(obj.geraet));
-  if(bekannt.length){
-    const r=ui.reihe(ui.el('span',ui.KLEIN,'zuletzt:'));
-    bekannt.forEach(x=>r.appendChild(ui.knopf(x,['data-fs-bs-geraet',name+':'+x],'border-radius:20px;font-weight:600;',()=>{obj.geraet=x;_fsBsGeraete(x);scheduleSave();ui.neu();})));
-    box.appendChild(r);
-  }
+/* F129: Das Messgerät als Knöpfe. vorwahl = das vorgewählte Gerät dieser Messung; es ist jederzeit änderbar: noch einmal antippen wählt es ab,
+   „✎ anderes“ nimmt ein anderes. Solange noch kein Messwert da steht, ist das vorgewählte Gerät nur ANGEZEIGT – eingetragen wird es mit dem ersten
+   Messwert (uebernehmen). Ein bestehendes Protokoll mit Messwert und ohne Gerät bleibt deshalb, wie es ist. hatWert() = steht ein Messwert da? */
+function _fsBsGeraetZeile(ui,box,obj,name,vorwahl,hatWert){
+  const b=ui.bericht,jetzt=_fsBsKurz(obj.geraet);
+  const vor=!jetzt&&obj.geraetAus!==true&&!!vorwahl&&!hatWert();
+  const r=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;');r.setAttribute('data-fs-bs-wahl',name);
+  const setzen=v=>{obj.geraet=v;obj.geraetAus=!v;if(v&&!_fsBsGeraetFest(v))_fsBsGeraete(v);scheduleSave();ui.neu();};
+  const kn=(text,wert,an,fn)=>{const x=ui.knopf(text,['data-fs-bs-geraet',name+':'+wert],'border-radius:20px;'+(an?ui.HAUPT:''),fn);x.setAttribute('data-wert',wert);x.setAttribute('data-an',an?'1':'0');x.setAttribute('aria-pressed',an?'true':'false');return x;};
+  const namen=vorwahl?[vorwahl]:[];
+  if(jetzt&&namen.indexOf(jetzt)<0)namen.push(jetzt);
+  _fsBsGeraete().forEach(x=>{if(namen.indexOf(x)<0)namen.push(x);});
+  namen.forEach(x=>{const an=(x===jetzt)||(vor&&x===vorwahl);r.appendChild(kn(x,x,an,()=>setzen(an?'':x)));});
+  r.appendChild(kn('✎ anderes','✎',false,()=>{const e=_fsEingabe('Messgerät – Hersteller und Typ:',jetzt,b);if(e===null)return;const v=_fsBsKurz(e).slice(0,50);if(v)setzen(v);}));
+  box.appendChild(ui.zeile('Gerät',r));
+  return {vor:vor,uebernehmen:()=>{if(vor&&!_fsBsKurz(obj.geraet)&&obj.geraetAus!==true&&hatWert()){obj.geraet=vorwahl;scheduleSave();}}};
 }
 /* ── Formular: Raumklima im Block der Wohnung ── */
 function _fsBsTeilRaumklima(ui,inn,w){
@@ -19832,7 +20050,7 @@ function _fsBsTeilRaumklima(ui,inn,w){
   const ka=ui.kasten('🌡 Raumklima – innen','rk:'+w.id,kurz());ka.k.style.margin='10px 0 0';
   inn.appendChild(ka.k);
   if(!ka.inn)return;
-  ka.inn.appendChild(ui.klein('Je Raum: Uhrzeit, Lufttemperatur, relative Feuchte und das Messgerät. Leer = steht nicht im PDF.'));
+  ka.inn.appendChild(ui.klein('Je Raum: Uhrzeit, Lufttemperatur und relative Feuchte. Das Messgerät ist vorgewählt – noch einmal antippen wählt es ab, „✎ anderes“ nimmt ein anderes. Leer = steht nicht im PDF.'));
   const liste=_fsBsKlimaVon(b,w.id);
   if(!liste.length){const e=_fsBsKlimaLeer(w.id);b.bs.raumklima.push(e);liste.push(e);} /* eine leere Zeile zum Ausfüllen – leer wird sie nicht gespeichert */
   const raeume=[];
@@ -19840,7 +20058,8 @@ function _fsBsTeilRaumklima(ui,inn,w){
   liste.forEach(e=>{
     const box=ui.el('div','border:1px solid var(--border);border-radius:10px;padding:10px;margin:8px 0;');box.setAttribute('data-fs-bs-rk',e.id);
     const tp=ui.klein(_fsBsTaupunktText(e));tp.setAttribute('data-fs-bs-taupunkt',e.id);
-    const neu=()=>{tp.textContent=_fsBsTaupunktText(e);};
+    let gz=null;
+    const neu=()=>{tp.textContent=_fsBsTaupunktText(e);if(gz)gz.uebernehmen();};
     box.appendChild(ui.zeile('Raum',ui.eingabe(e,'raum','z. B. Wohnzimmer','rkRaum:'+e.id,neu)));
     const frei=raeume.filter(r=>r!==_fsBsKurz(e.raum));
     if(frei.length&&!_fsBsKurz(e.raum)){
@@ -19852,7 +20071,7 @@ function _fsBsTeilRaumklima(ui,inn,w){
     if(typeof _fsUhrFeld==='function')_fsUhrFeld(uhr,v=>{e.uhr=v;},{nach:neu});
     box.appendChild(ui.reihe(uhr,ui.knopf('🕐 jetzt',['data-fs-bs-rk-jetzt',e.id],'',()=>{e.uhr=_fsBsJetzt().uhr;scheduleSave();ui.neu();}),
       _fsBsZahlFeld(ui,e,'t','z. B. 21,7','rkT:'+e.id,neu),ui.el('span',ui.KLEIN,'°C Luft'),_fsBsZahlFeld(ui,e,'rf','z. B. 45','rkRf:'+e.id,neu),ui.el('span',ui.KLEIN,'% rel. Feuchte')));
-    _fsBsGeraetZeile(ui,box,e,'rkGeraet:'+e.id);
+    gz=_fsBsGeraetZeile(ui,box,e,'rkGeraet:'+e.id,FS_BS_GERAET_KLIMA,()=>_fsBsKlimaGemessen(e));
     box.appendChild(tp);
     box.appendChild(ui.knopf('🗑 Raum entfernen',['data-fs-bs-rk-weg',e.id],'color:var(--text2);font-weight:600;',()=>{
       if((_fsBsKlimaGemessen(e)||_fsBsKurz(e.raum))&&!_fsFrage('Die Messung'+(_fsBsKurz(e.raum)?' „'+_fsBsKurz(e.raum)+'“':'')+' wirklich entfernen?',b))return;
@@ -19862,68 +20081,100 @@ function _fsBsTeilRaumklima(ui,inn,w){
   });
   ka.inn.appendChild(ui.knopf('＋ weiterer Raum',['data-fs-bs-rk-neu',w.id],'margin-top:4px;',()=>{b.bs.raumklima.push(_fsBsKlimaLeer(w.id));ui.neu();}));
 }
-/* ── Formular: Messung an der Stelle ── */
+/* ── Formular: Feuchte an der Stelle ── */
 function _fsBsTeilStelleMess(ui,inn,s,nr){
   if(!s.mess||typeof s.mess!=='object')s.mess=_fsBsMessLeer();
-  const b=ui.bericht,m=s.mess,ka=ui.kasten('📏 Messung an dieser Stelle','ms:'+s.id,_fsBsMessText(s));ka.k.style.margin='8px 0 0';
+  const b=ui.bericht,m=s.mess,ka=ui.kasten('📏 Feuchte gemessen','ms:'+s.id,_fsBsMessText(s));ka.k.style.margin='8px 0 0';
   inn.appendChild(ka.k);
   if(!ka.inn)return;
   ka.inn.appendChild(ui.klein('Freiwillig. Nur Messwerte, keine Bewertung. Leer = steht nicht im PDF.'));
-  ka.inn.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;'+ui.KLEIN,'Oberflächentemperatur'),_fsBsZahlFeld(ui,m,'ot','z. B. 17,8','messOt'),ui.el('span',ui.KLEIN,'°C')));
-  if(m.nicht===true&&!_fsBsKurz(m.digits)){
-    const r=ui.reihe(ui.el('span','flex:1 1 200px;min-width:0;font-size:var(--fs14,14px);font-weight:700;','Bauteilfeuchte nicht gemessen – steht so im PDF.'),
-      ui.knopf('↩ doch gemessen','data-fs-bs-mess-doch','',()=>{m.nicht=false;scheduleSave();ui.neu();}));
-    r.setAttribute('data-fs-bs-mess-nicht-an','1');
-    ka.inn.appendChild(r);
-  }else{
-    const dg=_fsBsZahlFeld(ui,m,'digits','z. B. 85','messDigits',()=>{m.nicht=false;});
-    ka.inn.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;'+ui.KLEIN,'Bauteilfeuchte'),dg,ui.el('span',ui.KLEIN,'Digits'),
-      ui.knopf('nicht gemessen','data-fs-bs-mess-nicht','border-radius:20px;',()=>{
-        if(_fsBsKurz(m.digits)&&!_fsFrage('Den eingetragenen Wert ('+_fsBsKurz(m.digits)+' Digits) entfernen und „nicht gemessen“ eintragen?',b))return;
-        m.digits='';m.vglWo='';m.vglDigits='';m.nicht=true;scheduleSave();ui.neu();
-      })));
-    const wo=ui.eingabe(m,'vglWo','wo? z. B. Wand daneben','messVglWo');wo.style.flex='1 1 160px';wo.style.width='auto';
-    ka.inn.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;'+ui.KLEIN,'Vergleichsstelle (trocken)'),wo,_fsBsZahlFeld(ui,m,'vglDigits','z. B. 40','messVglDigits'),ui.el('span',ui.KLEIN,'Digits')));
-    ka.inn.appendChild(ui.klein('Nicht gemessen? Den Knopf antippen – dann steht im PDF ausdrücklich „Bauteilfeuchte nicht gemessen“.'));
+  let gz=null;
+  const dg=_fsBsZahlFeld(ui,m,'digits','z. B. 85','messDigits',()=>{m.nicht=false;if(gz)gz.uebernehmen();});
+  ka.inn.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;'+ui.KLEIN,'Bauteilfeuchte'),dg,ui.el('span',ui.KLEIN,'Digits')));
+  const wo=ui.eingabe(m,'vglWo','wo? z. B. Wand daneben','messVglWo');wo.style.flex='1 1 160px';wo.style.width='auto';
+  ka.inn.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;'+ui.KLEIN,'Vergleichsstelle (trocken)'),wo,_fsBsZahlFeld(ui,m,'vglDigits','z. B. 40','messVglDigits'),ui.el('span',ui.KLEIN,'Digits')));
+  gz=_fsBsGeraetZeile(ui,ka.inn,m,'messGeraet',FS_BS_GERAET_FEUCHTE,()=>!!_fsBsKurz(m.digits));
+  ka.inn.appendChild(ui.klein('Das Messgerät ist vorgewählt – noch einmal antippen wählt es ab, „✎ anderes“ nimmt ein anderes. Im PDF steht es nur, wenn ein Messwert eingetragen ist.'));
+  /* Was ein Protokoll aus der Fassung vor F129 mitbringt: bleibt und steht weiter im PDF – hier nur zum Ansehen und Entfernen */
+  const alt=_fsBsMessAltText(s);
+  if(alt){
+    const z=ui.el('div','margin-top:8px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px;');z.setAttribute('data-fs-bs-mess-alt','1');
+    z.appendChild(ui.el('div',ui.KLEIN,'Aus der früheren Fassung – steht weiter im PDF:'));
+    z.appendChild(ui.el('div','font-size:var(--fs14,14px);margin:4px 0 6px;',alt));
+    z.appendChild(ui.knopf('✕ entfernen','data-fs-bs-mess-alt-weg','color:var(--text2);font-weight:600;',()=>{
+      if(!_fsFrage('„'+alt+'“ aus dieser Stelle entfernen? Dafür gibt es kein Feld mehr – es lässt sich danach nicht wieder eintragen.',b))return;
+      m.ot='';m.wbNr='';m.wbTemp='';m.nicht=false;scheduleSave();ui.neu();
+    }));
+    ka.inn.appendChild(z);
   }
-  const nrF=ui.eingabe(m,'wbNr','Bild-Nr.','messWbNr');nrF.style.flex='0 1 130px';nrF.style.width='130px';
-  const tF=ui.eingabe(m,'wbTemp','z. B. Fleck 22,2–23,1 °C, Vergleich Ecke 23,8–24,5 °C','messWbTemp');tF.style.flex='1 1 220px';tF.style.width='auto';
-  ka.inn.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;'+ui.KLEIN,'🌡 Wärmebild'),nrF,tF));
-  ka.inn.appendChild(ui.klein('Bild-Nummer nur MIT Temperaturen: Bereich der Stelle und der Vergleichsstelle.'));
 }
-/* ── Formular: Ortstermin – Wetter der Tage davor und die eigene Messung außen ── */
+/* ── Formular: Kasten „🌤 Wetter“ im Ortstermin (F129) – am Anfang zu, die Kurzfassung steht in der Kopfzeile ── */
+function _fsBsTeilWetter(ui,inn){
+  const b=ui.bericht,k=b.kopf;
+  const ka=ui.kasten('🌤 Wetter','wt',(typeof _fsWetterKurz==='function')?_fsWetterKurz(k):'');ka.k.style.margin='10px 0 0';
+  inn.appendChild(ka.k);
+  const box=ka.inn;if(!box)return;
+  box.appendChild(ui.klein('PAM holt vom Wetterdienst den Wert der Stunde, in der du vor Ort warst – auch Tage später im Büro. Oder alles von Hand eintragen.'));
+  /* Wer von Hand ändert, löst den Vermerk „laut Wetterdienst“. */
+  const vermerk=ui.klein(_fsBsWetterVermerk(k),'data-fs-bs-wettervermerk');
+  const vonHand=()=>{['wetterQuelle','wetterAbruf','wetterStunde','wetterOrt','wetterOrtArt','wetterTag'].forEach(x=>{if(k[x])k[x]='';});vermerk.textContent='';};
+  const welche=ui.klein('','data-fs-bs-wetterstunde');
+  const welcheNeu=()=>{
+    const tm=_fsBsTerminStunde(b),p=n=>('0'+n).slice(-2);
+    welche.textContent=(_fsBsKurz(k.wetterUhr)&&!_fsBsUhrText(k.wetterUhr))?'':(!tm||tm.zurueck<0)?'':tm.std===null?'Ohne Uhrzeit holt PAM nichts – bitte die Uhrzeit vor Ort eintragen.':'Geholt wird der Wert vom '+_fsBsKurz(b.datum)+', '+p(tm.std)+':00 Uhr (der Wetterdienst liefert volle Stunden).';
+  };
+  const uhr=ui.eingabe(k,'wetterUhr','z. B. 09:30','wetterUhr',welcheNeu);uhr.style.flex='0 1 110px';uhr.style.width='110px';
+  const ausWohnung=_fsBsKurz(k.wetterUhr)?'':_fsBsWetterUhr(b);
+  if(ausWohnung)uhr.value=ausWohnung; /* vorbelegt mit dem frühesten Beginn in den Wohnungen – gespeichert wird erst, was du selbst tippst */
+  if(typeof _fsUhrFeld==='function')_fsUhrFeld(uhr,v=>{k.wetterUhr=v;},{nach:welcheNeu});
+  box.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;font-size:var(--fs13,13px);color:var(--text2);','Uhrzeit vor Ort'),uhr,ui.knopf('🌐 Wetterdienst','data-fs-bs-wetter','',()=>_fsBsWetterHolen(ui))));
+  if(ausWohnung)box.appendChild(ui.klein('Vorbelegt mit dem frühesten Beginn in den Wohnungen – du kannst sie überschreiben.','data-fs-bs-wetteruhr-vor'));
+  welcheNeu();box.appendChild(welche);
+  box.appendChild(ui.zeile('Wetter',ui.eingabe(k,'wetter','z. B. bedeckt, trocken','wetter',vonHand)));
+  box.appendChild(ui.zeile('Außentemperatur °C',ui.eingabe(k,'aussenT','°C','aussenT',vonHand)));
+  box.appendChild(ui.zeile('Luftfeuchte außen %',ui.eingabe(k,'aussenRf','% r. F.','aussenRf',vonHand)));
+  box.appendChild(ui.zeile('Letzter Regen',ui.eingabe(k,'letzterRegen','z. B. gestern','letzterRegen',vonHand)));
+  box.appendChild(vermerk);
+  /* Die Tabelle „Wetter in den Tagen davor“ gibt es seit F129 nicht mehr. Eine schon geholte bleibt, bis man sie entfernt – neu holen geht nicht. */
+  const wt=b.bs.wetterTage,tab=_fsBsWetterTageTabelle(b);
+  if(!tab)return;
+  box.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:14px 0 6px;','Wetter in den Tagen davor'));
+  const t=ui.el('div','overflow-x:auto;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;');t.setAttribute('data-fs-bs-wettertage-tabelle','1');
+  const zeile=(zellen,kopf)=>{
+    const z=ui.el('div','display:flex;gap:6px;padding:6px 10px;'+(kopf?'font-weight:700;':'border-top:1px solid var(--border);'));
+    zellen.forEach((c,i)=>z.appendChild(ui.el('span',(i?'flex:1 1 60px;text-align:right;':'flex:2 1 110px;')+'min-width:0;font-size:var(--fs13,13px);',c)));
+    return z;
+  };
+  t.appendChild(zeile(tab.kopf,true));
+  tab.zeilen.forEach(z=>t.appendChild(zeile(z,false)));
+  box.appendChild(t);
+  box.appendChild(ui.klein('Aus der früheren Fassung: laut Wetterdienst'+(wt.ort?' für '+wt.ort:'')+(wt.abruf?', abgerufen am '+wt.abruf+' Uhr':'')+'. Steht weiter im PDF, bis du sie entfernst. Neu holen geht nicht mehr.'));
+  if(wt.datum&&wt.datum!==_fsBsKurz(b.datum)){const w=ui.klein('⚠ Die Tabelle wurde für den '+wt.datum+' geholt – das Datum des Protokolls ist jetzt ein anderes. Sie lässt sich nicht neu holen: bitte entfernen.','data-fs-bs-wettertage-alt');w.style.color='var(--orange,#c96a00)';w.style.fontWeight='700';box.appendChild(w);}
+  box.appendChild(ui.reihe(ui.knopf('✕ Tabelle entfernen','data-fs-bs-wettertage-weg','color:var(--text2);font-weight:600;',()=>{
+    if(!_fsFrage('Die Tabelle „Wetter in den Tagen davor“ entfernen? Sie lässt sich danach nicht wieder holen.',b))return;
+    b.bs.wetterTage=null;scheduleSave();ui.neu();
+  })));
+}
+/* ── Formular: Ortstermin – die eigene Messung außen ── */
 function _fsBsTeilTerminMess(ui,inn){
-  const b=ui.bericht,wt=b.bs.wetterTage,tab=_fsBsWetterTageTabelle(b);
-  inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:14px 0 6px;','Wetter in den '+FS_BS_WETTER_TAGE+' Tagen davor'));
-  if(tab){
-    const t=ui.el('div','overflow-x:auto;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;');t.setAttribute('data-fs-bs-wettertage-tabelle','1');
-    const zeile=(zellen,kopf)=>{
-      const z=ui.el('div','display:flex;gap:6px;padding:6px 10px;'+(kopf?'font-weight:700;':'border-top:1px solid var(--border);'));
-      zellen.forEach((c,i)=>z.appendChild(ui.el('span',(i?'flex:1 1 60px;text-align:right;':'flex:2 1 110px;')+'min-width:0;font-size:var(--fs13,13px);',c)));
-      return z;
-    };
-    t.appendChild(zeile(tab.kopf,true));
-    tab.zeilen.forEach(z=>t.appendChild(zeile(z,false)));
-    inn.appendChild(t);
-    inn.appendChild(ui.klein('Laut Wetterdienst'+(wt.ort?' für '+wt.ort:'')+(wt.abruf?', abgerufen am '+wt.abruf+' Uhr':'')+'. Steht so im PDF. Die Spalte „Schnee“ erscheint nur, wenn welcher fiel.'));
-    if(wt.datum&&wt.datum!==_fsBsKurz(b.datum)){const w=ui.klein('⚠ Die Tabelle wurde für den '+wt.datum+' geholt – das Datum des Protokolls ist jetzt ein anderes. Bitte neu holen.','data-fs-bs-wettertage-alt');w.style.color='var(--orange,#c96a00)';w.style.fontWeight='700';inn.appendChild(w);}
-  }else inn.appendChild(ui.klein('Regen, stärkste Böe und Tiefstwert der '+FS_BS_WETTER_TAGE+' Tage vor dem Termin und des Termintags bis zur Uhrzeit – vom Wetterdienst. „🌐 Wetterdienst“ holt sie mit; hier lassen sie sich einzeln holen.'));
-  const r=ui.reihe(ui.knopf(tab?'↻ Tage neu holen':'📅 Tage davor holen','data-fs-bs-wettertage','',()=>_fsBsWetterTageHolen(ui,false)));
-  if(tab)r.appendChild(ui.knopf('✕ Tabelle entfernen','data-fs-bs-wettertage-weg','color:var(--text2);font-weight:600;',()=>{b.bs.wetterTage=null;scheduleSave();ui.neu();}));
-  inn.appendChild(r);
-  if(!b.bs.aussenMess||typeof b.bs.aussenMess!=='object')b.bs.aussenMess={uhr:'',t:'',rf:'',geraet:''};
+  const b=ui.bericht;
+  if(!b.bs.aussenMess||typeof b.bs.aussenMess!=='object')b.bs.aussenMess={uhr:'',t:'',rf:'',geraet:'',geraetAus:false};
   const a=b.bs.aussenMess,kurz=()=>[_fsBsUhrText(a.uhr),_fsBsAussenMessWerte(b)].filter(Boolean).join(' · ');
   const ka=ui.kasten('📏 Selbst gemessen – außen','am',kurz());ka.k.style.margin='10px 0 0';
   inn.appendChild(ka.k);
   if(!ka.inn)return;
   ka.inn.appendChild(ui.klein('Deine eigene Messung draußen. Leer = steht nicht im PDF. Messung innen → im Block der Wohnung unter „🌡 Raumklima – innen“.'));
+  let gz=null;
+  const wert=()=>{if(gz)gz.uebernehmen();};
   const uhr=ui.eingabe(a,'uhr','Uhrzeit','amUhr');uhr.style.flex='0 1 110px';uhr.style.width='110px';
   if(typeof _fsUhrFeld==='function')_fsUhrFeld(uhr,v=>{a.uhr=v;},{});
   ka.inn.appendChild(ui.reihe(uhr,ui.knopf('🕐 jetzt','data-fs-bs-am-jetzt','',()=>{a.uhr=_fsBsJetzt().uhr;scheduleSave();ui.neu();}),
-    _fsBsZahlFeld(ui,a,'t','z. B. 3,5','amT'),ui.el('span',ui.KLEIN,'°C'),_fsBsZahlFeld(ui,a,'rf','z. B. 80','amRf'),ui.el('span',ui.KLEIN,'% rel. Feuchte')));
-  _fsBsGeraetZeile(ui,ka.inn,a,'amGeraet');
+    _fsBsZahlFeld(ui,a,'t','z. B. 3,5','amT',wert),ui.el('span',ui.KLEIN,'°C'),_fsBsZahlFeld(ui,a,'rf','z. B. 80','amRf',wert),ui.el('span',ui.KLEIN,'% rel. Feuchte')));
+  gz=_fsBsGeraetZeile(ui,ka.inn,a,'amGeraet',FS_BS_GERAET_KLIMA,()=>!!(_fsBsKurz(a.t)||_fsBsKurz(a.rf)));
+  ka.inn.appendChild(ui.klein('Das Messgerät ist vorgewählt – noch einmal antippen wählt es ab, „✎ anderes“ nimmt ein anderes.'));
 }
 /* ── F128: Schreibhilfen (Leitfragen, eigene Sätze, Hinweis bei Bewertungswörtern), Hinweisliste vor dem PDF, Erreichbarkeit, Notiz, neue Person in die Karte ──
+   F129: Hinweis, solange die Vorgeschichte unverändert aus der Karte stammt · „Person bei der Firma“ auf Wunsch in die Karte · eigene Bezeichnung unverändert.
    bs.erreichbar{mit[], zufahrt[], hindernis[], vorbereitung[], traufe} und wohnung.notiz – ⛔ beides nur für den, der das Protokoll schreibt: nie im PDF.
    Eigene Sätze und eigene Bewertungswörter merkt sich das Gerät. Die Hinweisliste sperrt nie – sie fragt nur. */
 const FS_BS_SAETZE_LS='pam_fs_bs_saetze';
@@ -20004,6 +20255,7 @@ function _fsBsSaetzeFenster(ui,feld){
 function _fsBsHinweise(b){
   const out=[],nrn=_fsBsNummern(b),dazu=(art,text)=>{out.push({art:art,text:text});};
   const st=s=>'Stelle '+nrn.get(s)+(_fsBsStelleKopf(b,s)?' ('+_fsBsStelleKopf(b,s)+')':'');
+  if(typeof _fsBsVorgeschichteWieKarte==='function'&&_fsBsVorgeschichteWieKarte(b))dazu('vorgeschichte','Vorgeschichte: der Text stammt unverändert aus der Karte – bitte durchlesen, er steht im PDF.');
   _fsBsWohnungen(b).forEach(w=>{
     const name=_fsBsWohnungName(w)||'Block',von=_fsBsUhrText(w.von),bis=_fsBsUhrText(w.bis);
     if(w.art!=='aussen'&&!_fsBsAnwesendText(w))dazu('anwesend',name+': niemand als anwesend eingetragen.');
@@ -20017,16 +20269,19 @@ function _fsBsHinweise(b){
     const m=(s.mess&&typeof s.mess==='object')?s.mess:{};
     if(!_fsBsKurz(s.text))dazu('text',st(s)+': „Was siehst du?“ ist leer.');
     if(_fsBsStelleAussen(b,s)&&!_fsBsPinGesetzt(s))dazu('pin',st(s)+': liegt außen, ist im Luftbild aber nicht markiert.');
-    if(_fsBsKurz(m.wbNr)&&!_fsBsKurz(m.wbTemp))dazu('waermebild',st(s)+': Wärmebild Nr. '+_fsBsKurz(m.wbNr)+' ohne Temperaturen.');
     if(_fsBsKurz(m.digits)&&!_fsBsKurz(m.vglDigits))dazu('vergleich',st(s)+': Bauteilfeuchte ohne Wert der Vergleichsstelle.');
+    const halb=(typeof _fsBsBezugHalb==='function')?_fsBsBezugHalb(b,s):'';
+    if(halb)dazu('bereich',st(s)+': „Anderer Gebäudebereich“ – '+(halb==='richtung'?'die Richtung fehlt':'der Gebäudebereich fehlt')+'. So steht es nicht im PDF.');
     const sw=_fsBsWoerterIn([s.text,s.ort,s.menge].map(_fsBsText).join(' · '));
     if(sw.length)dazu('wort',st(s)+': '+_fsBsWortText(sw)+'.');
   });
   ((typeof _fsBsSkizzen==='function')?_fsBsSkizzen(b):[]).forEach(sk=>{
+    const kw=_fsBsWoerterIn(sk&&sk.zuSehen);
+    if(kw.length)dazu('wort','Skizze „'+_fsBsSkizzeTitel(sk)+'“, „Was ist zu sehen?“: '+_fsBsWortText(kw)+'.');
     if(_fsBsSkizzeStellen(b,sk).length)return;
     dazu('skizze','Skizze „'+_fsBsSkizzeTitel(sk)+'“: keine Stelle eingezeichnet'+(_fsBsSkizzeLeer(b,sk)?' – sie ist leer und steht nicht im PDF.':'.'));
   });
-  const lose=_fsBsFotoListe(b).filter(x=>!x.s&&!x.w).length;
+  const lose=_fsBsFotoListe(b).filter(x=>!x.s&&!x.w&&!x.sk).length;
   if(lose)dazu('foto',lose===1?'1 Foto fürs PDF ist keiner Stelle und keiner Wohnung zugeordnet.':lose+' Fotos fürs PDF sind keiner Stelle und keiner Wohnung zugeordnet.');
   return out;
 }
@@ -20091,15 +20346,22 @@ function _fsBsTeilNotiz(ui,inn,w){
   ka.inn.appendChild(ui.klein('Steht nie im PDF – z. B. wer den Schlüssel hat oder was du zugesagt hast.'));
   ka.inn.appendChild(ui.textfeld(w,'notiz','Nur für dich','wnotiz:'+w.id,2));
 }
-/* ── Neue Person: auf Wunsch als Kontakt in die Karte. PAM trägt nichts von selbst ein – erst nach „Ja, in die Karte“. ── */
-function _fsBsKontaktRolle(rolle){const r=_fsBsKurz(rolle).toLowerCase();return /^mieter/.test(r)?'mieter':/^eigent/.test(r)?'eigentuemer':/handwerk/.test(r)?'handwerker':'sonstiges';}
+/* ── Neue Person: auf Wunsch als Kontakt in die Karte. PAM trägt nichts von selbst ein – erst nach „Ja, in die Karte“. ──
+   F129: Die Karte kennt neben den festen Rollen auch eine frei geschriebene. Eine eigene Bezeichnung („Hausmeister“) geht deshalb UNVERÄNDERT in die
+   Karte – nicht mehr als „sonstiges“. Nur „Mieter…“ und „Eigentümer…“ werden zur festen Rolle der Karte; ohne Bezeichnung bleibt es „sonstiges“.
+   (PAM Mobil zeigt eine freie Rolle im Auswahlfeld des Kontakts nicht an – gespeichert bleibt sie, solange dort niemand eine andere Rolle wählt.) */
+function _fsBsKontaktRolle(rolle){const r=_fsBsKurz(rolle),k=r.toLowerCase();return /^mieter/.test(k)?'mieter':/^eigent/.test(k)?'eigentuemer':r?r.slice(0,40):'sonstiges';}
+function _fsBsKarteKennt(t,name){
+  const n=_fsBsKurz(name).toLowerCase();
+  return !!n&&((t&&Array.isArray(t.kontakte))?t.kontakte:[]).some(k=>k&&(_fsBsKurz(k.name||k.firma).toLowerCase()===n||_fsBsKurz(k.ansprechpartner).toLowerCase()===n));
+}
 function _fsBsPersonNeu(ui,name,rolle){
   const b=ui.bericht,t=ui.karte(),n=_fsBsKurz(name);
   if(!t||typeof t!=='object'||!n)return null;
-  if(((typeof _fsAnwesendWahl==='function')?_fsAnwesendWahl(t,''):[]).some(p=>p.name.toLowerCase()===n.toLowerCase()))return null;
+  if(_fsBsKarteKennt(t,n))return null;
   return _fsBsFenster(b,'Neue Person',(inhalt,zu)=>{
     inhalt.appendChild(ui.el('div','font-size:var(--fs15,15px);line-height:1.45;margin-bottom:6px;','„'+n+'“'+(_fsBsKurz(rolle)?' ('+_fsBsKurz(rolle)+')':'')+' als Kontakt in die PAM-Karte übernehmen?'));
-    inhalt.appendChild(ui.klein('Dann steht die Person beim nächsten Protokoll gleich zur Auswahl. Telefon und E-Mail trägst du in der Karte nach.'));
+    inhalt.appendChild(ui.klein('Dann steht die Person beim nächsten Protokoll gleich zur Auswahl'+(_fsBsKurz(rolle)?' – mit der Bezeichnung, wie du sie geschrieben hast':'')+'. Telefon und E-Mail trägst du in der Karte nach.'));
     inhalt.appendChild(ui.reihe(ui.knopf('Ja, in die Karte','data-fs-bs-person-ja',ui.HAUPT,()=>{
       if(!Array.isArray(t.kontakte))t.kontakte=[];
       t.kontakte.push({rolle:_fsBsKontaktRolle(rolle),name:n,tel:'',tel2:'',email:'',anrufKontakt:false,wohntImObjekt:false});
@@ -20107,13 +20369,36 @@ function _fsBsPersonNeu(ui,name,rolle){
     }),ui.knopf('Nein, nur im Protokoll','data-fs-bs-person-nein','',()=>zu())));
   },{name:'person'});
 }
+/* ── F129: Firmen-Knopf ohne „Person bei der Firma“ (Hausverwaltung, Auftraggeber): „Wer war für die Firma da?“ ──
+   Abbrechen = nichts. Leer = nur die Firma steht als anwesend da (wie bisher). Mit Namen steht die Person da („Name – Vertreter Hausverwaltung“);
+   danach fragt ein Fenster, ob der Name in die Karte soll – als „Person bei der Firma“ dieses Kontakts. PAM trägt nichts von selbst ein. */
+function _fsBsFirmaAnwesend(ui,e,p,neu){
+  const b=ui.bericht;
+  const v=_fsEingabe('Wer war für die Firma da?\n\n'+p.name+' – Name der Person. Leer lassen = nur die Firma eintragen.','',b);
+  if(v===null)return null;
+  const n=_fsBsKurz(v).slice(0,80);
+  if(!n){_fsBsAnwesendDazu(e,p.name,p.rolle);neu();return null;}
+  _fsBsAnwesendDazu(e,n,p.vertreter);neu();
+  const k=p.kontakt;
+  if(!k||typeof k!=='object'||_fsBsKurz(k.ansprechpartner))return null;
+  return _fsBsFenster(b,'Person bei der Firma',(inhalt,zu)=>{
+    inhalt.appendChild(ui.el('div','font-size:var(--fs15,15px);line-height:1.45;margin-bottom:6px;','„'+n+'“ in die PAM-Karte eintragen – als „Person bei der Firma“ bei „'+p.name+'“?'));
+    inhalt.appendChild(ui.klein('Dann steht die Person beim nächsten Mal gleich auf dem Knopf. Sonst bleibt sie nur in diesem Protokoll.'));
+    inhalt.appendChild(ui.reihe(ui.knopf('Ja, in die Karte','data-fs-bs-firma-ja',ui.HAUPT,()=>{
+      if(_fsBsKurz(k.ansprechpartner))toast('In der Karte steht dort inzwischen schon jemand – nichts geändert','info',4000);
+      else{k.ansprechpartner=n;scheduleSave();toast('✓ „'+n+'“ steht jetzt in der Karte – als Person bei „'+p.name+'“','success',3500);}
+      zu();
+    }),ui.knopf('Nein, nur im Protokoll','data-fs-bs-firma-nein','',()=>zu())));
+  },{name:'firma',nachZu:()=>neu()});
+}
 /* ── Hilfe: die Absätze zu Außen, Messen, Schreibhilfen, Hinweisliste – und die eigenen Bewertungswörter dieses Geräts ── */
 function _fsBsHilfeMehr(inhalt){
   const el=(tag,stil,text)=>{const e=document.createElement(tag);e.style.cssText=stil;if(text!==undefined)e.textContent=text;return e;};
   const kopf=text=>el('div','font-size:var(--fs14,14px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');margin:8px 0 2px;',text);
   const satz=text=>el('div','font-size:var(--fs14,14px);line-height:1.45;color:var(--text);',text);
   [['Außen, Luftbild und Skizze','Draußen gibt es den Block „Außen allgemein“ und Außenbereiche mit Material. Im Luftbild markierst du eine Stelle von oben, in der Skizze zeichnest du sie ein – überall gelten dieselben Nummern.'],
-   ['Messen und Wetter','In der Wohnung misst du unter „🌡 Raumklima – innen“, an der Stelle unter „📏 Messung an dieser Stelle“. „🌐 Wetterdienst“ holt das Wetter am Termin und die drei Tage davor. Ins PDF kommen nur Messwerte – den Taupunkt zeigt PAM nur dir.'],
+   ['Messen und Wetter','In der Wohnung misst du unter „🌡 Raumklima – innen“, an der Stelle unter „📏 Feuchte gemessen“. Das Messgerät ist jeweils vorgewählt – antippen wählt es ab, „✎ anderes“ nimmt ein anderes. Im Kasten „🌤 Wetter“ holt „🌐 Wetterdienst“ den Wert der Stunde, in der du vor Ort warst – auch Tage später im Büro. Ins PDF kommen nur Messwerte – den Taupunkt zeigt PAM nur dir.'],
+   ['Personen','Unter „Anwesend“ steht bei Hausverwaltung und Auftraggeber die Person aus der Karte auf dem Knopf. Fehlt sie dort, fragt PAM beim Antippen, wer für die Firma da war – und ob der Name in die Karte soll. „✎ Personen“ gibt es auch im Block „Außen allgemein“.'],
    ['Schreibhilfen','Im leeren Feld „Was siehst du?“ stehen Leitfragen. „☆ Satz merken“ legt einen Satz ab, „⭐ Meine Sätze“ holt ihn wieder. Die Liste liegt nur auf diesem Gerät.'],
    ['Vor dem PDF','Fehlt etwas (eine Uhrzeit, der Text einer Stelle) oder steht ein Bewertungswort im Text, zeigt PAM vor dem PDF eine kurze Liste. Sie sperrt nie – du entscheidest: zurück und ändern oder trotzdem erstellen.'],
    ['Nur für dich','„Erreichbarkeit (fürs Angebot)“ und „🔒 Notiz nur für mich“ stehen nie im PDF.']
