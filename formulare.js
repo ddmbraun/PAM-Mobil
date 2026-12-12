@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F141';
+const PAM_FORMULARE_VERSION='F142';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20503,6 +20503,7 @@ function _fsBsHilfeMehr(inhalt){
    Stufe 2c (F136) = Skizze je Raum (von Hand, im Zeichenfenster der älteren Formulare), „＋ Messreihe“ und die „Reihenfolge zum Messen“.
    Stufe 5a (F140) = Außenbereich als eigener Block: typ 'aussen' (art bleibt 'wohnung' – der Block „Außen“ der Besichtigung ist etwas anderes).
    Stufe 6a (F141) = das PDF mit Hinweisliste davor; bs.bnPdf{skizzen:false,reihen:false} nur, solange etwas abgewählt ist. Noch ohne Unterschrift.
+   Stufe 6b (F142) = Unterschriften: je Wohnung/Keller Block.sign (freiwillig, nur wenn unterschrieben), am Ende bericht.unterschriftSv mit Ort und Datum.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='begeh' – Liste, Öffnen und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls. Der Aufbau ist der der Besichtigung (kopf{…}, bs{wohnungen[], …}); dazu je Block typ ('wohnung'|'keller') und
    bs.geraete[] (die angetippten Messgeräte) und bs.bnWetterTage (die Tabelle „Wetter in den 3 Tagen davor“).
@@ -20589,6 +20590,7 @@ function _fsBnVervollstaendigen(b){
   _fsBnWetterTageNorm(b);
   _fsBnRaumDaten(b);
   _fsBnPdfWahlNorm(b); /* F141: nur wenn vorhanden */
+  _fsBnSignNorm(b); /* F142: nur wenn vorhanden */
   return b;
 }
 /* Die Blöcke dieses Formulars: Wohnungen, Keller und – seit F140 – Außenbereiche (typ 'aussen') */
@@ -20621,7 +20623,7 @@ function _fsBnUntersuchung(b){
   const g=_fsBnGeraeteListe(b&&b.bs&&b.bs.geraete);
   return g.length?'Sichtprüfung; orientierend gemessen: '+g.join(', '):'Sichtprüfung';
 }
-/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen, seit F136 Skizze, Messreihe und die Reihenfolge zum Messen, seit F137 die Schreibhilfen an der Stelle, seit F138 Umgebung und Bezug, seit F139 Checkliste, Angaben der Nutzer, Zusammenfassung und Notizen, seit F140 der Außenbereich, seit F141 das PDF; noch ohne Unterschrift. Am Anfang ist alles zugeklappt. ── */
+/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen, seit F136 Skizze, Messreihe und die Reihenfolge zum Messen, seit F137 die Schreibhilfen an der Stelle, seit F138 Umgebung und Bezug, seit F139 Checkliste, Angaben der Nutzer, Zusammenfassung und Notizen, seit F140 der Außenbereich, seit F141 das PDF, seit F142 die Unterschriften. Am Anfang ist alles zugeklappt. ── */
 function _openBegehung(existingIdx){
   const t=currentTask();if(!t)return;
   if(!Array.isArray(t.pruefberichte))t.pruefberichte=[];
@@ -20668,7 +20670,7 @@ function _openBegehung(existingIdx){
   ui.kopfNeu=()=>{
     hdrS.textContent=[_fsBnKartenname(ui.karte()),_fsBsKurz(bericht.kopf.objektAdresse),_fsBsKurz(bericht.datum)].filter(Boolean).join(' · '); /* F134: vorn der Name der Karte – nur hier am Bildschirm */
     const sn=_fsBnStellenAlle(bericht).length;
-    statusEl.textContent=_fsBnStatusText(bericht)+(sn?' · '+sn+(sn===1?' Stelle':' Stellen'):'')+' · im Aufbau – noch ohne Unterschrift';
+    statusEl.textContent=_fsBnStatusText(bericht)+(sn?' · '+sn+(sn===1?' Stelle':' Stellen'):'')+(_fsBsSignGueltig(bericht.unterschriftSv)?' · unterschrieben':''); /* F142: „im Aufbau“ ist weg */
   };
   const zeichnen=()=>{
     body.innerHTML='';ui.kopfNeu();
@@ -20681,9 +20683,7 @@ function _openBegehung(existingIdx){
     _fsBnTeilMessfolge(ui,body);
     _fsBnTeilTesto(ui,body);
     _fsBnTeilSchluss(ui,body); /* F139 */
-    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume, Stellen, Skizze, Messreihe und das testo-Einlesen sind da, das PDF auch. Die Unterschriften kommen in der nächsten Stufe. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
-    hinweis.setAttribute('data-fs-bn-aufbau','1');
-    body.appendChild(hinweis);
+    _fsBsTeilUnterschrift(ui,body); /* F142: die eigene Unterschrift mit Ort und Datum – der Kasten der Besichtigung, nur benutzt */
   };
   ui.neu=()=>{const sc=body.scrollTop;zeichnen();body.scrollTop=sc;};
   if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsBnVervollstaendigen(bericht);ui.neu();});
@@ -20714,7 +20714,7 @@ function _fsBnHilfe(bericht){
     ['Zusammenfassung und Notizen','Ganz unten im Protokoll, einmal für alles. Beides ist freiwillig.'],
     ['Außenbereich','Dach, Balkon, Gaube, Fassade oder Sockel legst du mit „＋ Außenbereich“ als eigenen Block an. Darin: Uhrzeit, „Selbst gemessen – außen“ und die Stellen – das „Wo“ ist außen ein freies Wort. Die Nummern laufen über Wohnungen und Außen durch; der Bezug geht auch von innen nach außen. „🔒 Erreichbarkeit“ ist nur für dich und kommt nie ins PDF.'],
     ['PDF','Am PC steht unten „📄 PDF erstellen“. Vorher zeigt ein Fenster, was noch auffällt – das sind nur Hinweise, das PDF entsteht auch so. Dort wählst du auch, ob Skizzen und Messreihen mit ins PDF sollen. „👁 Vorschau“ zeigt das PDF, ohne es abzulegen. Nicht im PDF stehen: die Notizen, „Zum Prüfen nötig“ und die Erreichbarkeit.'],
-    ['Im Aufbau','Die Unterschriften kommen in der nächsten Stufe.']
+    ['Unterschrift','In jeder Wohnung und in jedem Keller steht unten „✍ Unterschrift“: wer dabei war, unterschreibt am Tablet – freiwillig. Die Unterschrift bestätigt die Teilnahme, nicht den Inhalt; danach bleibt alles änderbar. Ohne sie steht an der Stelle im PDF nichts. Deine eigene Unterschrift mit Ort und Datum setzt du einmal ganz unten im Kasten „Unterschrift“.']
   ];
   return _fsBsFenster(bericht,'❓ Hilfe – Begehung',(inhalt,zu)=>{
     absatz.forEach(a=>{
@@ -20927,7 +20927,7 @@ function _fsBnTeilBlock(ui,body,w){
   _fsBnTeilRaeume(ui,inn,w);
   _fsBnTeilUmgebung(ui,inn,w); /* F138 */
   _fsBnTeilCheck(ui,inn,w);_fsBnTeilAngaben(ui,inn,w); /* F139 */
-  inn.appendChild(ui.klein('Die Unterschrift und das PDF kommen in den nächsten Stufen.','data-fs-bn-spaeter'));
+  _fsBnTeilSign(ui,inn,w); /* F142 */
   inn.appendChild(ui.knopf(keller?'🗑 Keller löschen':'🗑 Wohnung löschen',['data-fs-bn-block-weg',w.id],'margin-top:12px;color:var(--text2);font-weight:600;',()=>_fsBnBlockLoeschen(ui,w)));
 }
 /* ── F131: „Wetter in den 3 Tagen davor“ (Wetterdienst) – eigener Kasten der Begehung, bestellt am 12.12.2026 („Ja, 3 Tage davor“).
@@ -22491,7 +22491,7 @@ function _fsBnTeilErreichbar(ui,inn,w){
 }
 /* ── F141 (Stufe 6a): Das PDF der Begehung, die Hinweisliste davor und die Wahl „Skizzen / Messreihen ins PDF“.
    Reihenfolge im PDF: Auftrag · Ortstermin und Wetter · Vorgeschichte · je Wohnung/Keller ein Block (Räume mit Raumklima, Stellen, Skizzen,
-   Messreihen · Umgebung · Checkliste · Angaben der Nutzer · Fotos) · Außenbereiche · Zusammenfassung · weitere Fotos. Noch ohne Unterschrift (6b).
+   Messreihen · Umgebung · Checkliste · Angaben der Nutzer · Fotos) · Außenbereiche · Zusammenfassung · weitere Fotos · Unterschrift (seit F142).
    ⛔ NIE im PDF: Stelle.noetig („🔒 Zum Prüfen nötig“), Block.erreichbar („🔒 Erreichbarkeit“), bs.bnNotizen (Notizen), der Name der Karte.
    Der Aufbau ist eine reine Rechnung (_fsBnAufbau) – gezeichnet wird erst in _fsBnPdfDoc. Nur Ausgefülltes steht da; ein Raum ohne Stelle,
    ohne Raumklima und ohne Skizze steht nicht im PDF.
@@ -22574,7 +22574,7 @@ function _fsBnAufbauStelle(b,e,fotos){
 /* Ein Block im PDF. ⛔ „erreichbar“ steht hier nicht und darf hier nie stehen. */
 function _fsBnAufbauBlock(b,w,fotos,wahl,alle,reihen){
   const voll=z=>z.filter(x=>x&&_fsBsKurz(x[1])),aussen=_fsBnIstAussen(w);
-  const block={w:w,titel:_fsBnBlockName(w),aussen:aussen,kopf:[],raeume:[],umgebung:[],check:[],angaben:[],fotos:fotos.filter(x=>x.w===w).map(x=>({f:x.f,nr:x.nr,text:_fsBnFotoText(x)}))};
+  const block={w:w,titel:_fsBnBlockName(w),aussen:aussen,kopf:[],raeume:[],umgebung:[],check:[],angaben:[],sign:null,fotos:fotos.filter(x=>x.w===w).map(x=>({f:x.f,nr:x.nr,text:_fsBnFotoText(x)}))};
   if(aussen){
     const art=_fsBsKurz(w.aussenArt);
     block.kopf=voll([['Art',(art&&art!==block.titel)?art:''],['Uhrzeit',_fsBsZeitPdf(w)],['Selbst gemessen – außen',_fsBnKlimaText(_fsBnRaeume(w)[0])]]);
@@ -22583,6 +22583,7 @@ function _fsBnAufbauBlock(b,w,fotos,wahl,alle,reihen){
     block.umgebung=_fsBnUmgebungZeilen(w);
     block.check=_fsBnCheckSaetze(w);
     block.angaben=_fsBnAngabenZeilen(w);
+    if(_fsBnSignDa(w))block.sign={u:w.sign,name:_fsBsKurz(w.sign.name),zeit:(typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText(w.sign):''}; /* F142: nur wenn unterschrieben */
   }
   _fsBnRaeume(w).forEach(r=>{
     const st=alle.filter(e=>e.r===r).map(e=>_fsBnAufbauStelle(b,e,fotos));
@@ -22617,6 +22618,7 @@ function _fsBnAufbau(b,task){
     auftrag:auftrag,termin:termin,vorgeschichte:_fsBsText(k.vorgeschichte).trim(),
     bloecke:_fsBnBloecke(b).map(w=>_fsBnAufbauBlock(b,w,fotos,wahl,alle,reihen)),
     fazit:_fsBsText(b&&b.bs&&b.bs.bnFazit).trim(),lose:fotos.filter(x=>!x.w).map(x=>({f:x.f,nr:x.nr,text:_fsBnFotoText(x)})),fotoZahl:fotos.length,wahl:wahl,
+    sign:{ortDatum:[_fsBsKurz(b&&b.unterschriftOrt),_fsBsKurz(b&&b.unterschriftDatum)].filter(Boolean).join(', '),name:_fsBsKurz((b&&b.unterschriftSv&&b.unterschriftSv.name)||k.durch),da:_fsBsSignGueltig(b&&b.unterschriftSv)}, /* F142 */
     fuss:FS_BN_TITEL+(_fsBsKurz(k.auftrag)?' · '+_fsBsKurz(k.auftrag):'')};
 }
 /* Das Bild einer Skizze fürs PDF – über das Stellvertreter-Protokoll, damit die Nummern dieses Protokolls darin stehen. null, wenn es nicht entsteht. */
@@ -22664,6 +22666,7 @@ function _fsBnHinweise(b){
   if(!fazit)sag('fazit','Die Zusammenfassung der Feststellungen ist leer.');else worte('Zusammenfassung',fazit);
   const lose=fotos.filter(x=>!x.e).length;
   if(lose)sag('lose',lose===1?'1 Foto fürs PDF gehört zu keiner Stelle.':lose+' Fotos fürs PDF gehören zu keiner Stelle.');
+  if(!_fsBsSignGueltig(b&&b.unterschriftSv))sag('sign','Deine Unterschrift fehlt noch (ganz unten im Formular).'); /* F142: die der Mieter ist freiwillig – dazu kein Hinweis */
   return out;
 }
 /* Vor dem PDF: ein Fenster mit den Hinweisen und der Wahl. „Zurück und ändern“ bzw. Schließen = false, „PDF erstellen“ = true.
@@ -22829,10 +22832,26 @@ async function _fsBnPdfDoc(bericht,task){
       kopfTabelle(['Frage','Angabe','laut'],block.angaben);
     }
     if(block.fotos.length){unter('Fotos');await fotoReihen(block.fotos);}
+    if(block.sign){ /* F142: nur wenn unterschrieben – sonst steht hier nichts, auch keine Linie */
+      raumFuer(42);unter('Unterschrift');klein(FS_BN_SIGN_SATZ);y+=20;
+      _fsBnSignInsPdf(doc,block.sign.u,RAND+2,y-19.5,NUTZ/2-4,18.5);
+      doc.setDrawColor(0,0,0);doc.setLineWidth(0.2);doc.line(RAND,y,RAND+NUTZ/2,y);
+      doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(60,60,60);
+      doc.text([block.sign.name,block.sign.zeit].filter(Boolean).join(' · ')||'unterschrieben',RAND,y+4.5);normal();y+=8;
+    }
     y+=2;
   }
   if(bau.fazit){kapitel('Zusammenfassung der Feststellungen');text(bau.fazit);y+=2;}
   if(bau.lose.length){kapitel('Weitere Fotos');await fotoReihen(bau.lose);}
+  { /* F142: die eigene Unterschrift – links Ort und Datum, rechts die Unterschrift; eine leere Linie, solange nicht unterschrieben ist */
+    raumFuer(46);kapitel('Unterschrift');y+=22;
+    const halb=(NUTZ-10)/2,rechts=RAND+halb+10;
+    if(bau.sign.ortDatum){doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text(bau.sign.ortDatum,RAND,y-1.5);}
+    if(bau.sign.da)_fsBnSignInsPdf(doc,bericht.unterschriftSv,rechts+2,y-19.5,halb-4,18.5);
+    doc.setDrawColor(0,0,0);doc.setLineWidth(0.2);doc.line(RAND,y,RAND+halb,y);doc.line(rechts,y,rechts+halb,y);
+    doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(60,60,60);
+    doc.text('Ort, Datum',RAND,y+4.5);doc.text('Unterschrift'+(bau.sign.name?' ('+bau.sign.name+')':''),rechts,y+4.5);normal();
+  }
   const seiten=doc.internal.getNumberOfPages();
   for(let p=1;p<=seiten;p++){doc.setPage(p);doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(150,150,150);doc.text('Seite '+p+' von '+seiten,BREIT/2,292,{align:'center'});doc.text(bau.fuss,RAND,292);}
   return {doc:doc,seiten:seiten,bau:bau};
@@ -22874,6 +22893,79 @@ function _fsBnFuss(ui,bericht){
     taste('👁 Vorschau','data-fs-bn-vorschau-unten',false,()=>_fsVorschau(bericht,ui.karte())),
     taste('📂 Öffnen','data-fs-bn-oeffnen',false,()=>_fsPdfOeffnen(bericht)));
   return leiste;
+}
+/* ── F142 (Stufe 6b): Unterschriften.
+   (1) Je Wohnung und je Keller: Block.sign{striche,v,name,zeit} – wer dort dabei war, unterschreibt am Tablet. FREIWILLIG: das Feld gibt es
+       nur, wenn unterschrieben ist; ohne Unterschrift kein Hinweis vor dem PDF und keine leere Linie im PDF. Außenbereiche: keine.
+       Die Unterschrift bestätigt die Teilnahme, nicht den Inhalt (FS_BN_SIGN_SATZ) – danach wird nichts gesperrt.
+   (2) Am Ende einmal die eigene Unterschrift mit Ort und Datum: bericht.unterschriftSv / unterschriftOrt / unterschriftDatum – die Felder und
+       der Kasten der Besichtigung (_fsBsTeilUnterschrift), hier nur benutzt.
+   Das Unterschrift-Fenster der älteren Formulare (_fsRaSignFenster) schreibt in ein Feld des Protokolls: es bekommt das Zwischenfeld
+   bericht.bnSignNeu, das sofort in den Block wandert und wieder verschwindet (beim Öffnen wird ein liegen gebliebenes entfernt). ── */
+const FS_BN_SIGN_SATZ='Ich war bei der Begehung anwesend. Die Unterschrift bestätigt die Teilnahme, nicht den Inhalt des Protokolls.';
+function _fsBnSignDa(w){return !!w&&!_fsBnIstAussen(w)&&_fsBsSignGueltig(w.sign);}
+/* Nur wenn vorhanden: eine gültige Unterschrift wird bereinigt, alles andere entfernt */
+function _fsBnSignNorm(b){
+  if(!b||typeof b!=='object')return b;
+  if('bnSignNeu' in b)delete b.bnSignNeu;
+  _fsBnBloecke(b).forEach(w=>{
+    if(!w||!('sign' in w))return;
+    if(_fsBnIstAussen(w)||!_fsBsSignGueltig(w.sign)){delete w.sign;return;}
+    const u=w.sign;u.name=_fsBsText(u.name).slice(0,60);u.zeit=_fsBsText(u.zeit);u.v=Math.max(0.2,Math.min(20,+u.v||3));
+  });
+  return b;
+}
+/* Das Zwischenfeld in den Block übernehmen. true, wenn eine gültige Unterschrift übernommen wurde. */
+function _fsBnSignUebernehmen(b,w){
+  if(!b||!w)return false;
+  const u=b.bnSignNeu;delete b.bnSignNeu;
+  if(_fsBnIstAussen(w)||!_fsBsSignGueltig(u))return false;
+  w.sign=u;return true;
+}
+function _fsBnSignWeg(w){if(w&&('sign' in w)){delete w.sign;return true;}return false;}
+function _fsBnSignKurz(w){
+  if(!_fsBnSignDa(w))return 'freiwillig – nicht unterschrieben';
+  return ['unterschrieben',_fsBsKurz(w.sign.name)].filter(Boolean).join(' · ');
+}
+function _fsBnSignZahl(b){return _fsBnBloecke(b).filter(_fsBnSignDa).length;}
+/* Kasten „✍ Unterschrift“ am Ende einer Wohnung bzw. eines Kellers */
+function _fsBnTeilSign(ui,inn,w){
+  const b=ui.bericht,da=_fsBnSignDa(w);
+  const ka=ui.kasten('✍ Unterschrift','bns:'+w.id,_fsBnSignKurz(w));
+  ka.k.style.margin='10px 0 0';ka.k.setAttribute('data-fs-bn-sign',w.id);ka.k.setAttribute('data-da',da?'1':'0');
+  inn.appendChild(ka.k);
+  const box=ka.inn;if(!box)return;
+  const satz=ui.el('div','font-size:var(--fs14,14px);line-height:1.45;margin:2px 0 8px;','„'+FS_BN_SIGN_SATZ+'“');satz.setAttribute('data-fs-bn-sign-satz','1');
+  box.appendChild(satz);
+  if(da){
+    const u=w.sign;
+    const c=ui.el('canvas','width:100%;max-width:420px;height:auto;background:#fff;border:2px solid var(--border);border-radius:8px;display:block;');c.width=600;c.height=180;c.setAttribute('data-fs-bn-signbild',w.id);
+    try{const g=c.getContext('2d');if(g&&typeof _fsRaSignZeichnen==='function')_fsRaSignZeichnen(g,u,20,12,560,156);}catch(e){console.warn('[Begehung] Unterschrift zeichnen:',e);}
+    box.appendChild(c);
+    box.appendChild(ui.klein([_fsBsKurz(u.name),(typeof _fsRaSignZeitText==='function')?_fsRaSignZeitText(u):''].filter(Boolean).join(' · ')));
+    box.appendChild(ui.reihe(ui.knopf('🗑 Unterschrift entfernen',['data-fs-bn-sign-weg',w.id],'',()=>{if(!_fsFrage('Die Unterschrift bei „'+_fsBnBlockName(w)+'“ entfernen?',b))return;_fsBnSignWeg(w);scheduleSave();ui.neu();})));
+    return;
+  }
+  box.appendChild(ui.klein('Freiwillig. Ohne Unterschrift steht an dieser Stelle im PDF nichts.'));
+  box.appendChild(ui.reihe(ui.knopf('✍ Jetzt unterschreiben lassen',['data-fs-bn-sign-jetzt',w.id],ui.HAUPT+'flex:1 1 220px;min-height:var(--fsh44,44px);',()=>{
+    if(typeof _fsRaSignFenster!=='function'){toast('Unterschreiben ist hier nicht verfügbar','error');return;}
+    delete b.bnSignNeu;
+    const namen=((Array.isArray(w.anwesend)?w.anwesend:[]).map(p=>_fsBsKurz(p&&p.name)).concat([w.beiNiemand?'':_fsBsKurz(w.bei)])).filter((x,i,l)=>x&&l.indexOf(x)===i);
+    _fsRaSignFenster(b,()=>{_fsBnSignUebernehmen(b,w);scheduleSave();ui.neu();},{feld:'bnSignNeu',titel:'Ich war bei der Begehung anwesend',unter:'Bestätigt die Teilnahme, nicht den Inhalt – '+_fsBnBlockName(w),name:w.beiNiemand?'':_fsBsKurz(w.bei),vorschlaege:namen});
+  })));
+}
+/* Eine Unterschrift ins PDF zeichnen: in das Feld (x, y, breit, hoch), unverzerrt, unten bündig */
+function _fsBnSignInsPdf(doc,u,x,y,breit,hoch){
+  if(!_fsBsSignGueltig(u)||typeof _fsRaSignLage!=='function')return false;
+  const lage=_fsRaSignLage(u,x,y,breit,hoch),rund=an=>{if(typeof doc.setLineCap==='function'){doc.setLineCap(an?'round':'butt');}if(typeof doc.setLineJoin==='function'){doc.setLineJoin(an?'round':'miter');}};
+  rund(true);doc.setDrawColor(0,0,0);doc.setLineWidth(0.4);
+  u.striche.forEach(strich=>{
+    const pkt=(typeof _fsRaSignPunkte==='function')?_fsRaSignPunkte(strich):[];
+    if(pkt.length===1){const a=lage(pkt[0]);doc.line(a[0],a[1],a[0]+0.2,a[1]);}
+    for(let i=1;i<pkt.length;i++){const a=lage(pkt[i-1]),c=lage(pkt[i]);doc.line(a[0],a[1],c[0],c[1]);}
+  });
+  rund(false);doc.setLineWidth(0.2);
+  return true;
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
