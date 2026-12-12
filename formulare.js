@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F138';
+const PAM_FORMULARE_VERSION='F139';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20617,7 +20617,7 @@ function _fsBnUntersuchung(b){
   const g=_fsBnGeraeteListe(b&&b.bs&&b.bs.geraete);
   return g.length?'Sichtprüfung; orientierend gemessen: '+g.join(', '):'Sichtprüfung';
 }
-/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen, seit F136 Skizze, Messreihe und die Reihenfolge zum Messen, seit F137 die Schreibhilfen an der Stelle, seit F138 Umgebung und Bezug; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
+/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen, seit F136 Skizze, Messreihe und die Reihenfolge zum Messen, seit F137 die Schreibhilfen an der Stelle, seit F138 Umgebung und Bezug, seit F139 Checkliste, Angaben der Nutzer, Zusammenfassung und Notizen; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
 function _openBegehung(existingIdx){
   const t=currentTask();if(!t)return;
   if(!Array.isArray(t.pruefberichte))t.pruefberichte=[];
@@ -20675,7 +20675,8 @@ function _openBegehung(existingIdx){
     _fsBnTeilBloecke(ui,body);
     _fsBnTeilMessfolge(ui,body);
     _fsBnTeilTesto(ui,body);
-    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume, Stellen, Skizze, Messreihe und das testo-Einlesen sind da. Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
+    _fsBnTeilSchluss(ui,body); /* F139 */
+    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume, Stellen, Skizze, Messreihe und das testo-Einlesen sind da. Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
     hinweis.setAttribute('data-fs-bn-aufbau','1');
     body.appendChild(hinweis);
   };
@@ -20702,7 +20703,10 @@ function _fsBnHilfe(bericht){
     ['Bezug','In der offenen Stelle kannst du sagen, wie sie zu einer anderen Stelle liegt: „liegt über“, „liegt unter“ oder „liegt neben“ und dann die Stelle antippen.'],
     ['Messreihe','„＋ Messreihe“ legt mehrere Stellen an derselben Wand in einem Zug an – eine je Höhe, zum Beispiel 10, 50 und 100 cm.'],
     ['Reihenfolge zum Messen','Der Kasten unter den Wohnungen zeigt, in welcher Reihenfolge du mit dem testo misst: Raum für Raum, je Raum zuerst die Luft, dann die Stellen nach ihrer Nummer. So passt der Vorschlag beim Einlesen von selbst.'],
-    ['Im Aufbau','Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Die Skizzen stehen erst mit der PDF-Stufe auf dem Papier.']
+    ['Checkliste','In jeder Wohnung und jedem Keller gibt es den Kasten „Checkliste“. Je Punkt tippst du „in Ordnung“ oder „festgestellt“ an; bei „festgestellt“ schreibst du kurz dazu, was und wo. Darunter steht der Satz, wie er später im PDF steht. Was du nicht antippst, steht später nicht im PDF. Selten gebrauchte Punkte stehen hinter „mehr …“.'],
+    ['Angaben der Nutzer','Was dir gesagt wurde, steht getrennt von dem, was du selbst festgestellt hast. Je Frage die Antwort und „laut …“ – wer es gesagt hat. Leere Fragen stehen später nicht im PDF.'],
+    ['Zusammenfassung und Notizen','Ganz unten im Protokoll, einmal für alles. Beides ist freiwillig.'],
+    ['Im Aufbau','Außen, Unterschrift und PDF kommen in den nächsten Stufen. Die Skizzen stehen erst mit der PDF-Stufe auf dem Papier.']
   ];
   return _fsBsFenster(bericht,'❓ Hilfe – Begehung',(inhalt,zu)=>{
     absatz.forEach(a=>{
@@ -20912,7 +20916,8 @@ function _fsBnTeilBlock(ui,body,w){
   inn.appendChild(ui.reihe(wz,ui.knopf('✎ Personen','data-fs-bn-personen','',()=>_fsBnBlockFenster(ui,w))));
   _fsBnTeilRaeume(ui,inn,w);
   _fsBnTeilUmgebung(ui,inn,w); /* F138 */
-  inn.appendChild(ui.klein(keller?'Die Checkliste für den Keller, die Angaben der Nutzer und die Unterschrift kommen in den nächsten Stufen.':'Die Checkliste für die Wohnung, die Angaben der Nutzer und die Unterschrift kommen in den nächsten Stufen.','data-fs-bn-spaeter'));
+  _fsBnTeilCheck(ui,inn,w);_fsBnTeilAngaben(ui,inn,w); /* F139 */
+  inn.appendChild(ui.klein('Die Unterschrift und das PDF kommen in den nächsten Stufen.','data-fs-bn-spaeter'));
   inn.appendChild(ui.knopf(keller?'🗑 Keller löschen':'🗑 Wohnung löschen',['data-fs-bn-block-weg',w.id],'margin-top:12px;color:var(--text2);font-weight:600;',()=>_fsBnBlockLoeschen(ui,w)));
 }
 /* ── F131: „Wetter in den 3 Tagen davor“ (Wetterdienst) – eigener Kasten der Begehung, bestellt am 12.12.2026 („Ja, 3 Tage davor“).
@@ -21034,7 +21039,8 @@ function _fsBnTeilWetterTage(ui,body){
    Seit F133 dazu (nur wenn vorhanden, kein Feld wird vorbelegt): Stelle.ts, luftT, luftRf, testo{…}; Raum.klimaTesto{…} – siehe Teil 5.
    Seit F136 dazu (nur wenn vorhanden): Raum.skizzen[], Stelle.skz – siehe „F136 (Stufe 2c)“.
    Seit F137 dazu (nur wenn vorhanden): Stelle.zustand, merk[], nichtGeprueft, noetig[] – siehe „F137 (Stufe 3a)“.
-   Seit F138 dazu (nur wenn vorhanden): Block.umgebung[], Stelle.bezug – siehe „F138 (Stufe 3b)“. ── */
+   Seit F138 dazu (nur wenn vorhanden): Block.umgebung[], Stelle.bezug – siehe „F138 (Stufe 3b)“.
+   Seit F139 dazu (nur wenn vorhanden): Block.check{}, Block.angaben[], bs.bnFazit, bs.bnNotizen – siehe „F139 (Stufe 4)“. ── */
 const FS_BN_WO=['W1','W2','W3','W4','Boden','Decke'];
 const FS_BN_HOEHEN=['10','50','100'];
 function _fsBnRaumLeer(name){
@@ -21069,8 +21075,10 @@ function _fsBnRaumDaten(b){
       _fsBnSkizzenNorm(r); /* F136: Skizzen des Raums – nur wenn es welche gibt */
     });
     _fsBnUmgebungNorm(w); /* F138: Umgebung – nur wenn vorhanden */
+    _fsBnCheckNorm(w);_fsBnAngabenNorm(w); /* F139: Checkliste und Angaben – nur wenn vorhanden */
   });
   _fsBnBezugAufraeumen(b); /* F138: ein Bezug auf eine Stelle, die es nicht mehr gibt, zeigt auf nichts */
+  _fsBnSchlussNorm(b); /* F139 */
   return b;
 }
 function _fsBnRaeume(w){return (w&&Array.isArray(w.raeume))?w.raeume:[];}
@@ -22090,6 +22098,203 @@ function _fsBnTeilStelleBezug(ui,inn,s,titel){
   const halb=(!!_fsBsKurz(z.art))!==(!!_fsBnBezugZiel(b,s));
   if(halb)box.appendChild(ui.klein('Gilt erst mit Richtung und Stelle.','data-fs-bn-bezug-halb'));
   inn.appendChild(box);
+}
+/* ── F139 (Stufe 4): Checkliste und Angaben der Nutzer je Block, Zusammenfassung und Notizen am Schluss.
+   Block dazu: check{ 'W1.1': {st ('ok'|'m'|''), nz} } und angaben[{k, q (nur bei eigener Angabe), text, von}].
+   Protokoll dazu: bs.bnFazit, bs.bnNotizen. ⛔ Alles entsteht erst beim Antippen bzw. Tippen – nichts wird vorbelegt.
+   Die Punkte, Fragen und fertigen Sätze kommen aus dem bisherigen Begehungsprotokoll (FS_BG_WOHNUNG, FS_BG_KELLER,
+   FS_BG_WOHNUNG_ANGABEN, FS_BG_KELLER_ANGABEN, _fsBgItem, _fsBgSatz) – ⛔ nur BENUTZT, nie verändert. ── */
+const FS_BN_CHECK_STATUS=[['ok','✓','in Ordnung'],['m','⚠','festgestellt']];
+const FS_BN_ANGABEN_MAX=20;
+function _fsBnCheckDefs(w){return (w&&w.typ==='keller')?FS_BG_KELLER:FS_BG_WOHNUNG;}
+function _fsBnAngabenDefs(w){return (w&&w.typ==='keller')?FS_BG_KELLER_ANGABEN:FS_BG_WOHNUNG_ANGABEN;}
+function _fsBnCheck(w){return (w&&w.check&&typeof w.check==='object'&&!Array.isArray(w.check))?w.check:{};}
+function _fsBnAngaben(w){return (w&&Array.isArray(w.angaben))?w.angaben:[];}
+/* Ein Feld, das erst beim Tippen entsteht: lesen ohne anzulegen, schreiben legt an */
+function _fsBnFeldSpaeter(holen,anlegen,key){
+  const o={};
+  Object.defineProperty(o,key,{enumerable:true,get:()=>{const e=holen();return e?_fsBsText(e[key]):'';},set:v=>{anlegen()[key]=v;}});
+  return o;
+}
+/* Nur Vorhandenes bereinigen */
+function _fsBnCheckNorm(w){
+  if(!w||typeof w!=='object'||!('check' in w))return w;
+  const alt=_fsBnCheck(w),neu={};
+  Object.keys(alt).forEach(k=>{
+    const c=alt[k];if(!c||typeof c!=='object'||Array.isArray(c))return;
+    neu[k]={st:(c.st==='ok'||c.st==='m')?c.st:'',nz:_fsBsText(c.nz)};
+  });
+  w.check=neu;
+  return w;
+}
+function _fsBnAngabenNorm(w){
+  if(!w||typeof w!=='object'||!('angaben' in w))return w;
+  const gesehen=[];
+  w.angaben=(Array.isArray(w.angaben)?w.angaben:[]).filter(e=>{
+    if(!e||typeof e!=='object'||Array.isArray(e))return false;
+    e.k=_fsBsKurz(e.k);if(!e.k||gesehen.indexOf(e.k)>=0)return false;
+    gesehen.push(e.k);
+    e.text=_fsBsText(e.text);e.von=_fsBsText(e.von);
+    if('q' in e)e.q=_fsBsKurz(e.q).slice(0,120);
+    return true;
+  }).slice(0,FS_BN_ANGABEN_MAX);
+  return w;
+}
+function _fsBnSchlussNorm(b){
+  const s=b&&b.bs;if(!s||typeof s!=='object')return b;
+  ['bnFazit','bnNotizen'].forEach(k=>{if(k in s)s[k]=_fsBsText(s[k]);});
+  return b;
+}
+/* Einen Punkt antippen: derselbe Knopf noch einmal nimmt die Angabe zurück. Ohne Angabe und ohne Bemerkung bleibt nichts gespeichert. */
+function _fsBnCheckSetzen(w,k,st){
+  const key=_fsBsKurz(k);if(!w||!key)return null;
+  if(!w.check||typeof w.check!=='object'||Array.isArray(w.check))w.check={};
+  const c=w.check[key]||(w.check[key]={st:'',nz:''});
+  c.st=(c.st===st)?'':((st==='ok'||st==='m')?st:'');
+  if(!c.st&&!_fsBsKurz(c.nz)){delete w.check[key];return null;}
+  return c;
+}
+/* Der Satz, der später im PDF steht – gebildet mit der Satzfunktion des bisherigen Begehungsprotokolls. Leer, wenn nichts angetippt ist. */
+function _fsBnCheckSatz(w,sek,d){
+  const ch=_fsBnCheck(w);
+  const items=((sek&&sek.items)||[]).map(x=>{
+    const it=_fsBgItem(x),c=ch[x.k];
+    it.status=(c&&c.st==='ok')?'ok':(c&&c.st==='m')?'mangel':'offen';
+    it.notiz=c?_fsBsText(c.nz):'';
+    return it;
+  });
+  const it=items.find(x=>x.k===(d&&d.k));
+  return it?_fsBsText(_fsBgSatz(it,{items:items})):'';
+}
+/* Für später (PDF): je Gruppe die Sätze der angetippten Punkte. Reine Rechnung. */
+function _fsBnCheckSaetze(w){
+  return _fsBnCheckDefs(w).map(sek=>({titel:sek.titel,saetze:sek.items.map(d=>_fsBnCheckSatz(w,sek,d)).filter(Boolean)})).filter(g=>g.saetze.length);
+}
+function _fsBnCheckZahl(w){
+  const ch=_fsBnCheck(w);let an=0,fest=0;
+  _fsBnCheckDefs(w).forEach(sek=>sek.items.forEach(d=>{const c=ch[d.k];if(c&&c.st){an++;if(c.st==='m')fest++;}}));
+  return {an:an,fest:fest};
+}
+function _fsBnTeilCheck(ui,inn,w){
+  const defs=_fsBnCheckDefs(w),ch=_fsBnCheck(w),z=_fsBnCheckZahl(w),keller=w.typ==='keller';
+  const ka=ui.kasten(keller?'Checkliste Keller':'Checkliste Wohnung','bnc:'+w.id,z.an?z.an+' angetippt'+(z.fest?', '+z.fest+' festgestellt':''):'noch nichts angetippt');
+  ka.k.style.margin='10px 0 0';ka.k.setAttribute('data-fs-bn-check',w.id);
+  inn.appendChild(ka.k);
+  const box=ka.inn;if(!box)return;
+  box.appendChild(ui.klein('Was du nicht antippst, steht später nicht im PDF. Unter jedem angetippten Punkt steht der Satz, wie er später im PDF steht.'));
+  const mehrKey='bncm:'+w.id,mehrAuf=ui.auf[mehrKey]===true;
+  let selten=0;
+  defs.forEach(sek=>{
+    const sichtbar=sek.items.filter(d=>{
+      if(d.selten)selten++;
+      if(d.typ==='notiz'){const a=ch[d.abh];return !!(a&&a.st==='m');}
+      return !d.selten||mehrAuf||!!ch[d.k];
+    });
+    if(!sichtbar.length)return;
+    const kopf=ui.el('div','margin:12px 0 6px;font-size:var(--fs13,13px);font-weight:700;color:var(--text2);',sek.titel);kopf.setAttribute('data-fs-bn-check-gruppe',sek.titel);
+    box.appendChild(kopf);
+    sichtbar.forEach(d=>{
+      const c=ch[d.k]||null,st=c?c.st:'';
+      const p=ui.el('div','margin:0 0 10px;padding:0 0 8px;border-bottom:1px solid var(--border);');p.setAttribute('data-fs-bn-check-punkt',d.k);p.setAttribute('data-stand',st||'offen');
+      const satz=ui.klein('','data-fs-bn-check-satz');
+      const satzNeu=()=>{const s=_fsBnCheckSatz(w,sek,d);satz.textContent=s?'Im PDF: „'+s+'“':'';satz.style.display=s?'':'none';};
+      if(d.typ==='notiz'){
+        p.appendChild(ui.el('div','font-size:var(--fs14,14px);font-weight:600;margin-bottom:6px;',d.q));
+        const o=_fsBnFeldSpaeter(()=>_fsBnCheck(w)[d.k],()=>{if(!w.check||typeof w.check!=='object')w.check={};return w.check[d.k]||(w.check[d.k]={st:'',nz:''});},'nz');
+        p.appendChild(ui.eingabe(o,'nz',d.h||'kurz','bnCheck:'+d.k,satzNeu));
+      }else{
+        const r=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;');
+        r.appendChild(ui.el('span','flex:1 1 170px;min-width:0;font-size:var(--fs14,14px);font-weight:600;',d.q));
+        FS_BN_CHECK_STATUS.forEach(x=>{
+          const an=st===x[0],k=ui.knopf(x[1]+' '+x[2],['data-fs-bn-check-st',x[0]],'border-radius:20px;min-width:44px;'+(an?ui.HAUPT:''),()=>{_fsBnCheckSetzen(w,d.k,x[0]);scheduleSave();ui.neu();});
+          k.setAttribute('data-an',an?'1':'0');k.setAttribute('aria-pressed',an?'true':'false');k.setAttribute('aria-label',d.q+': '+x[2]);r.appendChild(k);
+        });
+        p.appendChild(r);
+        if(c&&(st||_fsBsKurz(c.nz))){const f=ui.eingabe(c,'nz',st==='m'?(d.h||'Was? Wo? (kurz)'):'Bemerkung (kurz, freiwillig)','bnCheck:'+d.k,satzNeu);f.style.marginTop='8px';p.appendChild(f);}
+      }
+      satzNeu();p.appendChild(satz);
+      box.appendChild(p);
+    });
+  });
+  if(selten)box.appendChild(ui.knopf(mehrAuf?'seltene Punkte ausblenden':'mehr … ('+selten+' seltene Punkte)',['data-fs-bn-check-mehr',w.id],'',()=>{ui.auf[mehrKey]=!mehrAuf;ui.neu();}));
+}
+/* ── Angaben der Nutzer ── */
+function _fsBnAngabeFrage(w,e){
+  const d=_fsBnAngabenDefs(w).find(x=>x.k===(e&&e.k));
+  return d?d.q:_fsBsKurz(e&&e.q);
+}
+/* Wer zur Wahl steht bei „laut …“: die Personen dieses Blocks */
+function _fsBnAngabeVonWahl(w){
+  const out=[],dazu=n=>{const x=_fsBsKurz(n);if(x&&out.indexOf(x)<0)out.push(x);};
+  if(w&&!w.beiNiemand)dazu(w.bei);
+  ((w&&Array.isArray(w.anwesend))?w.anwesend:[]).forEach(p=>dazu(p&&p.name));
+  return out;
+}
+/* Für später (PDF): nur Angaben mit Text – [Frage, Antwort, laut wem] */
+function _fsBnAngabenZeilen(w){
+  const defs=_fsBnAngabenDefs(w),l=_fsBnAngaben(w),fest=defs.map(d=>l.find(e=>e&&e.k===d.k)).filter(Boolean),eigen=l.filter(e=>e&&!defs.some(d=>d.k===e.k));
+  return fest.concat(eigen).filter(e=>_fsBsKurz(e.text)).map(e=>[_fsBnAngabeFrage(w,e),_fsBsText(e.text).trim(),_fsBsKurz(e.von)]);
+}
+function _fsBnTeilAngaben(ui,inn,w){
+  const b=ui.bericht,defs=_fsBnAngabenDefs(w),n=_fsBnAngabenZeilen(w).length;
+  const ka=ui.kasten('Angaben der Nutzer','bna:'+w.id,n?n+' '+(n===1?'Angabe':'Angaben')+' eingetragen':'noch nichts eingetragen');
+  ka.k.style.margin='10px 0 0';ka.k.setAttribute('data-fs-bn-angaben',w.id);
+  inn.appendChild(ka.k);
+  const box=ka.inn;if(!box)return;
+  box.appendChild(ui.klein('Nicht selbst festgestellt – was dir gesagt wurde. Leere Fragen stehen später nicht im PDF.'));
+  const leute=_fsBnAngabeVonWahl(w);
+  const eintrag=k=>_fsBnAngaben(w).find(e=>e&&e.k===k)||null;
+  const anlegen=(k,q)=>()=>{
+    if(!Array.isArray(w.angaben))w.angaben=[];
+    let e=eintrag(k);
+    if(!e){e={k:k,text:'',von:''};if(q)e.q=q;w.angaben.push(e);}
+    return e;
+  };
+  const zeile=(k,frage,eigen)=>{
+    const p=ui.el('div','margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--border);');p.setAttribute('data-fs-bn-angabe',k);
+    const kopf=ui.el('div','display:flex;gap:8px;align-items:center;margin-bottom:6px;');
+    kopf.appendChild(ui.el('span','flex:1;min-width:0;font-size:var(--fs14,14px);font-weight:600;',frage));
+    if(eigen)kopf.appendChild(ui.knopf('✕',['data-fs-bn-angabe-weg',k],'min-width:44px;color:var(--text2);',()=>{
+      const e=eintrag(k);
+      if(e&&_fsBsKurz(e.text)&&!_fsFrage('Diese Angabe wirklich löschen?',b))return;
+      w.angaben=_fsBnAngaben(w).filter(x=>x.k!==k);scheduleSave();ui.neu();
+    }));
+    p.appendChild(kopf);
+    const mk=anlegen(k,'');
+    p.appendChild(ui.textfeld(_fsBnFeldSpaeter(()=>eintrag(k),mk,'text'),'text','Antwort','bnAngabe:'+k,2));
+    const von=ui.eingabe(_fsBnFeldSpaeter(()=>eintrag(k),mk,'von'),'von','laut … (wer hat es gesagt?)','bnAngabeVon:'+k);von.style.flex='1 1 160px';
+    const r=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;');r.setAttribute('data-fs-bs-wahl','bnAngabeVon:'+k);
+    const jetzt=_fsBsKurz((eintrag(k)||{}).von);
+    leute.forEach(name=>{
+      const an=jetzt===name,kn=ui.knopf('laut '+name,['data-wert',name],'border-radius:20px;'+(an?ui.HAUPT:''),()=>{const e=mk();e.von=an?'':name;scheduleSave();ui.neu();});
+      kn.setAttribute('data-an',an?'1':'0');kn.setAttribute('aria-pressed',an?'true':'false');r.appendChild(kn);
+    });
+    r.appendChild(von);p.appendChild(r);
+    box.appendChild(p);
+  };
+  defs.forEach(d=>zeile(d.k,d.q,false));
+  _fsBnAngaben(w).filter(e=>e&&!defs.some(d=>d.k===e.k)).forEach(e=>zeile(e.k,_fsBsKurz(e.q)||'Eigene Angabe',true));
+  box.appendChild(ui.knopf('＋ eigene Angabe',['data-fs-bn-angabe-neu',w.id],'',()=>{
+    const v=_fsEingabe('Wozu? (Frage oder Stichwort)','',b);if(v===null)return;
+    const q=_fsBsKurz(v).slice(0,120);if(!q)return;
+    if(!Array.isArray(w.angaben))w.angaben=[];
+    if(w.angaben.length>=FS_BN_ANGABEN_MAX){toast('Mehr als '+FS_BN_ANGABEN_MAX+' Angaben gehen hier nicht','error',4000);return;}
+    w.angaben.push({k:_fsBsId('a'),q:q,text:'',von:''});
+    scheduleSave();ui.neu();
+  }));
+}
+/* ── Schluss des Protokolls: Zusammenfassung und Notizen – einmal für alles, beide zugeklappt ── */
+function _fsBnTeilSchluss(ui,body){
+  const b=ui.bericht,s=b.bs,kurz=v=>{const x=_fsBsKurz(v);return x.length>60?x.slice(0,60)+'…':x;};
+  const teil=(titel,key,feld,attr,hinweis,platz,zeilen)=>{
+    const ka=ui.kasten(titel,key,kurz(s[feld]));ka.k.setAttribute(attr,'1');
+    body.appendChild(ka.k);
+    if(!ka.inn)return;
+    ka.inn.appendChild(ui.klein(hinweis));
+    ka.inn.appendChild(ui.textfeld(_fsBnFeldSpaeter(()=>((feld in s)?s:null),()=>s,feld),feld,platz,feld,zeilen));
+  };
+  teil('Zusammenfassung der Feststellungen','bnfazit','bnFazit','data-fs-bn-fazit','Freiwillig. Nur Feststellungen – keine Ursache, keine Empfehlung.','Zum Zeitpunkt der Begehung …',5);
+  teil('📝 Notizen','bnnotizen','bnNotizen','data-fs-bn-notizen','Freier Text zum Termin. Ob Notizen ins PDF kommen, wird mit der PDF-Stufe festgelegt.','Notizen',4);
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
