@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F132';
+const PAM_FORMULARE_VERSION='F133';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20562,7 +20562,7 @@ function _fsBnUntersuchung(b){
   const g=_fsBnGeraeteListe(b&&b.bs&&b.bs.geraete);
   return g.length?'Sichtprüfung; orientierend gemessen: '+g.join(', '):'Sichtprüfung';
 }
-/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
+/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
 function _openBegehung(existingIdx){
   const t=currentTask();if(!t)return;
   if(!Array.isArray(t.pruefberichte))t.pruefberichte=[];
@@ -20618,7 +20618,8 @@ function _openBegehung(existingIdx){
     _fsBsTeilVorgeschichte(ui,body);
     _fsBnTeilGeraete(ui,body);
     _fsBnTeilBloecke(ui,body);
-    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume und Stellen sind da. testo-Einlesen, Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
+    _fsBnTeilTesto(ui,body);
+    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume, Stellen und das testo-Einlesen sind da. Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
     hinweis.setAttribute('data-fs-bn-aufbau','1');
     body.appendChild(hinweis);
   };
@@ -20636,8 +20637,9 @@ function _fsBnHilfe(bericht){
     ['Wetter in den 3 Tagen davor','Der Kasten unter „Ortstermin“ holt Regen, stärkste Böe und Tiefstwert der 3 Tage davor vom Wetterdienst – für den Tag, der bei „Wetter für den Tag“ steht. Das geht auch Tage später noch.'],
     ['Auf und zu','Tipp auf eine Überschrift klappt den Kasten auf oder zu. „⏶ alles zu“ räumt auf.'],
     ['Raum für Raum','Im Block der Wohnung oder des Kellers legst du die Räume an (Knöpfe „＋ Bad“ …). Raum antippen, dann „＋ Stelle“: Wo, ein Stichwort, der Trotec-Wert, ein Foto. „✓ fertig“ klappt die Stelle zu. Es ist immer nur ein Raum offen.'],
-    ['Was Zeit bis ins Büro hat','Unter den Stellen liegt zugeklappt „Raumklima und Wände“. Die Wände sind vorbelegt; Temperatur und Luftfeuchte kommen später aus dem testo.'],
-    ['Im Aufbau','testo-Einlesen, Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen.']
+    ['Was Zeit bis ins Büro hat','Unter den Stellen liegt zugeklappt „Raumklima und Wände“. Die Wände sind vorbelegt; Temperatur und Luftfeuchte kommen aus dem testo.'],
+    ['testo im Büro einlesen','Unter den Wohnungen steht „📥 testo einlesen (Büro)“. PAM holt die Messungen aus dem Drive-Ordner und schlägt Raum für Raum vor, wohin sie gehören: je Raum zuerst das Raumklima, dann die Stellen in ihrer Reihenfolge. Uhrzeiten vergleichen, umstellen, was nicht passt, dann „Übernehmen“. Eine falsch zugeordnete Messung löst du in der Stelle wieder.'],
+    ['Im Aufbau','Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen.']
   ];
   return _fsBsFenster(bericht,'❓ Hilfe – Begehung',(inhalt,zu)=>{
     absatz.forEach(a=>{
@@ -20946,7 +20948,8 @@ function _fsBnTeilWetterTage(ui,body){
    Begehungsprotokoll (darauf setzt später das Einlesen der testo-Messungen auf).
    Stelle {id, wo ('W1'…'W4'|'Boden'|'Decke'|''), hoehe (cm über dem Boden), text (Stichwort), digits (Trotec), zeit, datum, fotoRefs[]}.
    ⛔ Die Nummer einer Stelle wird nie gespeichert, immer gerechnet (_fsBnStellenAlle): Blöcke, darin Räume, darin Stellen – je in ihrer Reihenfolge.
-   Vor Ort: Raum antippen, „＋ Stelle“, Wo · Stichwort · Trotec-Wert · Foto. Raumklima und Wände liegen zugeklappt darunter (Büro). ── */
+   Vor Ort: Raum antippen, „＋ Stelle“, Wo · Stichwort · Trotec-Wert · Foto. Raumklima und Wände liegen zugeklappt darunter (Büro).
+   Seit F133 dazu (nur wenn vorhanden, kein Feld wird vorbelegt): Stelle.ts, luftT, luftRf, testo{…}; Raum.klimaTesto{…} – siehe Teil 5. ── */
 const FS_BN_WO=['W1','W2','W3','W4','Boden','Decke'];
 const FS_BN_HOEHEN=['10','50','100'];
 function _fsBnRaumLeer(name){
@@ -20972,7 +20975,10 @@ function _fsBnRaumDaten(b){
         ['wo','hoehe','text','digits','zeit','datum'].forEach(k=>{s[k]=_fsBsText(s[k]);});
         if(FS_BN_WO.indexOf(s.wo)<0)s.wo='';
         if(!Array.isArray(s.fotoRefs))s.fotoRefs=[];
+        if('testo' in s&&(!s.testo||typeof s.testo!=='object'||Array.isArray(s.testo)))delete s.testo; /* F133: nur eine heile Marke gilt als „eingelesen“ */
+        if(s.testo&&!Array.isArray(s.testo.warnungen))s.testo.warnungen=[];
       });
+      if('klimaTesto' in r&&(!r.klimaTesto||typeof r.klimaTesto!=='object'||Array.isArray(r.klimaTesto)))delete r.klimaTesto;
     });
   });
   return b;
@@ -21000,7 +21006,7 @@ function _fsBnStelleWo(s){
 /* Eine Zeile für die zugeklappte Stelle: „③ W1 · 50 cm · dunkler Fleck · 85 Digits · 📷 1 · 09:41“ */
 function _fsBnStelleZeile(b,s,nr){
   const fz=_fsBsFotosVon(b,s).length,d=_fsBsKurz(s.digits);
-  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),d?d+' Digits':'',fz?'📷 '+fz:'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
+  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),d?d+' Digits':'',_fsBnTestoStelleKurz(s),fz?'📷 '+fz:'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
 }
 function _fsBnKlimaText(r){const t=_fsBsKurz(r&&r.t),rf=_fsBsKurz(r&&r.rf);return [t?t+' °C':'',rf?rf+' %':''].filter(Boolean).join(' / ');}
 function _fsBnTaupunktText(r){
@@ -21092,6 +21098,20 @@ function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
   const df=ui.eingabe(s,'digits','z. B. 85','bnDigits',zeileNeu);df.style.maxWidth='170px';df.setAttribute('inputmode','decimal');
   inn.appendChild(df);
   inn.appendChild(ui.fotoLeiste(s,'Stelle '+nr+': '+[_fsBnBlockName(w),_fsBsKurz(r.name),_fsBnStelleWo(s)].filter(Boolean).join(', '),'📷 Foto zur Stelle'));
+  /* F133: fürs Büro – die Oberflächentemperatur kommt aus dem testo; von Hand geht es auch */
+  const buero=ui.el('div','margin:10px 0 0;padding:6px 10px 8px;border:2px dashed var(--border);border-radius:8px;');buero.setAttribute('data-fs-bn-stelle-buero',s.id);
+  buero.appendChild(ui.el('div',ui.KLEIN+'margin:0 0 4px;','Fürs Büro: Oberfläche in °C – kommt aus dem testo, von Hand geht es auch'));
+  const tsf=ui.eingabe(s,'ts','°C','bnTs',zeileNeu);tsf.style.maxWidth='130px';tsf.setAttribute('inputmode','decimal');
+  buero.appendChild(tsf);
+  if(s.testo){
+    const ti=ui.klein(_fsBnTestoStelleInfo(s),'data-fs-bn-stelle-testo');ti.style.marginTop='6px';buero.appendChild(ti);
+    (Array.isArray(s.testo.warnungen)?s.testo.warnungen:[]).forEach(h=>buero.appendChild(ui.klein('⚠ '+h)));
+    buero.appendChild(ui.knopf('✕ testo-Messung lösen','data-fs-bn-testo-loesen','color:var(--text2);font-weight:600;',()=>{
+      if(!_fsFrage('testo-Messung von Stelle '+nr+' lösen? Oberfläche und Luftwerte der Stelle werden geleert, die Messung lässt sich danach neu zuordnen. Ein Messbild bleibt bei den Fotos.',b))return;
+      _fsBnTestoStelleLoesen(s);scheduleSave();ui.neu();
+    }));
+  }
+  inn.appendChild(buero);
   const zf=ui.eingabe(s,'zeit','Uhrzeit','bnZeit',zeileNeu);zf.style.flex='0 1 110px';zf.style.width='110px';
   if(typeof _fsUhrFeld==='function')_fsUhrFeld(zf,v=>{s.zeit=v;},{nach:zeileNeu});
   const weg=ui.knopf('🗑','data-fs-bn-stelle-weg','color:var(--text2);',()=>{
@@ -21118,7 +21138,14 @@ function _fsBnTeilRaumBuero(ui,ziel,w,r){
   k.appendChild(h);ziel.appendChild(k);
   if(!auf)return;
   const inn=ui.el('div','padding:0 10px 10px;');k.appendChild(inn);
-  inn.appendChild(ui.klein('Das hat Zeit bis ins Büro. Temperatur und Luftfeuchte kommen später aus dem testo – von Hand geht es auch.'));
+  inn.appendChild(ui.klein('Das hat Zeit bis ins Büro. Temperatur und Luftfeuchte kommen aus dem testo („📥 testo einlesen“ unter den Wohnungen) – von Hand geht es auch.'));
+  if(r.klimaTesto){
+    const kt=ui.klein('Raumklima aus der testo-Messung'+(r.klimaTesto.zeit?' '+_fsZeitText(r.klimaTesto.zeit):'')+'.','data-fs-bn-klima-testo');inn.appendChild(kt);
+    inn.appendChild(ui.reihe(ui.knopf('✕ testo-Messung lösen','data-fs-bn-klima-loesen','color:var(--text2);font-weight:600;',()=>{
+      if(!_fsFrage('testo-Messung vom Raumklima „'+(_fsBsKurz(r.name)||'Raum')+'“ lösen? Die Werte bleiben stehen, die Messung lässt sich danach neu zuordnen.',b))return;
+      delete r.klimaTesto;scheduleSave();ui.neu();
+    })));
+  }
   const tp=ui.el('span',ui.KLEIN,'');tp.setAttribute('data-fs-bn-taupunkt',r.id);
   const tpNeu=()=>{const x=_fsBnTaupunktText(r);tp.textContent=x?'Taupunkt '+x:'';};
   const tf=ui.eingabe(r,'t','Temperatur °C','bnT',tpNeu),rf=ui.eingabe(r,'rf','Luftfeuchte %','bnRf',tpNeu);
@@ -21152,6 +21179,279 @@ function _fsBnTeilRaumBuero(ui,ziel,w,r){
     }));
   fuss.style.marginTop='12px';fuss.style.marginBottom='0';
   inn.appendChild(fuss);
+}
+/* ── F133 (Stufe 2b): testo im Büro einlesen. Vor Ort wird nur die Stelle angelegt; die testo-Messungen kommen später aus dem Drive-Ordner dazu.
+   Die testo-Datei kennt weder Raum noch Stelle – PAM schlägt deshalb nach der Reihenfolge am Ort vor: Raum für Raum, je Raum zuerst das
+   Raumklima, dann die Stellen des Raums. Jede Zeile lässt sich umstellen; übernommen wird erst mit dem Knopf.
+   Ablage: Stelle.ts / luftT / luftRf / testo{datei, zeit, ofRf, td, bild, punkt, warnungen, kopieId}; Raum.t / rf / zeit / klimaTesto{datei, zeit, kopieId}.
+   ⛔ Benutzt die Bausteine des alten Einlesens (_fsTesto…, _fsDrive…, _fsMessbild…), ändert sie nie. ── */
+function _fsBnTestoSchonDa(b,datei,zeit){
+  const hat=x=>!!x&&typeof x==='object'&&((!!datei&&x.datei===datei)||(!!zeit&&x.zeit===zeit));
+  return _fsBnStellenAlle(b).some(e=>hat(e.s.testo))||_fsBnBloecke(b).some(w=>_fsBnRaeume(w).some(r=>hat(r.klimaTesto)));
+}
+function _fsBnTestoRaumText(w,r){return [_fsBsKurz(r&&r.name)||'Raum',_fsBnBlockName(w)].filter(Boolean).join(', ');}
+/* Wohin eine Messung gehören kann – in der Reihenfolge am Ort: je Raum zuerst das Raumklima, dann seine Stellen.
+   fuerVorschlag: das Raumklima steht nur dabei, solange im Raum noch nichts eingetragen ist (von Hand Getipptes wird nicht ungefragt überschrieben). */
+function _fsBnTestoZiele(b,fuerVorschlag){
+  const out=[];let nr=0;
+  _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(r=>{
+    const leer=_fsZahl(r.t)===null&&_fsZahl(r.rf)===null;
+    if(!r.klimaTesto&&(leer||!fuerVorschlag))out.push({key:'k:'+r.id,art:'klima',r:r,w:w,nr:0,text:'Raumklima '+_fsBnTestoRaumText(w,r)});
+    _fsBnRaumStellen(r).forEach(s=>{
+      nr++;
+      if(!s.testo)out.push({key:'s:'+s.id,art:'stelle',s:s,r:r,w:w,nr:nr,text:[_fsBsKreis(nr)+' '+(_fsBsKurz(r.name)||'Raum'),_fsBnStelleWo(s)||'Ort offen',_fsBsKurz(s.text),_fsBsKurz(s.zeit)].filter(Boolean).join(' · ')});
+    });
+  }));
+  return out;
+}
+/* Die Tage des Protokolls (TT.MM.JJJJ): der Tag des Protokolls und die Tage, an denen Stellen angelegt wurden */
+function _fsBnTestoTage(b){
+  const tage=[];const dazu=v=>{const x=_fsBsKurz(v);if(/^\d\d\.\d\d\.\d{4}$/.test(x)&&tage.indexOf(x)<0)tage.push(x);};
+  dazu(b&&b.datum);_fsBnStellenAlle(b).forEach(e=>dazu(e.s.datum));
+  return tage;
+}
+function _fsBnTestoTagVon(m){const z=(m&&m.zeit)?_fsZeitText(m.zeit):'';return z?z.slice(0,10):'';}
+/* Vorschlag: die n-te Messung der Protokoll-Tage (nach Uhrzeit) gehört zum n-ten Ziel. Messungen anderer Tage bleiben ohne Ziel. Reine Funktion. */
+function _fsBnTestoVorschlag(ziele,messungen,tage){
+  const z=Array.isArray(ziele)?ziele:[],t=Array.isArray(tage)?tage:[];let i=0;
+  return (Array.isArray(messungen)?messungen:[]).map(m=>{
+    if(t.indexOf(_fsBnTestoTagVon(m))<0||i>=z.length)return '';
+    return z[i++].key;
+  });
+}
+function _fsBnTestoMarke(m){return {datei:_fsBsKurz(m&&m.datei),zeit:(m&&m.zeit)||null};}
+function _fsBnTestoStelleSetzen(s,m){
+  if(!s||!m)return false;
+  if(m.ts!==null&&m.ts!==undefined)s.ts=_fsEins(m.ts);
+  s.luftT=(m.luftT===null||m.luftT===undefined)?'':_fsEins(m.luftT);
+  s.luftRf=(m.luftRf===null||m.luftRf===undefined)?'':_fsEins(m.luftRf);
+  s.testo=Object.assign(_fsBnTestoMarke(m),{ofRf:(typeof m.ofTesto==='number')?m.ofTesto:null,td:(typeof m.tdTesto==='number')?m.tdTesto:null,bild:_fsBsKurz(m.bild),punkt:null,warnungen:Array.isArray(m.warnungen)?m.warnungen.slice():[]});
+  return true;
+}
+/* Raumklima aus einer Messung – nur wenn sie beide Luftwerte hat */
+function _fsBnTestoKlimaSetzen(r,m){
+  if(!r||!m||m.luftT===null||m.luftT===undefined||m.luftRf===null||m.luftRf===undefined)return false;
+  r.t=_fsEins(m.luftT);r.rf=_fsEins(m.luftRf);
+  const z=m.zeit?_fsZeitText(m.zeit):'';if(z)r.zeit=z.slice(11,16);
+  r.klimaTesto=_fsBnTestoMarke(m);
+  return true;
+}
+/* Räume ohne Raumklima: die Luftwerte der ersten Stelle des Raums, die welche hat. Eingetragenes bleibt. Gibt die Zahl der gefüllten Räume zurück. */
+function _fsBnTestoRaumAuffuellen(b){
+  let n=0;
+  _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(r=>{
+    if(r.klimaTesto||_fsZahl(r.t)!==null||_fsZahl(r.rf)!==null)return;
+    const s=_fsBnRaumStellen(r).find(x=>_fsZahl(x.luftT)!==null&&_fsZahl(x.luftRf)!==null);
+    if(!s)return;
+    r.t=_fsBsKurz(s.luftT);r.rf=_fsBsKurz(s.luftRf);n++;
+  }));
+  return n;
+}
+function _fsBnTestoStelleLoesen(s){if(!s)return false;delete s.testo;s.ts='';s.luftT='';s.luftRf='';return true;}
+function _fsBnTestoMessText(m){
+  const w=(v,e)=>(v===null||v===undefined)?'–':_fsEins(v)+e;
+  return 'Luft '+w(m.luftT,' °C')+' / '+w(m.luftRf,' %')+' · Oberfläche '+w(m.ts,' °C')+(m.bildDatei?' · 📷 Foto':'');
+}
+/* „testo ✓ 14,2 °C“ für die Zeile der Stelle; von Hand eingetragen: „Oberfläche 14,2 °C“ */
+function _fsBnTestoStelleKurz(s){
+  const ts=_fsBsKurz(s&&s.ts);
+  if(s&&s.testo)return 'testo ✓'+(ts?' '+ts+' °C':'');
+  return ts?'Oberfläche '+ts+' °C':'';
+}
+function _fsBnTestoStelleInfo(s){
+  const te=(s&&s.testo)||null;if(!te)return '';
+  const lt=_fsBsKurz(s.luftT),lr=_fsBsKurz(s.luftRf);
+  return ['testo-Messung'+(te.zeit?' '+_fsZeitText(te.zeit):''),(lt&&lr)?'Luft '+lt+' °C / '+lr+' %':'',(typeof te.ofRf==='number'&&isFinite(te.ofRf))?'testo-Oberflächenfeuchte '+_fsEins(te.ofRf)+' %':''].filter(Boolean).join(' · ');
+}
+/* Den Drive-Ordner lesen. Liefert nur, was in diesem Protokoll noch nicht steckt; doppelt geteilte Dateien (gleiche Messzeit) zählen einmal. */
+async function _fsBnTestoLaden(b){
+  const aus={fehler:'',messungen:[],nurCsv:[],unlesbar:[],doppelt:0,schonDa:0,zuViele:0};
+  let dateien=[];
+  try{
+    const oid=await _fsTestoOrdnerId();
+    if(!oid){aus.fehler='Ordner „'+FS_TESTO_ORDNER+'“ nicht gefunden. Bitte in Google Drive unter 00_App-Daten anlegen und die testo-Dateien dorthin teilen.';return aus;}
+    dateien=await _fsTestoListe(oid);
+  }catch(e){console.warn('[Begehung] testo-Liste:',e);aus.fehler='Google Drive nicht erreichbar ('+String((e&&e.message)||e)+'). Bitte mit Empfang erneut versuchen.';return aus;}
+  const jsons=_fsTestoOriginaleZuerst(dateien.filter(f=>/\.(tjf|json)$/i.test((f&&f.name)||'')));
+  const bilder=dateien.filter(f=>/\.(jpe?g|png)$/i.test((f&&f.name)||'')),bildNamen=bilder.map(x=>x.name);
+  aus.nurCsv=_fsTestoNurCsv(dateien);
+  if(jsons.length>80)aus.zuViele=jsons.length-80;
+  const zeiten=new Set();
+  for(const f of jsons.slice(0,80)){
+    try{
+      const text=await _fsDriveText(f.id),m=_fsTestoLesen(text,bildNamen);
+      if(!m.ok){aus.unlesbar.push(f.name);continue;}
+      if(_fsBnTestoSchonDa(b,f.name,m.zeit)){aus.schonDa++;continue;}
+      if(m.zeit&&zeiten.has(m.zeit)){aus.doppelt++;continue;}
+      if(m.zeit)zeiten.add(m.zeit);
+      m.datei=f.name;m.dateiId=f.id;m.text=text;m.bildDatei=bilder.find(x=>x.name===m.bild)||null;
+      aus.messungen.push(m);
+    }catch(e){console.warn('[Begehung] testo-Datei:',e);aus.unlesbar.push(f.name);}
+  }
+  aus.messungen.sort((a,c)=>(a.zeit||0)-(c.zeit||0));
+  return aus;
+}
+/* Das testo-Foto mit Messpunkt und Werten als Messbild an die Stelle hängen (wie im bisherigen Protokoll). Gibt true zurück, wenn das Bild an der Stelle hängt. */
+async function _fsBnTestoMessbild(ui,z,m){
+  const b=ui.bericht,t=ui.karte(),s=z.s;
+  const ort='Stelle '+z.nr+': '+[_fsBsKurz(z.r.name),_fsBnStelleWo(s)].filter(Boolean).join(', ');
+  try{
+    const blob=await _fsDriveBlob(m.bildDatei.id);m.bildBlob=blob;
+    const bu=URL.createObjectURL(blob);
+    const punkt=await _fsMesspunktWaehlen(bu,ort);
+    URL.revokeObjectURL(bu);
+    const lt=_fsZahl(s.luftT),lr=_fsZahl(s.luftRf);
+    const werte={ts:_fsZahl(s.ts),T:lt!==null?lt:_fsZahl(z.r.t),rf:lr!==null?lr:_fsZahl(z.r.rf)};
+    const du=await _fsMessbildErstellen(blob,werte,punkt,(m.zeit?_fsZeitText(m.zeit)+' · ':'')+ort);
+    if(!du){s.testo.warnungen.push('Messbild konnte nicht erstellt werden');return false;}
+    const localKey='photo_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+    const name='Messbild_'+(m.zeit?_fsZeitText(m.zeit).slice(11).split(':').join(''):String(Date.now()))+'.jpg';
+    const fo={name:name,inReport:true,localUrl:du,localKey:localKey,driveId:null,_uploading:false};
+    if(typeof _fsTestoBildAufnahme==='function')_fsTestoBildAufnahme(fo,m);
+    /* ⛔ den Gerätespeicher nicht abwarten – er ist nur die Reserve, falls das Hochladen unten scheitert */
+    if(typeof _mobPhotoSave==='function'){try{_mobPhotoSave(localKey,du,{taskId:t&&t.id,name:name}).catch(e=>console.warn('[Begehung] Gerätespeicher:',e));}catch(e){console.warn('[Begehung] Gerätespeicher:',e);}}
+    if(!Array.isArray(b.fotos))b.fotos=[];
+    b.fotos.push(fo);
+    if(!Array.isArray(s.fotoRefs))s.fotoRefs=[];
+    s.fotoRefs.push(localKey);s.testo.punkt=punkt||null;
+    scheduleSave();
+    const ordner=(typeof _extractFolderIdMob==='function')?(_extractFolderIdMob((t&&t.gdrive)||'')||_extractFolderIdMob((t&&t.gdriveOrdner)||'')):'';
+    if(ordner&&typeof _dataUrlToBlob==='function'){
+      try{const id=await _fsDriveKopieHochladen(_dataUrlToBlob(du),name,'image/jpeg',ordner);if(id){fo.driveId=id;scheduleSave();}}catch(e){console.warn('[Begehung] Messbild hochladen:',e);}
+    }
+    return true;
+  }catch(e){console.warn('[Begehung] Messbild:',e);if(s.testo&&Array.isArray(s.testo.warnungen))s.testo.warnungen.push('Messbild konnte nicht erstellt werden');return false;}
+}
+/* Übernehmen, was zugeordnet ist. Gibt die Zahlen zurück – oder null, wenn nichts übernommen wurde (nichts gewählt, ein Ziel zweimal vergeben). */
+async function _fsBnTestoUebernehmen(ui,st,fortschritt){
+  const b=ui.bericht,t=ui.karte(),ms=(st.daten&&st.daten.messungen)||[];
+  const paare=ms.map((m,i)=>({m:m,key:_fsBsKurz(st.wahl[i])})).filter(p=>p.key);
+  if(!paare.length){toast('Noch keine Messung zugeordnet','info',4000);return null;}
+  const keys=paare.map(p=>p.key);
+  if(keys.some((k,i)=>keys.indexOf(k)!==i)){toast('Ein Ziel ist zweimal vergeben – bitte eine der beiden Zeilen umstellen','error',6000);return null;}
+  const ziele=new Map(_fsBnTestoZiele(b,false).map(z=>[z.key,z]));
+  const ziel=(typeof _extractFolderIdMob==='function')?(_extractFolderIdMob((t&&t.dokOrdner)||'')||_extractFolderIdMob((t&&t.gdrive)||'')||_extractFolderIdMob((t&&t.gdriveOrdner)||'')):'';
+  const r={stellen:0,klima:0,bilder:0,kopien:0,fehler:0,ohneLuft:0,gefuellt:0,ordner:!!ziel};
+  let i=0;
+  for(const p of paare){
+    i++;if(typeof fortschritt==='function')fortschritt(i,paare.length);
+    const z=ziele.get(p.key);
+    if(!z){r.fehler++;continue;}
+    try{
+      let marke=null;
+      if(z.art==='klima'){
+        if(!_fsBnTestoKlimaSetzen(z.r,p.m)){r.ohneLuft++;continue;}
+        marke=z.r.klimaTesto;r.klima++;
+      }else{
+        _fsBnTestoStelleSetzen(z.s,p.m);marke=z.s.testo;r.stellen++;
+        scheduleSave();
+        if(p.m.bildDatei&&await _fsBnTestoMessbild(ui,z,p.m))r.bilder++;
+      }
+      scheduleSave();
+      if(ziel){
+        try{const kid=await _fsDriveKopieHochladen(p.m.text,p.m.datei,'application/json',ziel);if(kid){marke.kopieId=kid;r.kopien++;}}catch(e){console.warn('[Begehung] testo-Kopie:',e);}
+        if(z.art==='stelle'&&p.m.bildDatei){
+          try{const bb=p.m.bildBlob||await _fsDriveBlob(p.m.bildDatei.id);const fid=await _fsDriveKopieHochladen(bb,p.m.bildDatei.name,'image/jpeg',ziel);if(fid)marke.fotoKopieId=fid;}catch(e){console.warn('[Begehung] testo-Foto-Kopie:',e);}
+        }
+        scheduleSave();
+      }
+    }catch(e){r.fehler++;console.warn('[Begehung] testo übernehmen:',e);}
+  }
+  r.gefuellt=_fsBnTestoRaumAuffuellen(b);
+  scheduleSave();
+  return r;
+}
+function _fsBnTestoErgebnisText(r){
+  const n=(z,eins,viele)=>z+' '+(z===1?eins:viele);
+  return '✓ '+[r.klima?n(r.klima,'Raumklima','Raumklima-Messungen'):'',r.stellen?n(r.stellen,'Stelle','Stellen'):''].filter(Boolean).join(' und ')+' übernommen'
+    +(r.bilder?' · '+n(r.bilder,'Messbild','Messbilder'):'')
+    +(r.gefuellt?' · Raumklima in '+n(r.gefuellt,'Raum','Räumen')+' aus der ersten Messung gefüllt':'')
+    +(r.ohneLuft?' · ⚠ '+n(r.ohneLuft,'Messung','Messungen')+' ohne Luftwerte – kein Raumklima daraus':'')
+    +(r.ordner?(r.kopien?' · Kopie im Auftragsordner':''):' · ⚠ kein Drive-Ordner an der Karte – keine Kopie beim Auftrag')
+    +(r.fehler?' · '+n(r.fehler,'Fehler','Fehler'):'');
+}
+/* ── Das Fenster: Liste der Messungen, je Zeile „gehört zu“ ── */
+function _fsBnTestoFenster(ui){
+  const b=ui.bericht;
+  if(!(typeof tokenValid==='function'&&tokenValid())){toast('Drive nicht verbunden – zum Einlesen bitte mit Empfang anmelden','error',5000);return null;}
+  if(!_fsBnTestoZiele(b,false).length){toast('Alle Räume und Stellen haben schon ihre testo-Werte – oder es ist noch kein Raum angelegt','info',5000);return null;}
+  const st={phase:'laden',daten:null,wahl:[],alle:false,stand:''};
+  const fen=_fsBsFenster(b,'📥 testo einlesen',(inhalt,zu,neu)=>_fsBnTestoFensterBauen(ui,st,inhalt,zu,neu),{name:'bntesto',breit:true});
+  _fsBnTestoLaden(b).then(d=>{
+    st.daten=d;st.phase='liste';
+    st.wahl=_fsBnTestoVorschlag(_fsBnTestoZiele(b,true),d.messungen,_fsBnTestoTage(b));
+    fen.neu();
+  }).catch(e=>{console.warn('[Begehung] testo:',e);st.daten={fehler:'Das Einlesen ist abgebrochen ('+String((e&&e.message)||e)+').',messungen:[],nurCsv:[],unlesbar:[],doppelt:0,schonDa:0,zuViele:0};st.phase='liste';fen.neu();});
+  return fen;
+}
+function _fsBnTestoFensterBauen(ui,st,inhalt,zu,neu){
+  const b=ui.bericht;
+  const zeile=(text,attr,stil)=>{const d=ui.el('div','font-size:var(--fs14,14px);line-height:1.45;margin:0 0 8px;'+(stil||''),text);if(attr)d.setAttribute(attr,'1');inhalt.appendChild(d);return d;};
+  const warn=(text,attr)=>zeile(text,attr,'font-weight:600;padding:8px 10px;border-radius:8px;background:var(--bg2);border-left:5px solid var(--orange);');
+  if(st.phase==='laden'){zeile('Lese den Ordner „'+FS_TESTO_ORDNER+'“ in Google Drive …','data-fs-bn-testo-laden');return;}
+  if(st.phase==='laeuft'){zeile('⏳ Übernehme '+(st.stand||'…')+' – bitte warten. Bei einer Messung mit Foto fragt PAM nach dem Messpunkt.','data-fs-bn-testo-laeuft');return;}
+  const d=st.daten,ms=d.messungen,tage=_fsBnTestoTage(b);
+  const abKnopf=()=>inhalt.appendChild(ui.reihe(ui.knopf('Schließen','data-fs-bn-testo-ab','min-height:var(--fsh44,44px);',()=>zu())));
+  if(d.fehler){warn('⚠ '+d.fehler,'data-fs-bn-testo-fehler');abKnopf();return;}
+  if(d.nurCsv.length)warn('⚠ '+(d.nurCsv.length===1?'1 Messung liegt':d.nurCsv.length+' Messungen liegen')+' nur als CSV vor und '+(d.nurCsv.length===1?'fehlt':'fehlen')+' hier: '+d.nurCsv.slice(0,6).map(c=>c.text).join(' · ')+(d.nurCsv.length>6?' …':'')+'. '+FS_TESTO_JSON_WEG,'data-fs-bn-testo-csv');
+  if(d.unlesbar.length)warn('⚠ '+(d.unlesbar.length===1?'1 Datei ist':d.unlesbar.length+' Dateien sind')+' keine lesbare testo-Messung: '+d.unlesbar.slice(0,4).join(' · ')+(d.unlesbar.length>4?' …':''),'data-fs-bn-testo-unlesbar');
+  if(d.zuViele)warn('⚠ Im Ordner liegen sehr viele Messungen – die '+d.zuViele+' ältesten sind nicht gelesen. Bitte alte Messungen im Ordner „'+FS_TESTO_ORDNER+'“ löschen.','data-fs-bn-testo-zuviele');
+  if(d.doppelt||d.schonDa)zeile('ℹ '+[d.schonDa?(d.schonDa===1?'1 Messung steckt':d.schonDa+' Messungen stecken')+' schon in diesem Protokoll':'',d.doppelt?(d.doppelt===1?'1 doppelt geteilte Datei zählt':d.doppelt+' doppelt geteilte Dateien zählen')+' nur einmal':''].filter(Boolean).join(' · ')+'.','data-fs-bn-testo-info','color:var(--text2);');
+  if(!ms.length){zeile('Keine neue testo-Messung im Ordner „'+FS_TESTO_ORDNER+'“. '+FS_TESTO_JSON_WEG,'data-fs-bn-testo-leer');abKnopf();return;}
+  const amTag=m=>tage.indexOf(_fsBnTestoTagVon(m))>=0;
+  const andere=ms.filter(m=>!amTag(m)).length;
+  zeile('PAM schlägt Raum für Raum vor: je Raum zuerst das Raumklima, dann die Stellen in ihrer Reihenfolge. Bitte die Uhrzeiten vergleichen und umstellen, was nicht passt. Übernommen wird erst mit dem Knopf unten.','data-fs-bn-testo-hinweis','color:var(--text2);');
+  const ziele=_fsBnTestoZiele(b,false),zText=new Map(ziele.map(z=>[z.key,z.text]));
+  const vergeben=st.wahl.filter(Boolean),doppelt=k=>!!k&&vergeben.indexOf(k)!==vergeben.lastIndexOf(k);
+  let sichtbar=0;
+  ms.forEach((m,i)=>{
+    if(!st.alle&&!amTag(m)&&!st.wahl[i])return;
+    sichtbar++;
+    const key=_fsBsKurz(st.wahl[i]);
+    const k=ui.el('div','margin:0 0 8px;padding:8px 10px;border:2px solid '+(key?FS_FARBE:'var(--border)')+';border-radius:10px;background:var(--fs-karte,var(--bg2));');k.setAttribute('data-fs-bn-testo-zeile',String(i));k.setAttribute('data-ziel',key);
+    k.appendChild(ui.el('div','font-size:var(--fs15,15px);font-weight:700;',(m.zeit?_fsZeitText(m.zeit):m.datei)));
+    k.appendChild(ui.el('div','font-size:var(--fs14,14px);margin:2px 0 6px;',_fsBnTestoMessText(m)));
+    (m.warnungen||[]).forEach(h=>k.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:600;margin:0 0 4px;padding-left:8px;border-left:4px solid var(--orange);','⚠ '+h)));
+    const sel=ui.el('select',ui.FELD);sel.setAttribute('data-fs-bs-liste','bnTesto'+i);sel.setAttribute('aria-label','gehört zu');
+    const o0=ui.el('option','','– nicht übernehmen –');o0.value='';sel.appendChild(o0);
+    ziele.forEach(z=>{const o=ui.el('option','',z.text);o.value=z.key;if(z.key===key)o.selected=true;sel.appendChild(o);});
+    sel.value=zText.has(key)?key:'';
+    sel.onchange=()=>{st.wahl[i]=_fsBsText(sel.value);neu();};
+    const r=ui.el('div','display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;');
+    const sp=ui.el('div','flex:1 1 240px;min-width:0;');sp.appendChild(sel);
+    r.append(ui.el('span','flex:0 0 auto;'+ui.KLEIN,'gehört zu'),sp);
+    k.appendChild(r);
+    if(doppelt(key)){const w=ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin-top:4px;','⚠ zweimal vergeben');w.setAttribute('data-fs-bn-testo-doppelt','1');k.appendChild(w);}
+    inhalt.appendChild(k);
+  });
+  if(!sichtbar)zeile('Keine Messung von '+(tage.length===1?'diesem Tag ('+tage[0]+')':'den Tagen dieses Protokolls')+' im Ordner.','data-fs-bn-testo-kein-tag','font-weight:600;');
+  if(andere&&!st.alle)inhalt.appendChild(ui.reihe(ui.knopf('＋ '+(andere===1?'1 Messung':andere+' Messungen')+' von anderen Tagen zeigen','data-fs-bn-testo-alle','',()=>{st.alle=true;neu();})));
+  const n=vergeben.length;
+  const ok=ui.knopf(n?'Übernehmen ('+n+')':'Noch nichts zugeordnet','data-fs-bn-testo-ok',ui.HAUPT+'flex:1 1 200px;min-height:var(--fsh44,44px);'+(n?'':'opacity:.5;'),()=>{
+    if(!n)return;
+    const keys=st.wahl.filter(Boolean);
+    if(keys.some((x,j)=>keys.indexOf(x)!==j)){toast('Ein Ziel ist zweimal vergeben – bitte eine der beiden Zeilen umstellen','error',6000);return;}
+    st.phase='laeuft';st.stand='';neu();
+    _fsBnTestoUebernehmen(ui,st,(a,von)=>{st.stand=a+' von '+von;neu();}).then(r=>{
+      if(!r){st.phase='liste';neu();return;}
+      zu();ui.neu();
+      toast(_fsBnTestoErgebnisText(r),r.fehler?'error':'success',7000);
+      if(Array.isArray(b.fotos)&&b.fotos.some(f=>f&&f.localKey&&!f.driveId)&&typeof _mobRetryPendingUploads==='function'){try{_mobRetryPendingUploads();}catch(e){console.warn('[Begehung] Upload:',e);}}
+    }).catch(e=>{console.warn('[Begehung] testo übernehmen:',e);st.phase='liste';neu();toast('Das Übernehmen ist abgebrochen – bitte noch einmal versuchen','error',6000);});
+  });
+  const fuss=ui.reihe(ok,ui.knopf('Abbrechen','data-fs-bn-testo-ab','min-height:var(--fsh44,44px);',()=>zu()));fuss.style.marginTop='12px';
+  inhalt.appendChild(fuss);
+}
+/* ── Im Formular, unter den Blöcken: der Knopf fürs Büro (erst wenn es einen Raum gibt) ── */
+function _fsBnTeilTesto(ui,body){
+  const b=ui.bericht;
+  if(!_fsBnBloecke(b).some(w=>_fsBnRaeume(w).length))return;
+  const offen=_fsBnTestoZiele(b,false),st=offen.filter(z=>z.art==='stelle').length,kl=offen.filter(z=>z.art==='klima').length;
+  const k=ui.el('div','margin:14px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;');k.setAttribute('data-fs-bn-testo-kasten','1');
+  k.appendChild(ui.el('div','font-size:var(--fs14,14px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');margin-bottom:4px;','Im Büro: testo-Messungen'));
+  k.appendChild(ui.klein(offen.length?('Noch ohne testo-Wert: '+[kl?kl+(kl===1?' Raum (Raumklima)':' Räume (Raumklima)'):'',st?st+(st===1?' Stelle':' Stellen'):''].filter(Boolean).join(' · ')+'. PAM holt die Messungen aus dem Drive-Ordner „'+FS_TESTO_ORDNER+'“ und schlägt Raum für Raum vor, wohin sie gehören.'):'Alle Räume und Stellen haben ihre testo-Werte.','data-fs-bn-testo-stand'));
+  if(offen.length)k.appendChild(ui.knopf('📥 testo einlesen (Büro)','data-fs-bn-testo','min-height:var(--fsh44,44px);',()=>_fsBnTestoFenster(ui)));
+  body.appendChild(k);
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
