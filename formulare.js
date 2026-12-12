@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F133';
+const PAM_FORMULARE_VERSION='F134';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20498,6 +20498,8 @@ function _fsBsHilfeMehr(inhalt){
    Stufe 1 (F131) = das Gerüst: Kopf (Auftrag und Objekt, Ortstermin mit Wetter, Vorgeschichte, Messgeräte) und die Blöcke. Räume mit Messung,
    Stellen, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in späteren Stufen.
    Stufe 2a (F132) = Räume und Stellen, Raum für Raum: je Block raeume[], je Raum stellen[] (Aufbau: siehe dort, „F132 (Stufe 2a)“).
+   F134 = Kopf nachgezogen: Auftrag mit Beschriftung (Kostenstelle · Rep), kopf.auftragVom, bericht.protName (Name des Protokolls, steht in der
+   Liste), je Block haus („Haus / Eingang“), die Zeit-Knöpfe groß. Der Name der Karte steht nur in der Zeile unter dem Fenstertitel.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='begeh' – Liste, Öffnen und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls. Der Aufbau ist der der Besichtigung (kopf{…}, bs{wohnungen[], …}); dazu je Block typ ('wohnung'|'keller') und
    bs.geraete[] (die angetippten Messgeräte) und bs.bnWetterTage (die Tabelle „Wetter in den 3 Tagen davor“).
@@ -20529,14 +20531,51 @@ function _fsBnNeuerBericht(t){
   const b=_fsBsNeuerBericht(t);
   b.id='bn_'+Date.now();b.art=FS_BN_ART;
   b.bs.geraete=_fsBnGeraeteMerk();
+  _fsBnAusKarte(b,t,true); /* F134: der Auftrag mit Beschriftung, dazu „Auftrag vom“ */
   return _fsBnVervollstaendigen(b);
 }
+/* F134 (Kopf nachgezogen): Im Feld „Auftrag“ stehen die Nummern der Karte MIT Beschriftung – „Kostenstelle 2xxxxx · Rep nnn“. Die Kostenstelle
+   ist die sechsstellige Zahl mit 2 vorn aus Titel oder Schlagworten der Karte (dieselbe Suche wie in _fsKopfAusKarte, dort ohne Beschriftung);
+   fehlen beide Nummern, steht wie bisher die Kunden-Nr. da. Nur dieses Formular – die anderen zeigen den Auftrag wie bisher. */
+function _fsBnAuftragText(t){
+  const quelle=[_fsBsText(t&&t.title)].concat((t&&Array.isArray(t.tags))?t.tags.map(String):[]).join(' ');
+  const m=/(?:^|\D)(2\d{5})(?!\d)/.exec(quelle),rep=_fsBsKurz(t&&t.repNr);
+  return [m?'Kostenstelle '+m[1]:'',rep?'Rep '+rep:''].filter(Boolean).join(' · ')||_fsBsKurz(t&&t.kundenNr);
+}
+/* Datum der Karte (JJJJ-MM-TT) als TT.MM.JJJJ; ein schon so geschriebenes Datum bleibt; alles andere ergibt '' */
+function _fsBnDatumText(v){
+  const s=_fsBsKurz(v),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if(m)return m[3]+'.'+m[2]+'.'+m[1];
+  return /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s)?s:'';
+}
+/* Der Name der Karte – nur für die Zeile unter dem Fenstertitel (Bildschirm), nie für das Protokoll selbst */
+function _fsBnKartenname(t){return _fsBsKurz(t&&(t.title||t.name)).slice(0,80);}
+/* Auftrag, Auftraggeber, Objekt und „Auftrag vom“ aus der Karte – nur leere Felder (mit „alles“ auch gefüllte). Gibt true zurück, wenn etwas gesetzt wurde.
+   Auftraggeber und Objekt holt der Baustein der Besichtigung; den Auftrag setzt dieses Formular selbst (mit Beschriftung). */
+function _fsBnAusKarte(b,t,alles){
+  if(!b||!b.kopf||!t)return false;
+  const k=b.kopf,alt={a:k.auftrag,g:k.auftraggeber,o:k.objektAdresse};
+  _fsBsAusKarte(b,t,alles);
+  let neu=(k.auftraggeber!==alt.g||k.objektAdresse!==alt.o);
+  k.auftrag=alt.a;
+  const setze=(feld,wert)=>{const v=_fsBsKurz(wert),a=_fsBsKurz(k[feld]);if(v&&v!==a&&(alles===true||a==='')){k[feld]=v;neu=true;}};
+  setze('auftrag',_fsBnAuftragText(t));
+  setze('auftragVom',_fsBnDatumText(t.auftragVomDatum));
+  return neu;
+}
+/* „Haus / Eingang“ je Block: die gewählten Hausnummern bzw. ein eigener Text, getrennt mit „ · “ – gerechnet wird mit den Bausteinen der älteren Formulare (_fsHaus…) */
+function _fsBnHausText(w){return (w&&_fsBsKurz(w.haus))?_fsHausText(w.haus):'';}
 /* Fehlendes ergänzen, nichts überschreiben – auch ein beschädigtes Protokoll lässt sich danach öffnen */
 function _fsBnVervollstaendigen(b){
   if(!b||typeof b!=='object')return b;
   _fsBsVervollstaendigen(b);
   b.bs.geraete=_fsBnGeraeteListe(b.bs.geraete);
   b.bs.wohnungen.forEach(w=>{w.typ=(w.typ==='keller')?'keller':'wohnung';});
+  b.bs.wohnungen.forEach(w=>{
+    if('haus' in w)w.haus=(typeof _fsHausTokens==='function'?_fsHausTokens(w.haus).join(' · '):_fsBsKurz(w.haus)).slice(0,120); /* F134: nur wenn es das Feld schon gibt – ältere Protokolle bleiben Feld für Feld gleich */
+  });
+  if('protName' in b)b.protName=_fsBsKurz(b.protName).slice(0,60);
+  if('auftragVom' in b.kopf)b.kopf.auftragVom=_fsBsKurz(b.kopf.auftragVom).slice(0,20);
   _fsBnWetterTageNorm(b);
   _fsBnRaumDaten(b);
   return b;
@@ -20550,11 +20589,11 @@ function _fsBnBlockName(w){
   const frei=_fsBsKurz(w.nameFrei),nr=_fsBsKurz(w.nr);
   return (frei||['Keller',_fsBsKurz(w.lage)].filter(Boolean).join(' '))+(nr?' · '+(/^\d/.test(nr)?'Abteil '+nr:nr):'');
 }
-function _fsBnBlockKurz(b,w){return [w.beiNiemand?'nur das Objekt':_fsBsKurz(w.bei),_fsBsZeit(w),_fsBnZaehlText(b,w)].filter(Boolean).join(' · ')||'noch nichts eingetragen';}
+function _fsBnBlockKurz(b,w){return [_fsBnHausText(w),w.beiNiemand?'nur das Objekt':_fsBsKurz(w.bei),_fsBsZeit(w),_fsBnZaehlText(b,w)].filter(Boolean).join(' · ')||'noch nichts eingetragen';}
 /* Für die Formular-Liste und die Zeile unter dem Fenstertitel */
 function _fsBnStatusText(b){
   const ws=_fsBnBloecke(b),wz=ws.filter(w=>w.typ!=='keller').length,kz=ws.length-wz;
-  return [wz?wz+' '+(wz===1?'Wohnung':'Wohnungen'):'',kz?kz+' Keller':'',ws.length?'':'noch keine Wohnung'].filter(Boolean).join(' · ');
+  return [_fsBsKurz(b&&b.protName),wz?wz+' '+(wz===1?'Wohnung':'Wohnungen'):'',kz?kz+' Keller':'',ws.length?'':'noch keine Wohnung'].filter(Boolean).join(' · '); /* F134: ein eigener Name des Protokolls steht vorn – so sind mehrere Begehungen an einer Karte zu unterscheiden */
 }
 /* „Bereich“ und „Untersuchung“ füllt das Formular von selbst: der Bereich aus den Blöcken, die Untersuchung aus den angetippten Messgeräten */
 function _fsBnBereich(b){return _fsBnBloecke(b).map(_fsBnBlockName).filter(Boolean).join(' · ');}
@@ -20574,7 +20613,7 @@ function _openBegehung(existingIdx){
     t.pruefberichte.push(bericht);scheduleSave();
   }
   _fsBnVervollstaendigen(bericht);
-  if(!neuAngelegt&&_fsBsAusKarte(bericht,t,false))scheduleSave();
+  if(!neuAngelegt&&_fsBnAusKarte(bericht,t,false))scheduleSave();
 
   const GID='_wpMobOverlay';const old=document.getElementById(GID);if(old)old.remove(); /* derselbe Fenstername wie das Dachprotokoll: die PC-Umgebung richtet das Fenster darüber aus */
   const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-begehung','1');
@@ -20606,7 +20645,7 @@ function _openBegehung(existingIdx){
   const body=document.createElement('div');body.setAttribute('data-fs-bn-inhalt','1');
   body.style.cssText='flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 0 24px;';
   ui.kopfNeu=()=>{
-    hdrS.textContent=[_fsBsKurz(bericht.kopf.objektAdresse),_fsBsKurz(bericht.datum)].filter(Boolean).join(' · ');
+    hdrS.textContent=[_fsBnKartenname(ui.karte()),_fsBsKurz(bericht.kopf.objektAdresse),_fsBsKurz(bericht.datum)].filter(Boolean).join(' · '); /* F134: vorn der Name der Karte – nur hier am Bildschirm */
     const sn=_fsBnStellenAlle(bericht).length;
     statusEl.textContent=_fsBnStatusText(bericht)+(sn?' · '+sn+(sn===1?' Stelle':' Stellen'):'')+' · im Aufbau – noch ohne PDF';
   };
@@ -20631,8 +20670,9 @@ function _openBegehung(existingIdx){
 }
 function _fsBnHilfe(bericht){
   const absatz=[
-    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte. Dann je Wohnung oder Keller „＋ Wohnung oder Keller anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann.'],
+    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Der Name der Karte steht nur oben unter dem Fenstertitel. Dann je Wohnung oder Keller „＋ Wohnung oder Keller anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann.'],
     ['Mehrere Wohnungen, Wohnung und Keller','Alles gehört in dieses eine Protokoll: die Wohnung mit der feuchten Stelle, die Wohnung darüber, der Keller darunter – je ein Block.'],
+    ['Haus, Uhrzeit, Name','Hat das Objekt mehrere Hausnummern, wählst du beim Anlegen der Wohnung das Haus. Im Block trägt „📍 Ich bin jetzt hier“ den Beginn ein und „🏁 Fertig“ das Ende. Gibt es an einer Karte mehrere Begehungen, gib dem Protokoll im ersten Kasten einen Namen – er steht dann in der Liste.'],
     ['Messgeräte','Im Kasten „Messgeräte“ tippst du an, was du dabeihast. Das Gerät merkt sich die Wahl für das nächste Protokoll.'],
     ['Wetter in den 3 Tagen davor','Der Kasten unter „Ortstermin“ holt Regen, stärkste Böe und Tiefstwert der 3 Tage davor vom Wetterdienst – für den Tag, der bei „Wetter für den Tag“ steht. Das geht auch Tage später noch.'],
     ['Auf und zu','Tipp auf eine Überschrift klappt den Kasten auf oder zu. „⏶ alles zu“ räumt auf.'],
@@ -20657,14 +20697,16 @@ function _fsBnTeilAuftrag(ui,body){
   const b=ui.bericht,k=b.kopf;
   const ka=ui.kasten('Auftrag und Objekt','auftrag',[k.auftrag,k.objektAdresse].map(_fsBsKurz).filter(Boolean).join(' · '));
   body.appendChild(ka.k);const inn=ka.inn;if(!inn)return;
-  inn.appendChild(ui.zeile('Auftrag',ui.eingabe(k,'auftrag','Auftrags-Nr.','auftrag')));
+  inn.appendChild(ui.zeile('Name',ui.eingabe(b,'protName','leer = Begehung – z. B. Wohnung 2. OG','protName',()=>ui.kopfNeu())));
+  inn.appendChild(ui.zeile('Auftrag',ui.eingabe(k,'auftrag','Kostenstelle, Rep-Nr.','auftrag')));
+  inn.appendChild(ui.zeile('Auftrag vom',ui.eingabe(k,'auftragVom','TT.MM.JJJJ','auftragVom')));
   inn.appendChild(ui.zeile('Auftraggeber',ui.eingabe(k,'auftraggeber','Auftraggeber','auftraggeber')));
   inn.appendChild(ui.zeile('Objekt',ui.eingabe(k,'objektAdresse','Straße, Ort','objekt',()=>ui.kopfNeu())));
   inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2)));
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte','data-fs-bn-auskarte','',()=>{
-    const n=_fsBsAusKarte(b,ui.karte(),true);
+    const n=_fsBnAusKarte(b,ui.karte(),true);
     if(n)scheduleSave();
-    toast(n?'Auftrag, Auftraggeber und Objekt aus der Karte übernommen':'Die Karte hat nichts anderes als das Formular','info',3500);
+    toast(n?'Auftrag, Auftrag vom, Auftraggeber und Objekt aus der Karte übernommen':'Die Karte hat nichts anderes als das Formular','info',3500);
     ui.neu();
   })));
   inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;','Gemeldet …'));
@@ -20730,6 +20772,20 @@ function _fsBnBlockFenster(ui,vorhanden,vorgabe){
     inhalt.appendChild(ui.reihe(ui.knopf(_fsBsKurz(e.nameFrei)?'✎ eigenen Namen ändern':'✎ eigener Name (z. B. Einfamilienhaus, Waschkeller)','data-fs-bn-name-frei','',()=>{
       const v=_fsEingabe('Eigener Name für diesen Block (leer = wieder der Name aus den Feldern):',e.nameFrei,b);if(v===null)return;e.nameFrei=_fsBsKurz(v).slice(0,60);neu();
     })));
+    /* F134: Haus / Eingang – Knöpfe aus den Hausnummern des Objekts (nur bei mehreren), dazu ein eigener Text. Gilt für diesen Block; die Objekt-Adresse ändert sich dadurch nie. */
+    if(typeof _fsHausChips==='function'&&typeof _fsHausTokens==='function'&&typeof _fsHausToggle==='function'){
+      inhalt.appendChild(titel('Haus / Eingang'));
+      const tokens=_fsHausTokens(e.haus),vor=_fsHausChips(b,t),alleH=vor.concat(tokens.filter(x=>vor.indexOf(x)<0));
+      const hw=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');hw.setAttribute('data-fs-bs-wahl','bnHaus');
+      alleH.forEach(x=>{const an=tokens.indexOf(x)>=0;hw.appendChild(wahlK(x,x,an,()=>{e.haus=_fsHausToggle(alleH,tokens,x).join(' · ');neu();}));});
+      hw.appendChild(wahlK('✎ anderes','+',false,()=>{
+        const v=_fsEingabe('Haus / Eingang – z. B. „9 – Eingang links“ oder „Hinterhaus“:','',b);if(v===null)return;
+        const c=_fsBsKurz(String(v).replace(/\s*·\s*/g,' ')).slice(0,40);if(!c||tokens.indexOf(c)>=0)return;
+        e.haus=tokens.concat([c]).join(' · ');neu();
+      }));
+      inhalt.appendChild(hw);
+      if(!alleH.length)inhalt.appendChild(ui.klein('Nur nötig, wenn das Objekt mehrere Häuser oder Eingänge hat.'));
+    }
     /* Besichtigung bei */
     inhalt.appendChild(titel('Besichtigung bei'));
     const bei=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');bei.setAttribute('data-fs-bs-wahl','bei');
@@ -20822,11 +20878,13 @@ function _fsBnTeilBlock(ui,body,w){
   const uhr=(feld,platz,knopfText,attr)=>{
     const i=ui.eingabe(w,feld,platz,'w'+feld,()=>{kurz.textContent=_fsBnBlockKurz(b,w);});i.style.flex='0 1 110px';i.style.width='110px';
     if(typeof _fsUhrFeld==='function')_fsUhrFeld(i,v=>{w[feld]=v;},{nach:()=>{kurz.textContent=_fsBnBlockKurz(b,w);}});
-    return [i,ui.knopf(knopfText,attr,'',()=>{w[feld]=_fsBsJetzt().uhr;scheduleSave();ui.neu();})];
+    return [i,ui.knopf(knopfText,attr,'flex:1 1 180px;min-height:var(--fsh44,44px);font-size:var(--fs15,15px);',()=>{w[feld]=_fsBsJetzt().uhr;scheduleSave();ui.neu();})];
   };
-  const v=uhr('von','von','📍 jetzt','data-fs-bn-von-jetzt'),e=uhr('bis','bis','🏁 jetzt','data-fs-bn-bis-jetzt');
-  inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'von'),v[0],v[1],ui.el('span',ui.KLEIN,'bis'),e[0],e[1]));
-  const wer=[_fsBsBeiText(w)?'Besichtigung bei: '+_fsBsBeiText(w):'',_fsBsAnwesendText(w)?'Anwesend: '+_fsBsAnwesendText(w):''].filter(Boolean).join(' · ');
+  /* F134: die zwei Knöpfe groß und ausgeschrieben, wie im bisherigen Begehungsprotokoll – darunter die Uhrzeiten zum Nachtragen */
+  const v=uhr('von','von','📍 Ich bin jetzt hier','data-fs-bn-von-jetzt'),e=uhr('bis','bis','🏁 Fertig (Ende jetzt)','data-fs-bn-bis-jetzt');
+  inn.appendChild(ui.reihe(v[1],e[1]));
+  inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'von'),v[0],ui.el('span',ui.KLEIN,'bis'),e[0]));
+  const wer=[_fsBnHausText(w),_fsBsBeiText(w)?'Besichtigung bei: '+_fsBsBeiText(w):'',_fsBsAnwesendText(w)?'Anwesend: '+_fsBsAnwesendText(w):''].filter(Boolean).join(' · ');
   const wz=ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,wer||'Noch niemand eingetragen.');wz.setAttribute('data-fs-bn-wer',w.id);
   inn.appendChild(ui.reihe(wz,ui.knopf('✎ Personen','data-fs-bn-personen','',()=>_fsBnBlockFenster(ui,w))));
   _fsBnTeilRaeume(ui,inn,w);
