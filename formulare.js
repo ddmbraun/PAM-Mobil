@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F135';
+const PAM_FORMULARE_VERSION='F136';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20500,6 +20500,7 @@ function _fsBsHilfeMehr(inhalt){
    Stufe 2a (F132) = Räume und Stellen, Raum für Raum: je Block raeume[], je Raum stellen[] (Aufbau: siehe dort, „F132 (Stufe 2a)“).
    F134 = Kopf nachgezogen: Auftrag mit Beschriftung (Kostenstelle · Rep), kopf.auftragVom, bericht.protName (Name des Protokolls, steht in der
    Liste), je Block haus („Haus / Eingang“), die Zeit-Knöpfe groß. Der Name der Karte steht nur in der Zeile unter dem Fenstertitel.
+   Stufe 2c (F136) = Skizze je Raum (von Hand, im Zeichenfenster der älteren Formulare), „＋ Messreihe“ und die „Reihenfolge zum Messen“.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='begeh' – Liste, Öffnen und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls. Der Aufbau ist der der Besichtigung (kopf{…}, bs{wohnungen[], …}); dazu je Block typ ('wohnung'|'keller') und
    bs.geraete[] (die angetippten Messgeräte) und bs.bnWetterTage (die Tabelle „Wetter in den 3 Tagen davor“).
@@ -20616,7 +20617,7 @@ function _fsBnUntersuchung(b){
   const g=_fsBnGeraeteListe(b&&b.bs&&b.bs.geraete);
   return g.length?'Sichtprüfung; orientierend gemessen: '+g.join(', '):'Sichtprüfung';
 }
-/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
+/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen, seit F136 Skizze, Messreihe und die Reihenfolge zum Messen; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
 function _openBegehung(existingIdx){
   const t=currentTask();if(!t)return;
   if(!Array.isArray(t.pruefberichte))t.pruefberichte=[];
@@ -20672,8 +20673,9 @@ function _openBegehung(existingIdx){
     _fsBsTeilVorgeschichte(ui,body);
     _fsBnTeilGeraete(ui,body);
     _fsBnTeilBloecke(ui,body);
+    _fsBnTeilMessfolge(ui,body);
     _fsBnTeilTesto(ui,body);
-    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume, Stellen und das testo-Einlesen sind da. Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
+    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume, Stellen, Skizze, Messreihe und das testo-Einlesen sind da. Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
     hinweis.setAttribute('data-fs-bn-aufbau','1');
     body.appendChild(hinweis);
   };
@@ -20694,7 +20696,10 @@ function _fsBnHilfe(bericht){
     ['Raum für Raum','Im Block der Wohnung oder des Kellers legst du die Räume an (Knöpfe „＋ Bad“ …). Raum antippen, dann „＋ Stelle“: Wo, ein Stichwort, der Trotec-Wert, ein Foto. „✓ fertig“ klappt die Stelle zu. Es ist immer nur ein Raum offen.'],
     ['Was Zeit bis ins Büro hat','Unter den Stellen liegt zugeklappt „Raumklima und Wände“. Die Wände sind vorbelegt; Temperatur und Luftfeuchte kommen aus dem testo.'],
     ['testo im Büro einlesen','Unter den Wohnungen steht „📥 testo einlesen (Büro)“. PAM holt die Messungen aus dem Drive-Ordner und schlägt Raum für Raum vor, wohin sie gehören: je Raum zuerst das Raumklima, dann die Stellen in ihrer Reihenfolge. Uhrzeiten vergleichen, umstellen, was nicht passt, dann „Übernehmen“. Eine falsch zugeordnete Messung löst du in der Stelle wieder.'],
-    ['Im Aufbau','Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen.']
+    ['Skizze','Im offenen Raum legt „＋ Skizze“ eine Skizze an: den Raum von oben, eine Wand von vorn oder die Decke von unten. Du zeichnest selbst mit Finger oder Stift; unter „① Stellen“ tippst du die Stellen des Raums als Nummern hinein. An der Stelle führt „✏ in Skizze einzeichnen“ direkt dorthin.'],
+    ['Messreihe','„＋ Messreihe“ legt mehrere Stellen an derselben Wand in einem Zug an – eine je Höhe, zum Beispiel 10, 50 und 100 cm.'],
+    ['Reihenfolge zum Messen','Der Kasten unter den Wohnungen zeigt, in welcher Reihenfolge du mit dem testo misst: Raum für Raum, je Raum zuerst die Luft, dann die Stellen nach ihrer Nummer. So passt der Vorschlag beim Einlesen von selbst.'],
+    ['Im Aufbau','Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Die Skizzen stehen erst mit der PDF-Stufe auf dem Papier.']
   ];
   return _fsBsFenster(bericht,'❓ Hilfe – Begehung',(inhalt,zu)=>{
     absatz.forEach(a=>{
@@ -21022,7 +21027,8 @@ function _fsBnTeilWetterTage(ui,body){
    Stelle {id, wo ('W1'…'W4'|'Boden'|'Decke'|''), hoehe (cm über dem Boden), text (Stichwort), digits (Trotec), zeit, datum, fotoRefs[]}.
    ⛔ Die Nummer einer Stelle wird nie gespeichert, immer gerechnet (_fsBnStellenAlle): Blöcke, darin Räume, darin Stellen – je in ihrer Reihenfolge.
    Vor Ort: Raum antippen, „＋ Stelle“, Wo · Stichwort · Trotec-Wert · Foto. Raumklima und Wände liegen zugeklappt darunter (Büro).
-   Seit F133 dazu (nur wenn vorhanden, kein Feld wird vorbelegt): Stelle.ts, luftT, luftRf, testo{…}; Raum.klimaTesto{…} – siehe Teil 5. ── */
+   Seit F133 dazu (nur wenn vorhanden, kein Feld wird vorbelegt): Stelle.ts, luftT, luftRf, testo{…}; Raum.klimaTesto{…} – siehe Teil 5.
+   Seit F136 dazu (nur wenn vorhanden): Raum.skizzen[], Stelle.skz – siehe „F136 (Stufe 2c)“. ── */
 const FS_BN_WO=['W1','W2','W3','W4','Boden','Decke'];
 const FS_BN_HOEHEN=['10','50','100'];
 function _fsBnRaumLeer(name){
@@ -21052,6 +21058,7 @@ function _fsBnRaumDaten(b){
         if(s.testo&&!Array.isArray(s.testo.warnungen))s.testo.warnungen=[];
       });
       if('klimaTesto' in r&&(!r.klimaTesto||typeof r.klimaTesto!=='object'||Array.isArray(r.klimaTesto)))delete r.klimaTesto;
+      _fsBnSkizzenNorm(r); /* F136: Skizzen des Raums – nur wenn es welche gibt */
     });
   });
   return b;
@@ -21079,7 +21086,7 @@ function _fsBnStelleWo(s){
 /* Eine Zeile für die zugeklappte Stelle: „③ W1 · 50 cm · dunkler Fleck · 85 Digits · 📷 1 · 09:41“ */
 function _fsBnStelleZeile(b,s,nr){
   const fz=_fsBsFotosVon(b,s).length,d=_fsBsKurz(s.digits);
-  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),d?d+' Digits':'',_fsBnTestoStelleKurz(s),fz?'📷 '+fz:'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
+  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),d?d+' Digits':'',_fsBnTestoStelleKurz(s),fz?'📷 '+fz:'',(s.skz&&s.skz.k)?'✏':'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
 }
 function _fsBnKlimaText(r){const t=_fsBsKurz(r&&r.t),rf=_fsBsKurz(r&&r.rf);return [t?t+' °C':'',rf?rf+' %':''].filter(Boolean).join(' / ');}
 function _fsBnTaupunktText(r){
@@ -21088,7 +21095,8 @@ function _fsBnTaupunktText(r){
 }
 function _fsBnRaumZeile(b,r){
   const n=_fsBnRaumStellen(r).length;
-  return [n?n+(n===1?' Stelle':' Stellen'):'noch keine Stelle',_fsBnKlimaText(r)].filter(Boolean).join(' · ');
+  const sz=_fsBnSkizzen(r).length;
+  return [n?n+(n===1?' Stelle':' Stellen'):'noch keine Stelle',sz?'✏ '+sz:'',_fsBnKlimaText(r)].filter(Boolean).join(' · ');
 }
 function _fsBnZaehlText(b,w){
   const rs=_fsBnRaeume(w),n=rs.reduce((a,r)=>a+_fsBnRaumStellen(r).length,0);
@@ -21143,6 +21151,9 @@ function _fsBnTeilRaum(ui,ziel,w,r){
     const s=_fsBnStelleLeer();r.stellen.push(s);ui.bnStelleAuf=s.id;
     scheduleSave();ui.neu();
   }));
+  /* F136: mehrere Stellen an einer Wand in einem Zug; darunter die Skizzen des Raums */
+  inn.appendChild(ui.knopf('＋ Messreihe (eine Wand, mehrere Höhen)',['data-fs-bn-reihe-neu',r.id],'display:block;width:100%;min-height:var(--fsh44,44px);margin-top:8px;',()=>_fsBnMessreiheFenster(ui,w,r)));
+  _fsBnTeilSkizzen(ui,inn,w,r);
   _fsBnTeilRaumBuero(ui,inn,w,r);
 }
 /* Eine Stelle: zu = eine Zeile; auf = Wo · Höhe · Stichwort · Trotec-Wert · Foto. Es ist immer nur EINE Stelle offen. */
@@ -21171,6 +21182,11 @@ function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
   const df=ui.eingabe(s,'digits','z. B. 85','bnDigits',zeileNeu);df.style.maxWidth='170px';df.setAttribute('inputmode','decimal');
   inn.appendChild(df);
   inn.appendChild(ui.fotoLeiste(s,'Stelle '+nr+': '+[_fsBnBlockName(w),_fsBsKurz(r.name),_fsBnStelleWo(s)].filter(Boolean).join(', '),'📷 Foto zur Stelle'));
+  { /* F136: die Stelle als Nummer in eine Skizze des Raums setzen */
+    const hat=_fsBnSkizzeVonStelle(r,s);
+    const sk=ui.knopf(hat?'✏ Skizze „'+_fsBnSkizzeTitel(r,hat)+'“ ✓':'✏ in Skizze einzeichnen','data-fs-bn-inskizze','margin-top:8px;',()=>_fsBnSkizzeFuerStelle(ui,r,s));
+    inn.appendChild(sk);
+  }
   /* F133: fürs Büro – die Oberflächentemperatur kommt aus dem testo; von Hand geht es auch */
   const buero=ui.el('div','margin:10px 0 0;padding:6px 10px 8px;border:2px dashed var(--border);border-radius:8px;');buero.setAttribute('data-fs-bn-stelle-buero',s.id);
   buero.appendChild(ui.el('div',ui.KLEIN+'margin:0 0 4px;','Fürs Büro: Oberfläche in °C – kommt aus dem testo, von Hand geht es auch'));
@@ -21525,6 +21541,283 @@ function _fsBnTeilTesto(ui,body){
   k.appendChild(ui.klein(offen.length?('Noch ohne testo-Wert: '+[kl?kl+(kl===1?' Raum (Raumklima)':' Räume (Raumklima)'):'',st?st+(st===1?' Stelle':' Stellen'):''].filter(Boolean).join(' · ')+'. PAM holt die Messungen aus dem Drive-Ordner „'+FS_TESTO_ORDNER+'“ und schlägt Raum für Raum vor, wohin sie gehören.'):'Alle Räume und Stellen haben ihre testo-Werte.','data-fs-bn-testo-stand'));
   if(offen.length)k.appendChild(ui.knopf('📥 testo einlesen (Büro)','data-fs-bn-testo','min-height:var(--fsh44,44px);',()=>_fsBnTestoFenster(ui)));
   body.appendChild(k);
+}
+/* ── F136 (Stufe 2c): Skizze je Raum, „＋ Messreihe“, „Reihenfolge zum Messen“.
+   Skizze: Raum.skizzen[{id, an, typ:'innen', aussen ('raum'|'iwand'|'decke'), wand ('W1'…'W4'|''), bereich, name, oben, striche, stempel, pins}] –
+   gezeichnet wird von Hand im Zeichenfenster der älteren Formulare (dasselbe wie in der Besichtigung). Von selbst wird nichts gezeichnet.
+   Steht eine Stelle in einer Skizze, trägt sie skz{k, x, y, ang, len} (k = die Skizze). Die Felder gibt es nur, wenn eine Skizze angelegt wurde.
+   Damit im Zeichenfenster die Nummern DIESES Protokolls stehen, bekommt es ein „Stellvertreter-Protokoll“: darin nur die Stellen dieses Raums;
+   davor so viele Platzhalter, wie es Stellen vor diesem Raum gibt – sie zählen mit, werden aber nie angeboten. Gespeichert wird nur das Echte.
+   Messreihe: mehrere Stellen an derselben Wand in einem Zug (eine je Höhe). Reihenfolge zum Messen: je Raum zuerst das Raumklima, dann die
+   Stellen in ihrer Nummern-Reihenfolge – dieselbe Reihenfolge, nach der das testo-Einlesen vorschlägt.
+   ⛔ Benutzt die Bausteine des Zeichenfensters (_fsBgEinzeichnenZeigen, _fsAs…), ändert sie nie. ── */
+const FS_BN_SKIZZE_ARTEN=[['raum','Raum – von oben'],['iwand','Wand – von vorn'],['decke','Decke – von unten']];
+const FS_BN_SKIZZE_MAX=4;
+const FS_BN_WAENDE=['W1','W2','W3','W4'];
+const FS_BN_REIHE_MAX=8;
+function _fsBnSkizzen(r){return (r&&Array.isArray(r.skizzen))?r.skizzen:[];}
+function _fsBnSkizzeWas(sk){
+  const a=sk&&sk.aussen,wd=_fsBsKurz(sk&&sk.wand);
+  return a==='iwand'?'Wand'+(wd?' '+wd:'')+' von vorn':a==='decke'?'Decke von unten':'von oben';
+}
+/* „Bad – Wand W2 von vorn“; die zweite gleiche Skizze desselben Raums bekommt eine 2 */
+function _fsBnSkizzeTitel(r,sk){
+  const was=_fsBnSkizzeWas(sk),gleiche=_fsBnSkizzen(r).filter(k=>k&&_fsBnSkizzeWas(k)===was),i=gleiche.indexOf(sk);
+  return (_fsBsKurz(r&&r.name)||'Raum')+' – '+was+(i>0?' '+(i+1):'');
+}
+/* Fehlendes ergänzen, nichts überschreiben. Die Skizze heißt immer nach ihrem Raum – auch nach dem Umbenennen. Ein Raum ohne Skizze bleibt, wie er ist. */
+function _fsBnSkizzenNorm(r){
+  if(!r||typeof r!=='object')return r;
+  if('skizzen' in r){
+    r.skizzen=(Array.isArray(r.skizzen)?r.skizzen:[]).filter(k=>k&&typeof k==='object'&&!Array.isArray(k)).slice(0,FS_BN_SKIZZE_MAX);
+    r.skizzen.forEach(k=>{
+      if(!_fsBsKurz(k.id))k.id=_fsBsId('k');
+      k.an=true;k.typ='innen';
+      if(!FS_BN_SKIZZE_ARTEN.some(a=>a[0]===k.aussen))k.aussen='raum';
+      k.wand=(k.aussen==='iwand'&&FS_BN_WAENDE.indexOf(_fsBsText(k.wand))>=0)?k.wand:'';
+      k.oben=_fsBsText(k.oben);
+      if(!Array.isArray(k.striche))k.striche=[];
+      if(!Array.isArray(k.stempel))k.stempel=[];
+    });
+    r.skizzen.forEach(k=>{k.bereich=_fsBsKurz(r.name);k.name=_fsBnSkizzeTitel(r,k);});
+  }
+  const ids=_fsBnSkizzen(r).map(k=>k.id);
+  _fsBnRaumStellen(r).forEach(s=>{if('skz' in s&&!(s.skz&&typeof s.skz==='object'&&ids.indexOf(s.skz.k)>=0))s.skz=null;});
+  return r;
+}
+function _fsBnSkizzeNeu(r,art,wand){
+  if(!r)return null;
+  if(!Array.isArray(r.skizzen))r.skizzen=[];
+  if(r.skizzen.length>=FS_BN_SKIZZE_MAX)return null;
+  const a=FS_BN_SKIZZE_ARTEN.some(x=>x[0]===art)?art:'raum';
+  const sk={id:_fsBsId('k'),an:true,typ:'innen',aussen:a,wand:(a==='iwand'&&FS_BN_WAENDE.indexOf(_fsBsText(wand))>=0)?wand:'',bereich:'',name:'',oben:'',striche:[],stempel:[]};
+  r.skizzen.push(sk);
+  _fsBnSkizzenNorm(r);
+  return sk;
+}
+function _fsBnSkizzeVonStelle(r,s){
+  if(!(s&&s.skz&&typeof _fsAsMarkeOk==='function'&&_fsAsMarkeOk(s)))return null;
+  return _fsBnSkizzen(r).find(k=>k&&k.id===s.skz.k)||null;
+}
+function _fsBnSkizzeStellen(r,sk){return _fsBnRaumStellen(r).filter(s=>_fsBnSkizzeVonStelle(r,s)===sk);}
+/* Skizze löschen: die Stellen bleiben, nur ihre Lage in dieser Skizze geht */
+function _fsBnSkizzeWeg(r,sk){
+  if(!r||!sk)return false;
+  _fsBnRaumStellen(r).forEach(s=>{if(s&&s.skz&&s.skz.k===sk.id)s.skz=null;});
+  r.skizzen=_fsBnSkizzen(r).filter(k=>k!==sk);
+  _fsBnSkizzenNorm(r);
+  return true;
+}
+/* Wie viele Stellen stehen im Protokoll VOR diesem Raum? (Die Stellen eines Raums stehen in der Nummernfolge immer beieinander.) */
+function _fsBnStellenVor(b,r){
+  let n=0,da=false;
+  _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(x=>{if(x===r)da=true;if(!da)n+=_fsBnRaumStellen(x).length;}));
+  return da?n:0;
+}
+/* Welche Ansicht passt zu einer Stelle? Nur ein Vorschlag fürs Fenster „＋ Skizze“. */
+function _fsBnSkizzeArtFuer(s){
+  const wo=_fsBsKurz(s&&s.wo);
+  return wo==='Decke'?{art:'decke',wand:''}:FS_BN_WAENDE.indexOf(wo)>=0?{art:'iwand',wand:wo}:{art:'raum',wand:''};
+}
+/* Das Stellvertreter-Protokoll für das Zeichenfenster: die Stellen dieses Raums, davor die Platzhalter (siehe oben).
+   Legt das Zeichenfenster über „＋ neue Stelle“ eine Stelle an, wird daraus sofort eine echte Stelle dieses Raums (ihre Beschreibung = das Stichwort). */
+function _fsBnSkizzeVertreter(b,r,sk){
+  _fsBnSkizzenNorm(r);
+  const raum=_fsBsText(sk&&sk.bereich),zu=new Map(),liste=[],platz=[];
+  const mache=(s,v)=>{
+    Object.keys(v).forEach(k=>{delete v[k];});
+    v.typ='innen';v.raum=raum;v.merkmale=['x'];v.text='';v.fotoRefs=[];
+    Object.defineProperty(v,'bauteil',{configurable:true,enumerable:true,get:()=>_fsBnStelleWo(s),set:()=>{}});
+    Object.defineProperty(v,'ort',{configurable:true,enumerable:true,get:()=>_fsBsText(s.text),set:x=>{s.text=_fsBsText(x);}});
+    Object.defineProperty(v,'skz',{configurable:true,enumerable:true,get:()=>s.skz||null,set:x=>{s.skz=x||null;}});
+    zu.set(s,v);
+    return v;
+  };
+  const fuellen=()=>{
+    liste.length=0;
+    const davor=_fsBnStellenVor(b,r);
+    for(let i=0;i<davor;i++)Array.prototype.push.call(liste,platz[i]||(platz[i]=Object.freeze({bnPlatz:true,typ:'innen',raum:raum,merkmale:['x'],text:'',fotoRefs:[]})));
+    _fsBnRaumStellen(r).forEach(s=>{Array.prototype.push.call(liste,zu.get(s)||mache(s,{}));});
+  };
+  /* Die Platzhalter zählen mit (die Nummer wird durch Abzählen der Liste bestimmt), stehen aber in keiner Auswahl (die läuft über filter) */
+  Object.defineProperty(liste,'filter',{configurable:true,enumerable:false,writable:true,value:function(fn,ths){
+    return Array.prototype.filter.call(liste,(x,i,a)=>!(x&&x.bnPlatz)&&fn.call(ths,x,i,a));
+  }});
+  Object.defineProperty(liste,'push',{configurable:true,enumerable:false,writable:true,value:function(roh){
+    if(!roh||typeof roh!=='object')return liste.length;
+    if(!Array.isArray(r.stellen))r.stellen=[];
+    const s=_fsBnStelleLeer();s.text=_fsBsKurz(roh.ort).slice(0,120);
+    r.stellen.push(s);
+    mache(s,roh);fuellen();
+    return liste.length;
+  }});
+  fuellen();
+  return {bericht:{schlank:true,id:b.id,vbStellen:liste,aussenSkizzen:_fsBnSkizzen(r),fotos:b.fotos,kopf:b.kopf,zeigeInnen:true,zeigeAussen:true},fuer:s=>zu.get(s)||null};
+}
+function _fsBnSkizzeOeffnen(ui,r,sk,s){
+  const b=ui.bericht;
+  if(typeof _fsBgEinzeichnenZeigen!=='function'||typeof _fsAsPseudoRaum!=='function'){toast('Das Zeichenfenster ist hier nicht verfügbar','error',4500);return false;}
+  sk.an=true;
+  try{
+    const v=_fsBnSkizzeVertreter(b,r,sk),ziel=s?v.fuer(s):null;
+    _fsBgEinzeichnenZeigen(v.bericht,_fsAsPseudoRaum(sk),()=>{scheduleSave();ui.neu();},ziel?{stelle:ziel}:undefined);
+  }catch(e){console.warn('[Begehung] Skizze öffnen:',e);toast('Die Skizze ließ sich nicht öffnen','error',4500);return false;}
+  return true;
+}
+/* Fenster „＋ Skizze“: die Ansicht (bei „Wand von vorn“ dazu die Wand) – danach geht gleich das Zeichenfenster auf */
+function _fsBnSkizzeFenster(ui,r,vorgabe,danach){
+  const b=ui.bericht,e={art:_fsBsText(vorgabe&&vorgabe.art),wand:_fsBsText(vorgabe&&vorgabe.wand)};
+  return _fsBsFenster(b,'＋ Skizze – '+(_fsBsKurz(r.name)||'Raum'),(inhalt,zu,neu)=>{
+    const titel=x=>ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:12px 0 6px;color:var(--fs-hfa,'+FS_FARBE+');',x);
+    inhalt.appendChild(titel('Was willst du zeichnen?'));
+    inhalt.appendChild(ui.wahl(e,'art',FS_BN_SKIZZE_ARTEN,'bnSkizzeArt',neu));
+    if(e.art==='iwand'){
+      inhalt.appendChild(titel('Welche Wand? (darf offen bleiben)'));
+      inhalt.appendChild(ui.wahl(e,'wand',FS_BN_WAENDE,'bnSkizzeWand',neu));
+    }
+    inhalt.appendChild(ui.klein('Nicht maßstäblich. Du zeichnest selbst mit Finger oder Stift, setzt Stempel (Fenster, Tür …) und tippst die Stellen des Raums als Nummern hinein. PAM zeichnet nichts von selbst.'));
+    const ok=ui.knopf('Skizze anlegen und zeichnen','data-fs-bn-skizze-ok',ui.HAUPT+'flex:1 1 200px;min-height:var(--fsh44,44px);',()=>{
+      if(!_fsBsKurz(e.art)){toast('Bitte antippen, was du zeichnen willst','error',4000);return;}
+      const sk=_fsBnSkizzeNeu(r,e.art,e.art==='iwand'?e.wand:'');
+      if(!sk){toast('Mehr als '+FS_BN_SKIZZE_MAX+' Skizzen gehen in einem Raum nicht','error',5000);return;}
+      scheduleSave();zu();ui.neu();
+      if(typeof danach==='function')danach(sk);else _fsBnSkizzeOeffnen(ui,r,sk,null);
+    });
+    const lassen=ui.knopf('Abbrechen','data-fs-bn-skizze-ab','min-height:var(--fsh44,44px);',()=>zu());
+    const fuss=ui.reihe(ok,lassen);fuss.style.marginTop='16px';
+    inhalt.appendChild(fuss);
+  },{name:'bnskizze'});
+}
+/* Knopf „✏ in Skizze einzeichnen“ an der Stelle: steht sie schon in einer Skizze, geht die auf; sonst die eine des Raums, die Auswahl oder „＋ Skizze“ */
+function _fsBnSkizzeFuerStelle(ui,r,s){
+  const b=ui.bericht,hat=_fsBnSkizzeVonStelle(r,s);
+  if(hat)return _fsBnSkizzeOeffnen(ui,r,hat,s);
+  const alle=_fsBnSkizzen(r),neuFenster=()=>_fsBnSkizzeFenster(ui,r,_fsBnSkizzeArtFuer(s),sk=>_fsBnSkizzeOeffnen(ui,r,sk,s));
+  if(!alle.length)return neuFenster();
+  if(alle.length===1)return _fsBnSkizzeOeffnen(ui,r,alle[0],s);
+  return _fsBsFenster(b,'In welche Skizze?',(inhalt,zu)=>{
+    alle.forEach(k=>inhalt.appendChild(ui.knopf('✏ '+_fsBnSkizzeTitel(r,k),['data-fs-bn-skizze-wahl',k.id],'display:block;width:100%;text-align:left;margin-bottom:8px;min-height:var(--fsh44,44px);',()=>{zu();_fsBnSkizzeOeffnen(ui,r,k,s);})));
+    if(alle.length<FS_BN_SKIZZE_MAX)inhalt.appendChild(ui.knopf('＋ neue Skizze','data-fs-bn-skizze-wahl-neu','width:100%;min-height:var(--fsh44,44px);',()=>{zu();neuFenster();}));
+  },{name:'bnskizzewahl'});
+}
+/* Im Raum, unter den Stellen: die Skizzen als Zeilen mit kleinem Bild */
+function _fsBnTeilSkizzen(ui,inn,w,r){
+  const b=ui.bericht,l=_fsBnSkizzen(r);
+  const box=ui.el('div','margin:10px 0 0;');box.setAttribute('data-fs-bn-skizzen',r.id);
+  if(l.length)box.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:0 0 6px;','Skizzen'));
+  l.forEach(sk=>{
+    const titel=_fsBnSkizzeTitel(r,sk),n=_fsBnSkizzeStellen(r,sk).length,auf=()=>_fsBnSkizzeOeffnen(ui,r,sk,null);
+    let url=null;
+    try{url=(typeof _fsAsMini==='function')?_fsAsMini(_fsBnSkizzeVertreter(b,r,sk).bericht,sk):null;}catch(e){url=null;}
+    const z=ui.el('div','display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px;');z.setAttribute('data-fs-bn-skizze',sk.id);
+    if(url){const im=ui.el('img','width:132px;height:auto;border:1px solid var(--border);border-radius:6px;background:#fff;flex-shrink:0;cursor:pointer;');im.src=url;im.alt='Skizze '+titel;im.onclick=auf;z.appendChild(im);}
+    z.appendChild(ui.el('div','flex:1 1 160px;min-width:0;font-size:var(--fs14,14px);',titel+' – '+(n?n+' '+(n===1?'Stelle':'Stellen')+' eingezeichnet':'noch keine Stelle eingezeichnet')));
+    z.appendChild(ui.knopf('✏ öffnen',['data-fs-bn-skizze-auf',sk.id],ui.HAUPT,auf));
+    const weg=ui.knopf('🗑',['data-fs-bn-skizze-weg',sk.id],'min-width:44px;color:var(--text2);',()=>{
+      if(!_fsFrage('Skizze „'+titel+'“ wirklich löschen?\n\nDie Stellen bleiben – nur ihre Nummern in dieser Skizze gehen verloren.',b))return;
+      _fsBnSkizzeWeg(r,sk);scheduleSave();ui.neu();
+    });
+    weg.setAttribute('aria-label','Skizze löschen');weg.title='Skizze löschen';
+    z.appendChild(weg);
+    box.appendChild(z);
+  });
+  if(l.length<FS_BN_SKIZZE_MAX)box.appendChild(ui.knopf('＋ Skizze',['data-fs-bn-skizze-neu',r.id],'',()=>_fsBnSkizzeFenster(ui,r,null)));
+  else box.appendChild(ui.klein('Mehr als '+FS_BN_SKIZZE_MAX+' Skizzen gehen in einem Raum nicht.'));
+  inn.appendChild(box);
+}
+/* ── Messreihe: mehrere Stellen an derselben Wand in einem Zug – eine je Höhe, von unten nach oben ── */
+function _fsBnMessreiheHoehen(v){
+  const out=[];
+  (Array.isArray(v)?v:[]).forEach(x=>{
+    const h=_fsBsKurz(x).replace(/\s*cm$/i,'');
+    if(/^\d{1,3}([.,]\d)?$/.test(h)&&out.indexOf(h)<0)out.push(h);
+  });
+  const zahl=h=>parseFloat(h.replace(',','.'));
+  return out.sort((a,c)=>zahl(a)-zahl(c)).slice(0,FS_BN_REIHE_MAX);
+}
+/* Die neuen Stellen einer Messreihe – reine Rechnung; nur an einer Wand (W1…W4), Boden und Decke haben keine Höhe */
+function _fsBnMessreiheStellen(wo,hoehen,text){
+  if(FS_BN_WAENDE.indexOf(_fsBsText(wo))<0)return [];
+  return _fsBnMessreiheHoehen(hoehen).map(h=>{const s=_fsBnStelleLeer();s.wo=wo;s.hoehe=h;s.text=_fsBsKurz(text).slice(0,120);return s;});
+}
+function _fsBnMessreiheDazu(r,wo,hoehen,text){
+  const l=_fsBnMessreiheStellen(wo,hoehen,text);
+  if(!r||!l.length)return 0;
+  if(!Array.isArray(r.stellen))r.stellen=[];
+  l.forEach(s=>r.stellen.push(s));
+  return l.length;
+}
+function _fsBnMessreiheFenster(ui,w,r){
+  const b=ui.bericht,st=_fsBnRaumStellen(r),letzte=st.length?_fsBsKurz(st[st.length-1].wo):'';
+  const e={wo:FS_BN_WAENDE.indexOf(letzte)>=0?letzte:'',hoehen:FS_BN_HOEHEN.slice(),text:''};
+  return _fsBsFenster(b,'＋ Messreihe – '+(_fsBsKurz(r.name)||'Raum'),(inhalt,zu,neu)=>{
+    const titel=x=>ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:12px 0 6px;color:var(--fs-hfa,'+FS_FARBE+');',x);
+    inhalt.appendChild(ui.klein('Legt mehrere Stellen an derselben Wand in einem Zug an – eine je Höhe, von unten nach oben.'));
+    inhalt.appendChild(titel('An welcher Wand?'));
+    inhalt.appendChild(ui.wahl(e,'wo',FS_BN_WAENDE,'bnReiheWo',neu));
+    inhalt.appendChild(titel('In welchen Höhen über dem Boden?'));
+    const hw=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;');hw.setAttribute('data-fs-bs-wahl','bnReiheHoehen');
+    const gewaehlt=_fsBnMessreiheHoehen(e.hoehen),alle=_fsBnMessreiheHoehen(FS_BN_HOEHEN.concat(gewaehlt));
+    alle.forEach(h=>{
+      const an=gewaehlt.indexOf(h)>=0;
+      const kn=ui.knopf(h+' cm',['data-wert',h],'border-radius:20px;'+(an?ui.HAUPT:''),()=>{e.hoehen=an?gewaehlt.filter(x=>x!==h):gewaehlt.concat([h]);neu();});
+      kn.setAttribute('data-an',an?'1':'0');kn.setAttribute('aria-pressed',an?'true':'false');
+      hw.appendChild(kn);
+    });
+    hw.appendChild(ui.knopf('✎ andere Höhe','data-fs-bn-reihe-hoehe-frei','border-radius:20px;',()=>{
+      const v=_fsEingabe('Höhe über dem Boden in cm (z. B. 150):','',b);if(v===null)return;
+      const h=_fsBnMessreiheHoehen([v]);
+      if(!h.length){toast('Bitte eine Zahl in cm eintragen','error',4000);return;}
+      e.hoehen=gewaehlt.concat(h);neu();
+    }));
+    inhalt.appendChild(hw);
+    inhalt.appendChild(titel('Was siehst du? (gilt für alle, darf leer bleiben)'));
+    inhalt.appendChild(ui.eingabe(e,'text','Stichwort, z. B. dunkler Fleck','bnReiheText'));
+    const vor=_fsBnStellenVor(b,r)+st.length;
+    const vs=ui.klein(e.wo&&gewaehlt.length?'Legt an: '+gewaehlt.map((h,i)=>_fsBsKreis(vor+i+1)+' '+e.wo+' · '+h+' cm').join(', '):'Wand und mindestens eine Höhe antippen.','data-fs-bn-reihe-vorschau');
+    vs.style.marginTop='10px';inhalt.appendChild(vs);
+    const ok=ui.knopf(gewaehlt.length===1?'1 Stelle anlegen':gewaehlt.length+' Stellen anlegen','data-fs-bn-reihe-ok',ui.HAUPT+'flex:1 1 200px;min-height:var(--fsh44,44px);',()=>{
+      if(!_fsBsKurz(e.wo)){toast('Bitte die Wand antippen','error',4000);return;}
+      if(!gewaehlt.length){toast('Bitte mindestens eine Höhe antippen','error',4000);return;}
+      const n=_fsBnMessreiheDazu(r,e.wo,gewaehlt,e.text);
+      if(!n)return;
+      ui.bnStelleAuf='';
+      scheduleSave();zu();ui.neu();
+    });
+    const lassen=ui.knopf('Abbrechen','data-fs-bn-reihe-ab','min-height:var(--fsh44,44px);',()=>zu());
+    const fuss=ui.reihe(ok,lassen);fuss.style.marginTop='16px';
+    inhalt.appendChild(fuss);
+  },{name:'bnreihe'});
+}
+/* ── Reihenfolge zum Messen: Raum für Raum – je Raum zuerst das Raumklima, dann die Stellen in ihrer Nummern-Reihenfolge. Reine Rechnung.
+   „fertig“ = dazu gibt es schon Werte (aus dem testo oder von Hand). ── */
+function _fsBnMessfolge(b){
+  const out=[];let nr=0,schritt=0;
+  _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(r=>{
+    out.push({art:'raum',w:w,r:r,schritt:0,nr:0,fertig:false,text:_fsBnTestoRaumText(w,r)});
+    out.push({art:'klima',w:w,r:r,schritt:++schritt,nr:0,fertig:!!r.klimaTesto||(_fsBsKurz(r.t)!==''&&_fsBsKurz(r.rf)!==''),text:'Raumklima – Luft in der Raummitte'});
+    _fsBnRaumStellen(r).forEach(s=>{
+      nr++;
+      out.push({art:'stelle',w:w,r:r,s:s,schritt:++schritt,nr:nr,fertig:!!s.testo||_fsBsKurz(s.ts)!=='',text:[_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text)].filter(Boolean).join(' · ')});
+    });
+  }));
+  return out;
+}
+function _fsBnTeilMessfolge(ui,body){
+  const b=ui.bericht,l=_fsBnMessfolge(b),mess=l.filter(x=>x.art!=='raum'),offen=mess.filter(x=>!x.fertig).length;
+  const ka=ui.kasten('📋 Reihenfolge zum Messen','bnfolge',mess.length?mess.length+(mess.length===1?' Messung':' Messungen')+(offen<mess.length?' · '+offen+' offen':''):'noch kein Raum');
+  ka.k.setAttribute('data-fs-bn-folge','1');
+  body.appendChild(ka.k);const inn=ka.inn;if(!inn)return;
+  inn.appendChild(ui.klein('So misst du mit dem testo: Raum für Raum, je Raum zuerst die Luft, dann die Stellen in der Reihenfolge ihrer Nummern. Dann landet beim Einlesen im Büro jede Messung von selbst an ihrem Platz.'));
+  if(!mess.length){inn.appendChild(ui.klein('Noch kein Raum angelegt.','data-fs-bn-folge-leer'));return;}
+  l.forEach(x=>{
+    if(x.art==='raum'){inn.appendChild(ui.el('div','font-size:var(--fs14,14px);font-weight:700;margin:10px 0 4px;color:var(--fs-hfa,'+FS_FARBE+');',x.text));return;}
+    const z=ui.el('div','display:flex;gap:8px;align-items:baseline;padding:4px 0;font-size:var(--fs14,14px);line-height:1.4;'+(x.fertig?'color:var(--text2);':''));
+    z.setAttribute('data-fs-bn-folge-zeile',x.art);z.setAttribute('data-fertig',x.fertig?'1':'0');
+    z.append(ui.el('span','flex:0 0 34px;text-align:right;font-weight:700;',x.schritt+'.'),ui.el('span','flex:1;min-width:0;',x.text+(x.fertig?' ✓':'')));
+    inn.appendChild(z);
+  });
+  inn.appendChild(ui.klein('✓ = dazu gibt es schon Werte.'));
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
