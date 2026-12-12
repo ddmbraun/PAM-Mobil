@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F136';
+const PAM_FORMULARE_VERSION='F137';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20617,7 +20617,7 @@ function _fsBnUntersuchung(b){
   const g=_fsBnGeraeteListe(b&&b.bs&&b.bs.geraete);
   return g.length?'Sichtprüfung; orientierend gemessen: '+g.join(', '):'Sichtprüfung';
 }
-/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen, seit F136 Skizze, Messreihe und die Reihenfolge zum Messen; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
+/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen, seit F133 das testo-Einlesen, seit F136 Skizze, Messreihe und die Reihenfolge zum Messen, seit F137 die Schreibhilfen an der Stelle; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
 function _openBegehung(existingIdx){
   const t=currentTask();if(!t)return;
   if(!Array.isArray(t.pruefberichte))t.pruefberichte=[];
@@ -20697,6 +20697,7 @@ function _fsBnHilfe(bericht){
     ['Was Zeit bis ins Büro hat','Unter den Stellen liegt zugeklappt „Raumklima und Wände“. Die Wände sind vorbelegt; Temperatur und Luftfeuchte kommen aus dem testo.'],
     ['testo im Büro einlesen','Unter den Wohnungen steht „📥 testo einlesen (Büro)“. PAM holt die Messungen aus dem Drive-Ordner und schlägt Raum für Raum vor, wohin sie gehören: je Raum zuerst das Raumklima, dann die Stellen in ihrer Reihenfolge. Uhrzeiten vergleichen, umstellen, was nicht passt, dann „Übernehmen“. Eine falsch zugeordnete Messung löst du in der Stelle wieder.'],
     ['Skizze','Im offenen Raum legt „＋ Skizze“ eine Skizze an: den Raum von oben, eine Wand von vorn oder die Decke von unten. Du zeichnest selbst mit Finger oder Stift; unter „① Stellen“ tippst du die Stellen des Raums als Nummern hinein. An der Stelle führt „✏ in Skizze einzeichnen“ direkt dorthin.'],
+    ['Stelle beschreiben','In der offenen Stelle tippst du den Zustand an (nass, feucht, trocken, optisch trocken) und was man sieht (mehrere möglich, „✎ anderes“ für ein eigenes Wort). „Nicht geprüft, weil …“ wird später ein Satz im PDF. „🔒 Zum Prüfen nötig“ ist nur für dich und kommt nie ins PDF.'],
     ['Messreihe','„＋ Messreihe“ legt mehrere Stellen an derselben Wand in einem Zug an – eine je Höhe, zum Beispiel 10, 50 und 100 cm.'],
     ['Reihenfolge zum Messen','Der Kasten unter den Wohnungen zeigt, in welcher Reihenfolge du mit dem testo misst: Raum für Raum, je Raum zuerst die Luft, dann die Stellen nach ihrer Nummer. So passt der Vorschlag beim Einlesen von selbst.'],
     ['Im Aufbau','Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Die Skizzen stehen erst mit der PDF-Stufe auf dem Papier.']
@@ -21028,7 +21029,8 @@ function _fsBnTeilWetterTage(ui,body){
    ⛔ Die Nummer einer Stelle wird nie gespeichert, immer gerechnet (_fsBnStellenAlle): Blöcke, darin Räume, darin Stellen – je in ihrer Reihenfolge.
    Vor Ort: Raum antippen, „＋ Stelle“, Wo · Stichwort · Trotec-Wert · Foto. Raumklima und Wände liegen zugeklappt darunter (Büro).
    Seit F133 dazu (nur wenn vorhanden, kein Feld wird vorbelegt): Stelle.ts, luftT, luftRf, testo{…}; Raum.klimaTesto{…} – siehe Teil 5.
-   Seit F136 dazu (nur wenn vorhanden): Raum.skizzen[], Stelle.skz – siehe „F136 (Stufe 2c)“. ── */
+   Seit F136 dazu (nur wenn vorhanden): Raum.skizzen[], Stelle.skz – siehe „F136 (Stufe 2c)“.
+   Seit F137 dazu (nur wenn vorhanden): Stelle.zustand, merk[], nichtGeprueft, noetig[] – siehe „F137 (Stufe 3a)“. ── */
 const FS_BN_WO=['W1','W2','W3','W4','Boden','Decke'];
 const FS_BN_HOEHEN=['10','50','100'];
 function _fsBnRaumLeer(name){
@@ -21056,6 +21058,7 @@ function _fsBnRaumDaten(b){
         if(!Array.isArray(s.fotoRefs))s.fotoRefs=[];
         if('testo' in s&&(!s.testo||typeof s.testo!=='object'||Array.isArray(s.testo)))delete s.testo; /* F133: nur eine heile Marke gilt als „eingelesen“ */
         if(s.testo&&!Array.isArray(s.testo.warnungen))s.testo.warnungen=[];
+        _fsBnStelleHilfenNorm(s); /* F137: Schreibhilfen – nur wenn vorhanden */
       });
       if('klimaTesto' in r&&(!r.klimaTesto||typeof r.klimaTesto!=='object'||Array.isArray(r.klimaTesto)))delete r.klimaTesto;
       _fsBnSkizzenNorm(r); /* F136: Skizzen des Raums – nur wenn es welche gibt */
@@ -21086,7 +21089,7 @@ function _fsBnStelleWo(s){
 /* Eine Zeile für die zugeklappte Stelle: „③ W1 · 50 cm · dunkler Fleck · 85 Digits · 📷 1 · 09:41“ */
 function _fsBnStelleZeile(b,s,nr){
   const fz=_fsBsFotosVon(b,s).length,d=_fsBsKurz(s.digits);
-  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),d?d+' Digits':'',_fsBnTestoStelleKurz(s),fz?'📷 '+fz:'',(s.skz&&s.skz.k)?'✏':'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
+  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),_fsBnStelleHilfenKurz(s),d?d+' Digits':'',_fsBnTestoStelleKurz(s),fz?'📷 '+fz:'',(s.skz&&s.skz.k)?'✏':'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
 }
 function _fsBnKlimaText(r){const t=_fsBsKurz(r&&r.t),rf=_fsBsKurz(r&&r.rf);return [t?t+' °C':'',rf?rf+' %':''].filter(Boolean).join(' / ');}
 function _fsBnTaupunktText(r){
@@ -21176,7 +21179,8 @@ function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
     const hf=ui.eingabe(s,'hoehe','andere, in cm','bnHoehe',zeileNeu);hf.style.flex='0 1 130px';hf.style.width='130px';hf.setAttribute('inputmode','decimal');
     hr.appendChild(hf);inn.appendChild(hr);
   }
-  inn.appendChild(titel('Was siehst du?'));
+  _fsBnTeilStelleBefund(ui,inn,s,titel); /* F137 */
+  inn.appendChild(titel('Was siehst du? – eigene Worte'));
   inn.appendChild(ui.eingabe(s,'text','Stichwort, z. B. dunkler Fleck','bnText',zeileNeu));
   inn.appendChild(titel('Trotec – Digits'));
   const df=ui.eingabe(s,'digits','z. B. 85','bnDigits',zeileNeu);df.style.maxWidth='170px';df.setAttribute('inputmode','decimal');
@@ -21187,6 +21191,7 @@ function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
     const sk=ui.knopf(hat?'✏ Skizze „'+_fsBnSkizzeTitel(r,hat)+'“ ✓':'✏ in Skizze einzeichnen','data-fs-bn-inskizze','margin-top:8px;',()=>_fsBnSkizzeFuerStelle(ui,r,s));
     inn.appendChild(sk);
   }
+  _fsBnTeilStellePruefen(ui,inn,s,titel); /* F137 */
   /* F133: fürs Büro – die Oberflächentemperatur kommt aus dem testo; von Hand geht es auch */
   const buero=ui.el('div','margin:10px 0 0;padding:6px 10px 8px;border:2px dashed var(--border);border-radius:8px;');buero.setAttribute('data-fs-bn-stelle-buero',s.id);
   buero.appendChild(ui.el('div',ui.KLEIN+'margin:0 0 4px;','Fürs Büro: Oberfläche in °C – kommt aus dem testo, von Hand geht es auch'));
@@ -21818,6 +21823,100 @@ function _fsBnTeilMessfolge(ui,body){
     inn.appendChild(z);
   });
   inn.appendChild(ui.klein('✓ = dazu gibt es schon Werte.'));
+}
+/* ── F137 (Stufe 3a): Schreibhilfen an der Stelle.
+   Stelle dazu: zustand (ein Wort), merk[] (was man sieht, mehrere), nichtGeprueft (ein Grund – wird später ein Satz im PDF),
+   noetig[] („🔒 Zum Prüfen nötig“ – nur für den eigenen Gebrauch, kommt NIE ins PDF).
+   ⛔ Die vier Felder gibt es nur, wenn etwas angetippt wurde – eine Stelle aus der Fassung davor bleibt, wie sie ist.
+   Das Stichwort-Feld (text) bleibt für eigene Worte. ── */
+const FS_BN_ZUSTAND=['nass','feucht','trocken','optisch trocken'];
+const FS_BN_MERKMALE=['Salzrand','Putz / Farbe lose','Fleck / Verfärbung','Schimmel','Tapete löst sich','Riss','Geruch'];
+const FS_BN_NICHT_GEPRUEFT=['nicht zugänglich','nicht einsehbar','nicht begangen'];
+const FS_BN_NOETIG=['Hebebühne','Gerüst','Wässern','Bauteil öffnen'];
+const FS_BN_WORT_MAX=60,FS_BN_WORTE_MAX=12;
+function _fsBnWort(v){return _fsBsKurz(v).replace(/\s+/g,' ').slice(0,FS_BN_WORT_MAX);}
+function _fsBnWorte(v){
+  const out=[];
+  (Array.isArray(v)?v:[]).forEach(x=>{const w=_fsBnWort(x);if(w&&out.indexOf(w)<0)out.push(w);});
+  return out.slice(0,FS_BN_WORTE_MAX);
+}
+/* Nur Vorhandenes bereinigen – kein Feld wird vorbelegt */
+function _fsBnStelleHilfenNorm(s){
+  if(!s||typeof s!=='object')return s;
+  if('zustand' in s)s.zustand=_fsBnWort(s.zustand);
+  if('nichtGeprueft' in s)s.nichtGeprueft=_fsBnWort(s.nichtGeprueft);
+  if('merk' in s)s.merk=_fsBnWorte(s.merk);
+  if('noetig' in s)s.noetig=_fsBnWorte(s.noetig);
+  return s;
+}
+/* Kurzfassung für die Zeile der Stelle: „feucht, Salzrand · nicht geprüft · 🔒“ – leer, solange nichts angetippt ist */
+function _fsBnStelleHilfenKurz(s){
+  if(!s)return '';
+  const was=[_fsBnWort(s.zustand)].concat(_fsBnWorte(s.merk)).filter(Boolean).join(', ');
+  return [was,_fsBnWort(s.nichtGeprueft)?'nicht geprüft':'',_fsBnWorte(s.noetig).length?'🔒':''].filter(Boolean).join(' · ');
+}
+/* Der Satz zur Stelle für später (PDF): Zustand und Merkmale, dazu das Stichwort. „🔒 Zum Prüfen nötig“ steht nie darin. */
+function _fsBnStelleBefund(s){
+  if(!s)return '';
+  return [_fsBnWort(s.zustand)].concat(_fsBnWorte(s.merk)).concat([_fsBsKurz(s.text)]).filter(Boolean).join(', ');
+}
+function _fsBnStelleNichtGeprueftSatz(s){
+  const g=_fsBnWort(s&&s.nichtGeprueft);
+  return g?'Nicht geprüft, weil '+g+'.':'';
+}
+function _fsBnWortUmschalten(obj,key,wort){
+  const w=_fsBnWort(wort);if(!obj||!w)return false;
+  const l=_fsBnWorte(obj[key]),i=l.indexOf(w);
+  if(i>=0)l.splice(i,1);else{if(l.length>=FS_BN_WORTE_MAX)return false;l.push(w);}
+  obj[key]=l;
+  return true;
+}
+/* Knöpfe zum Antippen, mehrere möglich; eigene Wörter stehen als Knopf dahinter, „✎ anderes“ fragt nach einem Wort */
+function _fsBnMehrfach(ui,obj,key,werte,name,frage,danach){
+  const b=ui.bericht,r=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;');r.setAttribute('data-fs-bs-wahl',name);
+  const an=_fsBnWorte(obj[key]),fertig=()=>{scheduleSave();if(typeof danach==='function')danach();ui.neu();};
+  werte.concat(an.filter(w=>werte.indexOf(w)<0)).forEach(w=>{
+    const ist=an.indexOf(w)>=0;
+    const kn=ui.knopf(w,['data-wert',w],'border-radius:20px;'+(ist?ui.HAUPT:''),()=>{_fsBnWortUmschalten(obj,key,w);fertig();});
+    kn.setAttribute('data-an',ist?'1':'0');kn.setAttribute('aria-pressed',ist?'true':'false');
+    r.appendChild(kn);
+  });
+  r.appendChild(ui.knopf('✎ anderes',['data-fs-bn-anderes',name],'border-radius:20px;',()=>{
+    const v=_fsEingabe(frage,'',b);if(v===null)return;
+    const w=_fsBnWort(v);if(!w)return;
+    if(_fsBnWorte(obj[key]).indexOf(w)<0&&!_fsBnWortUmschalten(obj,key,w)){toast('Mehr als '+FS_BN_WORTE_MAX+' Wörter gehen hier nicht','error',4000);return;}
+    fertig();
+  }));
+  return r;
+}
+/* Knöpfe zum Antippen, genau einer; ein eigenes Wort steht als Knopf dahinter */
+function _fsBnEinfach(ui,obj,key,werte,name,frage,danach){
+  const b=ui.bericht,ist=_fsBnWort(obj[key]);
+  const r=ui.wahl(obj,key,werte.concat(ist&&werte.indexOf(ist)<0?[ist]:[]),name,()=>{if(typeof danach==='function')danach();ui.neu();});
+  r.appendChild(ui.knopf('✎ anderes',['data-fs-bn-anderes',name],'border-radius:20px;',()=>{
+    const v=_fsEingabe(frage,'',b);if(v===null)return;
+    const w=_fsBnWort(v);if(!w)return;
+    obj[key]=w;scheduleSave();if(typeof danach==='function')danach();ui.neu();
+  }));
+  return r;
+}
+/* In der offenen Stelle, über dem Stichwort: Zustand und „Was sieht man“ */
+function _fsBnTeilStelleBefund(ui,inn,s,titel){
+  inn.appendChild(titel('Zustand'));
+  inn.appendChild(_fsBnEinfach(ui,s,'zustand',FS_BN_ZUSTAND,'bnZustand','Zustand der Stelle (ein Wort):'));
+  inn.appendChild(titel('Was sieht man? (mehrere möglich)'));
+  inn.appendChild(_fsBnMehrfach(ui,s,'merk',FS_BN_MERKMALE,'bnMerk','Was sieht man noch? (ein Wort oder kurz)'));
+}
+/* In der offenen Stelle, unter Foto und Skizze: „Nicht geprüft, weil …“ und „🔒 Zum Prüfen nötig“ */
+function _fsBnTeilStellePruefen(ui,inn,s,titel){
+  const box=ui.el('div','margin:10px 0 0;');box.setAttribute('data-fs-bn-stelle-pruefen',s.id);
+  box.appendChild(titel('Nicht geprüft, weil …'));
+  box.appendChild(_fsBnEinfach(ui,s,'nichtGeprueft',FS_BN_NICHT_GEPRUEFT,'bnNichtGeprueft','Nicht geprüft, weil … (kurz):'));
+  const satz=_fsBnStelleNichtGeprueftSatz(s);
+  if(satz)box.appendChild(ui.klein('Steht später so im PDF: „'+satz+'“','data-fs-bn-nicht-satz'));
+  box.appendChild(titel('🔒 Zum Prüfen nötig – nur für dich, kommt nie ins PDF'));
+  box.appendChild(_fsBnMehrfach(ui,s,'noetig',FS_BN_NOETIG,'bnNoetig','Was ist zum Prüfen nötig?'));
+  inn.appendChild(box);
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
