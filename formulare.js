@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F131';
+const PAM_FORMULARE_VERSION='F132';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20497,6 +20497,7 @@ function _fsBsHilfeMehr(inhalt){
    bzw. Keller ein Block (Besichtigung bei · Anwesend · Uhrzeit). Nur Feststellungen.
    Stufe 1 (F131) = das Gerüst: Kopf (Auftrag und Objekt, Ortstermin mit Wetter, Vorgeschichte, Messgeräte) und die Blöcke. Räume mit Messung,
    Stellen, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in späteren Stufen.
+   Stufe 2a (F132) = Räume und Stellen, Raum für Raum: je Block raeume[], je Raum stellen[] (Aufbau: siehe dort, „F132 (Stufe 2a)“).
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='begeh' – Liste, Öffnen und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls. Der Aufbau ist der der Besichtigung (kopf{…}, bs{wohnungen[], …}); dazu je Block typ ('wohnung'|'keller') und
    bs.geraete[] (die angetippten Messgeräte) und bs.bnWetterTage (die Tabelle „Wetter in den 3 Tagen davor“).
@@ -20537,6 +20538,7 @@ function _fsBnVervollstaendigen(b){
   b.bs.geraete=_fsBnGeraeteListe(b.bs.geraete);
   b.bs.wohnungen.forEach(w=>{w.typ=(w.typ==='keller')?'keller':'wohnung';});
   _fsBnWetterTageNorm(b);
+  _fsBnRaumDaten(b);
   return b;
 }
 /* Die Blöcke dieses Formulars: Wohnungen und Keller (ein Block „Außen“ kommt in einer späteren Stufe dazu) */
@@ -20548,7 +20550,7 @@ function _fsBnBlockName(w){
   const frei=_fsBsKurz(w.nameFrei),nr=_fsBsKurz(w.nr);
   return (frei||['Keller',_fsBsKurz(w.lage)].filter(Boolean).join(' '))+(nr?' · '+(/^\d/.test(nr)?'Abteil '+nr:nr):'');
 }
-function _fsBnBlockKurz(b,w){return [w.beiNiemand?'nur das Objekt':_fsBsKurz(w.bei),_fsBsZeit(w)].filter(Boolean).join(' · ')||'noch nichts eingetragen';}
+function _fsBnBlockKurz(b,w){return [w.beiNiemand?'nur das Objekt':_fsBsKurz(w.bei),_fsBsZeit(w),_fsBnZaehlText(b,w)].filter(Boolean).join(' · ')||'noch nichts eingetragen';}
 /* Für die Formular-Liste und die Zeile unter dem Fenstertitel */
 function _fsBnStatusText(b){
   const ws=_fsBnBloecke(b),wz=ws.filter(w=>w.typ!=='keller').length,kz=ws.length-wz;
@@ -20560,7 +20562,7 @@ function _fsBnUntersuchung(b){
   const g=_fsBnGeraeteListe(b&&b.bs&&b.bs.geraete);
   return g.length?'Sichtprüfung; orientierend gemessen: '+g.join(', '):'Sichtprüfung';
 }
-/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Stufe 1: Kopf und Blöcke, noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
+/* ── F131: Das Formular – PC, Handy und Tablet (eine Fassung). Kopf und Blöcke, seit F132 darin die Räume mit ihren Stellen; noch ohne PDF. Am Anfang ist alles zugeklappt. ── */
 function _openBegehung(existingIdx){
   const t=currentTask();if(!t)return;
   if(!Array.isArray(t.pruefberichte))t.pruefberichte=[];
@@ -20580,6 +20582,7 @@ function _openBegehung(existingIdx){
   ov.style.cssText='position:fixed;inset:0;z-index:99998;display:flex;flex-direction:column;background:var(--bg);color:var(--text);';
   ov._wpBericht=bericht;
   const ui=_fsBsUi(bericht,t);
+  ui.bnRaumAuf='';ui.bnStelleAuf=''; /* F132: es ist immer nur ein Raum und darin nur eine Stelle offen */
 
   const hdr=document.createElement('div');
   hdr.style.cssText='background:'+FS_FARBE+';padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;flex-shrink:0;';
@@ -20596,7 +20599,7 @@ function _openBegehung(existingIdx){
   hdrMeta.append(hdrT,hdrS);
   hdr.append(closeBtn,hdrMeta,
     kb('❓ Hilfe','data-fs-bn-hilfe','Kurze Hilfe zu diesem Formular',()=>_fsBnHilfe(bericht)),
-    kb('⏶ alles zu','data-fs-bn-alleszu','Alle Kästen zuklappen',()=>{ui.auf={};ui.neu();}));
+    kb('⏶ alles zu','data-fs-bn-alleszu','Alle Kästen zuklappen',()=>{ui.auf={};ui.bnRaumAuf='';ui.bnStelleAuf='';ui.neu();}));
 
   const statusEl=document.createElement('div');statusEl.setAttribute('data-fs-bn-status','1');
   statusEl.style.cssText='padding:7px 14px;background:var(--bg3);border-bottom:1px solid var(--border);flex-shrink:0;font-size:var(--fs12,12px);font-weight:600;color:var(--fs-hfa,'+FS_FARBE+');';
@@ -20604,7 +20607,8 @@ function _openBegehung(existingIdx){
   body.style.cssText='flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 0 24px;';
   ui.kopfNeu=()=>{
     hdrS.textContent=[_fsBsKurz(bericht.kopf.objektAdresse),_fsBsKurz(bericht.datum)].filter(Boolean).join(' · ');
-    statusEl.textContent=_fsBnStatusText(bericht)+' · im Aufbau – noch ohne Räume, Stellen und PDF';
+    const sn=_fsBnStellenAlle(bericht).length;
+    statusEl.textContent=_fsBnStatusText(bericht)+(sn?' · '+sn+(sn===1?' Stelle':' Stellen'):'')+' · im Aufbau – noch ohne PDF';
   };
   const zeichnen=()=>{
     body.innerHTML='';ui.kopfNeu();
@@ -20614,7 +20618,7 @@ function _openBegehung(existingIdx){
     _fsBsTeilVorgeschichte(ui,body);
     _fsBnTeilGeraete(ui,body);
     _fsBnTeilBloecke(ui,body);
-    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume mit Messung, Stellen, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
+    const hinweis=ui.el('div',ui.KLEIN+'margin:18px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;','Im Aufbau: Räume und Stellen sind da. testo-Einlesen, Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen. Bis dahin bitte noch keine echten Fälle hier aufnehmen – dafür ist das bisherige Begehungsprotokoll da.');
     hinweis.setAttribute('data-fs-bn-aufbau','1');
     body.appendChild(hinweis);
   };
@@ -20631,7 +20635,9 @@ function _fsBnHilfe(bericht){
     ['Messgeräte','Im Kasten „Messgeräte“ tippst du an, was du dabeihast. Das Gerät merkt sich die Wahl für das nächste Protokoll.'],
     ['Wetter in den 3 Tagen davor','Der Kasten unter „Ortstermin“ holt Regen, stärkste Böe und Tiefstwert der 3 Tage davor vom Wetterdienst – für den Tag, der bei „Wetter für den Tag“ steht. Das geht auch Tage später noch.'],
     ['Auf und zu','Tipp auf eine Überschrift klappt den Kasten auf oder zu. „⏶ alles zu“ räumt auf.'],
-    ['Im Aufbau','Räume mit Messung, Stellen, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen.']
+    ['Raum für Raum','Im Block der Wohnung oder des Kellers legst du die Räume an (Knöpfe „＋ Bad“ …). Raum antippen, dann „＋ Stelle“: Wo, ein Stichwort, der Trotec-Wert, ein Foto. „✓ fertig“ klappt die Stelle zu. Es ist immer nur ein Raum offen.'],
+    ['Was Zeit bis ins Büro hat','Unter den Stellen liegt zugeklappt „Raumklima und Wände“. Die Wände sind vorbelegt; Temperatur und Luftfeuchte kommen später aus dem testo.'],
+    ['Im Aufbau','testo-Einlesen, Skizze, Checkliste, Angaben der Nutzer, Außen, Unterschrift und PDF kommen in den nächsten Stufen.']
   ];
   return _fsBsFenster(bericht,'❓ Hilfe – Begehung',(inhalt,zu)=>{
     absatz.forEach(a=>{
@@ -20821,7 +20827,8 @@ function _fsBnTeilBlock(ui,body,w){
   const wer=[_fsBsBeiText(w)?'Besichtigung bei: '+_fsBsBeiText(w):'',_fsBsAnwesendText(w)?'Anwesend: '+_fsBsAnwesendText(w):''].filter(Boolean).join(' · ');
   const wz=ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,wer||'Noch niemand eingetragen.');wz.setAttribute('data-fs-bn-wer',w.id);
   inn.appendChild(ui.reihe(wz,ui.knopf('✎ Personen','data-fs-bn-personen','',()=>_fsBnBlockFenster(ui,w))));
-  inn.appendChild(ui.klein(keller?'Räume mit Messung, Stellen, die Checkliste für den Keller, die Angaben der Nutzer und die Unterschrift kommen in den nächsten Stufen.':'Räume mit Messung, Stellen, die Checkliste für die Wohnung, die Angaben der Nutzer und die Unterschrift kommen in den nächsten Stufen.','data-fs-bn-spaeter'));
+  _fsBnTeilRaeume(ui,inn,w);
+  inn.appendChild(ui.klein(keller?'Die Checkliste für den Keller, die Angaben der Nutzer und die Unterschrift kommen in den nächsten Stufen.':'Die Checkliste für die Wohnung, die Angaben der Nutzer und die Unterschrift kommen in den nächsten Stufen.','data-fs-bn-spaeter'));
   inn.appendChild(ui.knopf(keller?'🗑 Keller löschen':'🗑 Wohnung löschen',['data-fs-bn-block-weg',w.id],'margin-top:12px;color:var(--text2);font-weight:600;',()=>_fsBnBlockLoeschen(ui,w)));
 }
 /* ── F131: „Wetter in den 3 Tagen davor“ (Wetterdienst) – eigener Kasten der Begehung, bestellt am 12.12.2026 („Ja, 3 Tage davor“).
@@ -20933,6 +20940,218 @@ function _fsBnTeilWetterTage(ui,body){
     b.bs.bnWetterTage=null;scheduleSave();ui.neu();
   }));
   inn.appendChild(r);
+}
+/* ── F132 (Stufe 2a): Räume und Stellen – Raum für Raum, ohne Springen. Jede Stelle liegt IN ihrem Raum, der Raum IN seinem Block:
+   Block.raeume[{id, name, t, rf, zeit, bedingung, waende[{k, art, fotoRefs}], fotoRefs, stellen[]}] – der Raum hat denselben Aufbau wie im alten
+   Begehungsprotokoll (darauf setzt später das Einlesen der testo-Messungen auf).
+   Stelle {id, wo ('W1'…'W4'|'Boden'|'Decke'|''), hoehe (cm über dem Boden), text (Stichwort), digits (Trotec), zeit, datum, fotoRefs[]}.
+   ⛔ Die Nummer einer Stelle wird nie gespeichert, immer gerechnet (_fsBnStellenAlle): Blöcke, darin Räume, darin Stellen – je in ihrer Reihenfolge.
+   Vor Ort: Raum antippen, „＋ Stelle“, Wo · Stichwort · Trotec-Wert · Foto. Raumklima und Wände liegen zugeklappt darunter (Büro). ── */
+const FS_BN_WO=['W1','W2','W3','W4','Boden','Decke'];
+const FS_BN_HOEHEN=['10','50','100'];
+function _fsBnRaumLeer(name){
+  const r=(typeof _fsBgRaumMitWaenden==='function')?_fsBgRaumMitWaenden(name):{name:String(name||''),t:'',rf:'',zeit:'',bedingung:'',waende:[],fotoRefs:[]};
+  r.id=_fsBsId('r');r.stellen=[];
+  return r;
+}
+function _fsBnStelleLeer(){const j=_fsBsJetzt();return {id:_fsBsId('m'),wo:'',hoehe:'',text:'',digits:'',zeit:j.uhr,datum:j.datum,fotoRefs:[]};}
+/* Fehlendes ergänzen, nichts überschreiben */
+function _fsBnRaumDaten(b){
+  const liste=v=>Array.isArray(v)?v.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];
+  _fsBnBloecke(b).forEach(w=>{
+    w.raeume=liste(w.raeume);
+    w.raeume.forEach(r=>{
+      if(!_fsBsKurz(r.id))r.id=_fsBsId('r');
+      ['name','t','rf','zeit','bedingung'].forEach(k=>{r[k]=_fsBsText(r[k]);});
+      r.waende=liste(r.waende);
+      if(typeof _fsBgWaendeVier==='function')_fsBgWaendeVier(r);
+      if(!Array.isArray(r.fotoRefs))r.fotoRefs=[];
+      r.stellen=liste(r.stellen);
+      r.stellen.forEach(s=>{
+        if(!_fsBsKurz(s.id))s.id=_fsBsId('m');
+        ['wo','hoehe','text','digits','zeit','datum'].forEach(k=>{s[k]=_fsBsText(s[k]);});
+        if(FS_BN_WO.indexOf(s.wo)<0)s.wo='';
+        if(!Array.isArray(s.fotoRefs))s.fotoRefs=[];
+      });
+    });
+  });
+  return b;
+}
+function _fsBnRaeume(w){return (w&&Array.isArray(w.raeume))?w.raeume:[];}
+function _fsBnRaumStellen(r){return (r&&Array.isArray(r.stellen))?r.stellen:[];}
+/* Alle Stellen des Protokolls in ihrer Reihenfolge, je mit Raum, Block und laufender Nummer */
+function _fsBnStellenAlle(b){
+  const out=[];
+  _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(r=>_fsBnRaumStellen(r).forEach(s=>out.push({s:s,r:r,w:w,nr:out.length+1}))));
+  return out;
+}
+function _fsBnStelleNr(b,s){const e=_fsBnStellenAlle(b).find(x=>x.s===s);return e?e.nr:0;}
+function _fsBnRaumNameKey(n){return _fsBsKurz(n).toLowerCase();}
+function _fsBnRaumNameDa(w,name,ausser){const k=_fsBnRaumNameKey(name);return !!k&&_fsBnRaeume(w).some(r=>r!==ausser&&_fsBnRaumNameKey(r.name)===k);}
+function _fsBnRaumVorschlaege(w){
+  if(w&&w.typ==='keller')return (typeof FS_KELLER_RAEUME!=='undefined')?FS_KELLER_RAEUME.slice():['Kellerraum','Kellergang'];
+  return (typeof FS_RAUM_VORSCHLAEGE!=='undefined')?FS_RAUM_VORSCHLAEGE.slice():['Wohnzimmer','Schlafzimmer','Küche','Bad','Flur'];
+}
+/* „W1 · 50 cm“ – die Höhe gehört zur Wand, nicht zu Boden und Decke */
+function _fsBnStelleWo(s){
+  const wo=_fsBsKurz(s&&s.wo),h=_fsBsKurz(s&&s.hoehe),mitH=h&&wo!=='Boden'&&wo!=='Decke';
+  return [wo,mitH?h+(/^\d+([.,]\d+)?$/.test(h)?' cm':''):''].filter(Boolean).join(' · ');
+}
+/* Eine Zeile für die zugeklappte Stelle: „③ W1 · 50 cm · dunkler Fleck · 85 Digits · 📷 1 · 09:41“ */
+function _fsBnStelleZeile(b,s,nr){
+  const fz=_fsBsFotosVon(b,s).length,d=_fsBsKurz(s.digits);
+  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),d?d+' Digits':'',fz?'📷 '+fz:'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
+}
+function _fsBnKlimaText(r){const t=_fsBsKurz(r&&r.t),rf=_fsBsKurz(r&&r.rf);return [t?t+' °C':'',rf?rf+' %':''].filter(Boolean).join(' / ');}
+function _fsBnTaupunktText(r){
+  const tp=(typeof _fsTaupunkt==='function')?_fsTaupunkt(r.t,r.rf):null;
+  return (tp===null||tp===undefined||!isFinite(tp))?'':_fsEins(tp)+' °C';
+}
+function _fsBnRaumZeile(b,r){
+  const n=_fsBnRaumStellen(r).length;
+  return [n?n+(n===1?' Stelle':' Stellen'):'noch keine Stelle',_fsBnKlimaText(r)].filter(Boolean).join(' · ');
+}
+function _fsBnZaehlText(b,w){
+  const rs=_fsBnRaeume(w),n=rs.reduce((a,r)=>a+_fsBnRaumStellen(r).length,0);
+  return rs.length?rs.length+(rs.length===1?' Raum':' Räume')+' · '+n+(n===1?' Stelle':' Stellen'):'';
+}
+/* Raum anlegen: gibt den neuen Raum zurück – oder null (leerer Name, oder den Namen gibt es in diesem Block schon) */
+function _fsBnRaumDazu(w,name){
+  const n=_fsBsKurz(name).slice(0,60);
+  if(!w||!n)return null;
+  if(!Array.isArray(w.raeume))w.raeume=[];
+  if(_fsBnRaumNameDa(w,n))return null;
+  const r=_fsBnRaumLeer(n);w.raeume.push(r);
+  return r;
+}
+/* ── Die Räume eines Blocks: zu = eine Zeile je Raum; es ist immer nur EIN Raum offen ── */
+function _fsBnTeilRaeume(ui,inn,w){
+  const b=ui.bericht,rs=_fsBnRaeume(w),keller=w.typ==='keller';
+  const kasten=ui.el('div','margin:10px 0 4px;border-top:2px solid var(--border);padding-top:8px;');kasten.setAttribute('data-fs-bn-raeume',w.id);
+  kasten.appendChild(ui.el('div','font-size:var(--fs14,14px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');margin-bottom:2px;','Räume'+(rs.length?' ('+rs.length+')':'')));
+  rs.forEach(r=>_fsBnTeilRaum(ui,kasten,w,r));
+  const chips=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;');chips.setAttribute('data-fs-bn-raum-neu',w.id);
+  const dazu=namen=>{
+    let letzter=null,doppelt='';
+    namen.forEach(n=>{const r=_fsBnRaumDazu(w,n);if(r)letzter=r;else if(_fsBsKurz(n))doppelt=_fsBsKurz(n);});
+    if(!letzter){if(doppelt)toast('„'+doppelt+'“ gibt es hier schon','error',4500);return;}
+    if(namen.length===1){ui.bnRaumAuf=letzter.id;ui.bnStelleAuf='';}
+    scheduleSave();ui.neu();
+  };
+  const wohnung=(keller||typeof FS_WOHNUNG==='undefined')?[]:FS_WOHNUNG.filter(n=>!_fsBnRaumNameDa(w,n));
+  if(wohnung.length>1)chips.appendChild(ui.knopf('＋ Wohnung ('+wohnung.length+' Räume)','data-fs-bn-raum-alle','border-radius:20px;',()=>dazu(wohnung)));
+  _fsBnRaumVorschlaege(w).filter(n=>!_fsBnRaumNameDa(w,n)).forEach(n=>chips.appendChild(ui.knopf('＋ '+n,['data-fs-bn-raum-dazu',n],'border-radius:20px;',()=>dazu([n]))));
+  chips.appendChild(ui.knopf('✎ anderer Raum','data-fs-bn-raum-frei','border-radius:20px;',()=>{const v=_fsEingabe('Name des Raums:','',b);if(v===null)return;dazu([v]);}));
+  kasten.appendChild(chips);
+  if(!rs.length)kasten.appendChild(ui.klein('Raum antippen, dann „＋ Stelle“. Vor Ort reichen Wo, ein Stichwort und der Trotec-Wert – der Rest kommt im Büro dazu.','data-fs-bn-raum-hinweis'));
+  inn.appendChild(kasten);
+}
+function _fsBnTeilRaum(ui,ziel,w,r){
+  const b=ui.bericht,auf=ui.bnRaumAuf===r.id;
+  const k=ui.el('div','margin:6px 0 0;border:2px solid '+(auf?FS_FARBE:'var(--border)')+';border-radius:10px;background:var(--bg);');k.setAttribute('data-fs-bn-raum',r.id);k.setAttribute('data-auf',auf?'1':'0');
+  const kopf=ui.el('button','display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:transparent;border:none;padding:8px 10px;cursor:pointer;font-family:inherit;color:var(--text);min-height:var(--fsh44,44px);');
+  kopf.type='button';kopf.setAttribute('data-fs-bn-raum-klapp',r.id);kopf.setAttribute('aria-expanded',auf?'true':'false');
+  const kurz=ui.el('span','flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'+ui.KLEIN,_fsBnRaumZeile(b,r));kurz.setAttribute('data-fs-bn-raum-kurz',r.id);
+  kopf.append(ui.el('span','flex:0 0 auto;font-size:var(--fs14,14px);',auf?'▾':'▸'),ui.el('span','flex:0 0 auto;font-size:var(--fs15,15px);font-weight:700;',_fsBsKurz(r.name)||'Raum ohne Namen'),kurz);
+  kopf.onclick=()=>{ui.bnRaumAuf=auf?'':r.id;ui.bnStelleAuf='';ui.neu();};
+  k.appendChild(kopf);ziel.appendChild(k);
+  if(!auf)return;
+  const inn=ui.el('div','padding:0 10px 10px;');k.appendChild(inn);
+  const nrs=new Map();_fsBnStellenAlle(b).forEach(e=>nrs.set(e.s,e.nr));
+  _fsBnRaumStellen(r).forEach(s=>_fsBnTeilStelle(ui,inn,w,r,s,nrs.get(s)||0));
+  inn.appendChild(ui.knopf('＋ Stelle',['data-fs-bn-stelle-neu',r.id],ui.HAUPT+'display:block;width:100%;min-height:var(--fsh44,44px);font-size:var(--fs16,16px);margin-top:8px;',()=>{
+    if(!Array.isArray(r.stellen))r.stellen=[];
+    const s=_fsBnStelleLeer();r.stellen.push(s);ui.bnStelleAuf=s.id;
+    scheduleSave();ui.neu();
+  }));
+  _fsBnTeilRaumBuero(ui,inn,w,r);
+}
+/* Eine Stelle: zu = eine Zeile; auf = Wo · Höhe · Stichwort · Trotec-Wert · Foto. Es ist immer nur EINE Stelle offen. */
+function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
+  const b=ui.bericht,auf=ui.bnStelleAuf===s.id;
+  const k=ui.el('div','margin:6px 0 0;border:2px solid '+(auf?FS_FARBE:'var(--border)')+';border-radius:8px;background:var(--fs-karte,var(--bg2));');k.setAttribute('data-fs-bn-stelle',s.id);k.setAttribute('data-auf',auf?'1':'0');
+  const zeile=ui.el('button','display:block;width:100%;text-align:left;background:transparent;border:none;padding:8px 10px;cursor:pointer;font-family:inherit;color:var(--text);min-height:var(--fsh44,44px);font-size:var(--fs14,14px);font-weight:600;',(auf?'▾ ':'▸ ')+_fsBnStelleZeile(b,s,nr));
+  zeile.type='button';zeile.setAttribute('data-fs-bn-stelle-klapp',s.id);zeile.setAttribute('aria-expanded',auf?'true':'false');
+  zeile.onclick=()=>{ui.bnStelleAuf=auf?'':s.id;ui.neu();};
+  k.appendChild(zeile);ziel.appendChild(k);
+  if(!auf)return;
+  const inn=ui.el('div','padding:0 10px 10px;');k.appendChild(inn);
+  const zeileNeu=()=>{zeile.textContent='▾ '+_fsBnStelleZeile(b,s,nr);};
+  const titel=x=>ui.el('div',ui.KLEIN+'margin:6px 0 4px;',x);
+  inn.appendChild(titel('Wo?'));
+  inn.appendChild(ui.wahl(s,'wo',FS_BN_WO,'bnWo'));
+  if(s.wo!=='Boden'&&s.wo!=='Decke'){
+    inn.appendChild(titel('Höhe über dem Boden'));
+    const hr=ui.wahl(s,'hoehe',FS_BN_HOEHEN.map(h=>[h,h+' cm']),'bnHoehe');
+    const hf=ui.eingabe(s,'hoehe','andere, in cm','bnHoehe',zeileNeu);hf.style.flex='0 1 130px';hf.style.width='130px';hf.setAttribute('inputmode','decimal');
+    hr.appendChild(hf);inn.appendChild(hr);
+  }
+  inn.appendChild(titel('Was siehst du?'));
+  inn.appendChild(ui.eingabe(s,'text','Stichwort, z. B. dunkler Fleck','bnText',zeileNeu));
+  inn.appendChild(titel('Trotec – Digits'));
+  const df=ui.eingabe(s,'digits','z. B. 85','bnDigits',zeileNeu);df.style.maxWidth='170px';df.setAttribute('inputmode','decimal');
+  inn.appendChild(df);
+  inn.appendChild(ui.fotoLeiste(s,'Stelle '+nr+': '+[_fsBnBlockName(w),_fsBsKurz(r.name),_fsBnStelleWo(s)].filter(Boolean).join(', '),'📷 Foto zur Stelle'));
+  const zf=ui.eingabe(s,'zeit','Uhrzeit','bnZeit',zeileNeu);zf.style.flex='0 1 110px';zf.style.width='110px';
+  if(typeof _fsUhrFeld==='function')_fsUhrFeld(zf,v=>{s.zeit=v;},{nach:zeileNeu});
+  const weg=ui.knopf('🗑','data-fs-bn-stelle-weg','color:var(--text2);',()=>{
+    if(!_fsFrage('Stelle '+nr+' wirklich löschen?',b))return;
+    r.stellen=_fsBnRaumStellen(r).filter(x=>x!==s);ui.bnStelleAuf='';
+    scheduleSave();ui.neu();
+  });
+  weg.setAttribute('aria-label','Stelle löschen');weg.title='Stelle löschen';
+  const fuss=ui.reihe(
+    ui.knopf('✓ fertig','data-fs-bn-stelle-zu',ui.HAUPT+'flex:1 1 140px;min-height:var(--fsh44,44px);',()=>{ui.bnStelleAuf='';ui.neu();}),
+    ui.el('span',ui.KLEIN,'Uhrzeit'),zf,weg);
+  fuss.style.marginTop='12px';fuss.style.marginBottom='0';
+  inn.appendChild(fuss);
+}
+/* Unter den Stellen, zugeklappt: was im Büro dazukommt – Raumklima, Art der Wände, Name des Raums */
+function _fsBnTeilRaumBuero(ui,ziel,w,r){
+  const b=ui.bericht,key='rk:'+r.id,auf=ui.auf[key]===true;
+  const k=ui.el('div','margin:10px 0 0;border:2px dashed var(--border);border-radius:8px;');k.setAttribute('data-fs-bn-raum-buero',r.id);
+  const h=ui.el('button','display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:transparent;border:none;padding:6px 10px;cursor:pointer;font-family:inherit;color:var(--text2);min-height:var(--fsh44,44px);');
+  h.type='button';h.setAttribute('data-fs-bs-klapp',key);h.setAttribute('data-auf',auf?'1':'0');h.setAttribute('aria-expanded',auf?'true':'false');
+  h.append(ui.el('span','flex:0 0 auto;font-size:var(--fs13,13px);',auf?'▾':'▸'),ui.el('span','flex:0 0 auto;font-size:var(--fs13,13px);font-weight:700;','Raumklima und Wände'),
+    ui.el('span','flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'+ui.KLEIN,auf?'':(_fsBnKlimaText(r)||'fürs Büro')));
+  h.onclick=()=>{ui.auf[key]=!auf;ui.neu();};
+  k.appendChild(h);ziel.appendChild(k);
+  if(!auf)return;
+  const inn=ui.el('div','padding:0 10px 10px;');k.appendChild(inn);
+  inn.appendChild(ui.klein('Das hat Zeit bis ins Büro. Temperatur und Luftfeuchte kommen später aus dem testo – von Hand geht es auch.'));
+  const tp=ui.el('span',ui.KLEIN,'');tp.setAttribute('data-fs-bn-taupunkt',r.id);
+  const tpNeu=()=>{const x=_fsBnTaupunktText(r);tp.textContent=x?'Taupunkt '+x:'';};
+  const tf=ui.eingabe(r,'t','Temperatur °C','bnT',tpNeu),rf=ui.eingabe(r,'rf','Luftfeuchte %','bnRf',tpNeu);
+  [tf,rf].forEach(f=>{f.style.flex='0 1 150px';f.style.width='150px';f.setAttribute('inputmode','decimal');});
+  tpNeu();
+  inn.appendChild(ui.reihe(tf,rf,tp));
+  inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:8px 0 4px;','Art der Wände'));
+  inn.appendChild(ui.klein('Vorbelegt: W1 Außenwand, W2 bis W4 Innenwand. Nur ändern, was abweicht.'));
+  const arten=(typeof FS_BG_WANDARTEN!=='undefined')?FS_BG_WANDARTEN:['Außenwand','Innenwand'];
+  const wg=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');
+  (Array.isArray(r.waende)?r.waende:[]).filter(wd=>wd&&/^W[1-4]$/.test(String(wd.k||''))).forEach(wd=>{
+    const d=ui.el('div','flex:1 1 150px;min-width:0;');
+    d.append(ui.el('div',ui.KLEIN,wd.k),ui.liste(wd,'art',arten,'bnWand'+wd.k,()=>{}));
+    wg.appendChild(d);
+  });
+  inn.appendChild(wg);
+  const fuss=ui.reihe(
+    ui.knopf('✎ Raum umbenennen','data-fs-bn-raum-name','',()=>{
+      const v=_fsEingabe('Name des Raums:',r.name,b);if(v===null)return;
+      const n=_fsBsKurz(v).slice(0,60);if(!n)return;
+      if(_fsBnRaumNameDa(w,n,r)){toast('„'+n+'“ gibt es hier schon','error',4500);return;}
+      r.name=n;scheduleSave();ui.neu();
+    }),
+    ui.knopf('🗑 Raum löschen','data-fs-bn-raum-weg','color:var(--text2);font-weight:600;',()=>{
+      const n=_fsBnRaumStellen(r).length;
+      if(!_fsFrage('„'+(_fsBsKurz(r.name)||'Raum')+'“ wirklich löschen?'+(n?' Dabei '+(n===1?'geht 1 Stelle':'gehen '+n+' Stellen')+' verloren.':''),b))return;
+      w.raeume=_fsBnRaeume(w).filter(x=>x!==r);
+      if(ui.bnRaumAuf===r.id){ui.bnRaumAuf='';ui.bnStelleAuf='';}
+      delete ui.auf[key];
+      scheduleSave();ui.neu();
+    }));
+  fuss.style.marginTop='12px';fuss.style.marginBottom='0';
+  inn.appendChild(fuss);
 }
 
 /* ══ F14: LISTE – wie weit ist das Begehungsprotokoll, und welches ist es? ═══════════════════════════════
