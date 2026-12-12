@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F129';
+const PAM_FORMULARE_VERSION='F130';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -17843,7 +17843,7 @@ async function _fsApAnsehen(bericht,task){
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='besicht' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll, Langzeitmessung und Aufstellprotokoll).
    kopf{auftrag, auftraggeber, objektAdresse, anlass, gemeldet ('wie gemeldet'|'abweichend'), gemeldetText, durch, rolle, wetter, aussenT, aussenRf,
-   letzterRegen, wetterQuelle …, wetterUhr (F129: Uhrzeit vor Ort für den Wetterdienst), vorgeschichte, vorgeschichteKarte (F129: der Text, der beim
+   letzterRegen, wetterQuelle …, wetterUhr (F129: Uhrzeit vor Ort für den Wetterdienst), wetterDatum (F130: eigener Tag fürs Wetter, leer = Datum des Protokolls), vorgeschichte, vorgeschichteKarte (F129: der Text, der beim
    Anlegen aus der Karte kam)} · bs{wohnungen[], stellen[], …} · fotos[] · unterschriftSv, unterschriftOrt, unterschriftDatum.
    Wohnung {id, art 'wohnung'|'aussen', geschoss, lage, nr, nameFrei, bei, beiIst, beiNiemand, anwesend[{name, rolle}], von, bis, bemerkung, fotoRefs[]}.
    Stelle  {id, wid (Block), bid (Außenbereich, leer = direkt im Block), raumName, bauteil, wasGenau, ort, zustand, menge, text, fotoRefs[], …}.
@@ -17920,7 +17920,7 @@ function _fsBsVervollstaendigen(b){
   b.kopf=obj(b.kopf);b.bs=obj(b.bs);
   if(!Array.isArray(b.sektionen))b.sektionen=[];
   if(!Array.isArray(b.fotos))b.fotos=[];
-  ['auftrag','auftraggeber','objektAdresse','anlass','gemeldet','gemeldetText','durch','rolle','wetter','aussenT','aussenRf','letzterRegen','vorgeschichte','vorgeschichteKarte','wetterUhr'].forEach(k=>{b.kopf[k]=_fsBsText(b.kopf[k]);});
+  ['auftrag','auftraggeber','objektAdresse','anlass','gemeldet','gemeldetText','durch','rolle','wetter','aussenT','aussenRf','letzterRegen','vorgeschichte','vorgeschichteKarte','wetterUhr','wetterDatum'].forEach(k=>{b.kopf[k]=_fsBsText(b.kopf[k]);});
   if(FS_BS_GEMELDET.indexOf(b.kopf.gemeldet)<0)b.kopf.gemeldet='';
   const s=b.bs;
   s.wohnungen=liste(s.wohnungen);s.stellen=liste(s.stellen);
@@ -18359,7 +18359,7 @@ function _fsBsTeilTermin(ui,body){
   const b=ui.bericht,k=b.kopf;
   const ka=ui.kasten('Ortstermin','termin',[b.datum,k.durch,(typeof _fsWetterKurz==='function')?_fsWetterKurz(k):''].map(_fsBsKurz).filter(Boolean).join(' · '));
   body.appendChild(ka.k);const inn=ka.inn;if(!inn)return;
-  const datum=ui.eingabe(b,'datum','TT.MM.JJJJ','datum',()=>ui.kopfNeu());
+  const datum=ui.eingabe(b,'datum','TT.MM.JJJJ','datum',()=>{ui.kopfNeu();if(typeof ui.wetterNeu==='function')ui.wetterNeu();}); /* F130: der Satz im Kasten „🌤 Wetter“ folgt dem Datum sofort */
   inn.appendChild(ui.zeile('Datum',datum));
   const durch=ui.eingabe(k,'durch','Vor- und Nachname','durch');
   durch.onchange=()=>{if(typeof _fsBgMerkName==='function'&&_fsBsKurz(durch.value))_fsBgMerkName(_fsBsKurz(durch.value));};
@@ -19912,11 +19912,50 @@ function _fsBsWetterUhr(b){
   const zeiten=_fsBsWohnungen(b).map(w=>_fsBsUhrText(w&&w.von)).filter(Boolean).sort();
   return zeiten.length?zeiten[0]:'';
 }
-/* Termintag und Stunde, deren Wert der Wetterdienst liefern soll: die „Uhrzeit vor Ort“ (ab :30 die nächste volle Stunde – wie beim Stundenwert des Wetters);
-   am Termintag selbst nie über die laufende Stunde hinaus (was danach kommt, wäre eine Vorhersage) – ohne Uhrzeit ist es dort die laufende Stunde.
-   An einem späteren Tag ohne Uhrzeit: std = null (es wird NICHT still 12:00 Uhr genommen). null = Datum nicht lesbar. */
+/* ── F130: „Wetter für den Tag“ – der Tag, dessen Wert der Wetterdienst liefern soll: getippt (kopf.wetterDatum) oder, solange nichts getippt ist, das
+   Datum des Protokolls. Der getippte Tag gilt NUR fürs Wetter – das Datum des Protokolls ändert er nicht. Wer das Wetter am Termintag vergessen hat,
+   holt es so Tage später nach. Ein Datum als „TT.MM.JJJJ“ (auch „9.11.26“); was kein Datum ist, ergibt nichts. ── */
+function _fsBsTagText(v){
+  const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})$/.exec(_fsBsKurz(v));
+  if(!m)return '';
+  const jahr=m[3].length===2?2000+(+m[3]):+m[3],p=n=>('0'+n).slice(-2),t=new Date(jahr,+m[2]-1,+m[1]);
+  if(t.getFullYear()!==jahr||t.getMonth()!==+m[2]-1||t.getDate()!==+m[1])return '';
+  return p(+m[1])+'.'+p(+m[2])+'.'+jahr;
+}
+function _fsBsWetterTag(b){
+  const roh=_fsBsKurz(b&&b.kopf&&b.kopf.wetterDatum);
+  if(roh)return _fsBsTagText(roh);
+  return _fsBsTagText(b&&b.datum);
+}
+/* Weicht der Tag fürs Wetter vom Datum des Protokolls ab? Zählt der Tag des geholten Werts (er steht im PDF), sonst der getippte Tag. '' = kein Unterschied. */
+function _fsBsWetterTagHinweis(b){
+  const k=(b&&b.kopf)||{},prot=_fsBsTagText(b&&b.datum),geholt=_fsBsKurz(k.wetterAbruf)?_fsBsTagText(k.wetterTag):'',getippt=_fsBsTagText(k.wetterDatum);
+  const protText=prot?'der '+prot:(_fsBsKurz(b&&b.datum)?'„'+_fsBsKurz(b.datum)+'“':'leer');
+  if(geholt)return geholt===prot?'':'der Wert des Wetterdienstes ist vom '+geholt+' – das Datum des Protokolls ist '+protText+'.';
+  return (getippt&&getippt!==prot)?'bei „Wetter für den Tag“ steht der '+getippt+' – das Datum des Protokolls ist '+protText+'.':'';
+}
+/* Der Satz unter der Zeile „Wetter für den Tag“: welcher Wert würde jetzt geholt? Kein stilles „jetzt“ – liegt die Uhrzeit heute noch vor uns, steht es da. */
+function _fsBsWetterSatz(b,jetzt){
+  const k=(b&&b.kopf)||{},p=n=>('0'+n).slice(-2);
+  if(_fsBsKurz(k.wetterUhr)&&!_fsBsUhrText(k.wetterUhr))return '';
+  if(_fsBsKurz(k.wetterDatum)&&!_fsBsTagText(k.wetterDatum))return '⚠ „'+_fsBsKurz(k.wetterDatum)+'“ ist kein Datum – bitte so schreiben: TT.MM.JJJJ';
+  const tm=_fsBsTerminStunde(b,jetzt),tag=_fsBsWetterTag(b);
+  if(!tm)return '';
+  if(tm.zurueck<0)return _fsBsKurz(k.wetterDatum)?'Der '+tag+' liegt noch vor dir – der Wetterdienst liefert hier nur, was schon war.':'';
+  if(tm.std===null)return 'Ohne Uhrzeit holt PAM nichts – bitte die Uhrzeit vor Ort eintragen.';
+  if(tm.zurueck===0){
+    const j=(jetzt instanceof Date)?jetzt:new Date(),uhr=_fsBsWetterUhr(b),um=/^(\d{2}):(\d{2})$/.exec(uhr),wunsch=um?+um[1]+(+um[2]>=30?1:0):null;
+    if(wunsch===null)return 'Der '+tag+' ist heute und es ist keine Uhrzeit eingetragen – PAM holt den Wert von jetzt ('+p(tm.std)+':00 Uhr).';
+    if(wunsch>j.getHours())return 'Für '+uhr+' Uhr gibt es heute noch keinen Wert – PAM holt den Wert von jetzt ('+p(tm.std)+':00 Uhr).';
+  }
+  return 'Geholt wird der Wert vom '+tag+', '+p(tm.std)+':00 Uhr (der Wetterdienst liefert volle Stunden).';
+}
+/* Tag und Stunde, deren Wert der Wetterdienst liefern soll: der Tag aus „Wetter für den Tag“ (F130; leer = Datum des Protokolls) und die „Uhrzeit vor Ort“
+   (ab :30 die nächste volle Stunde – wie beim Stundenwert des Wetters);
+   am heutigen Tag nie über die laufende Stunde hinaus (was danach kommt, wäre eine Vorhersage) – ohne Uhrzeit ist es dort die laufende Stunde.
+   An einem früheren Tag ohne Uhrzeit: std = null (es wird NICHT still 12:00 Uhr genommen). null = Datum nicht lesbar. */
 function _fsBsTerminStunde(b,jetzt){
-  const dm=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(_fsBsKurz(b&&b.datum));
+  const dm=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(_fsBsWetterTag(b));
   if(!dm)return null;
   const p=n=>('0'+n).slice(-2),tag=new Date(+dm[3],+dm[2]-1,+dm[1]);
   if(tag.getFullYear()!==+dm[3]||tag.getMonth()!==+dm[2]-1||tag.getDate()!==+dm[1])return null;
@@ -19954,10 +19993,12 @@ function _fsBsWetterHolen(ui){
   const b=ui.bericht,k=b.kopf,p=n=>('0'+n).slice(-2);
   const sag=(text,art,ms)=>toast(text,art||'error',ms||6000);
   if(_fsBsKurz(k.wetterUhr)&&!_fsBsUhrText(k.wetterUhr)){sag('„Uhrzeit vor Ort“ bitte so schreiben: 09:30');return;}
+  const eigenerTag=!!_fsBsKurz(k.wetterDatum); /* F130: in „Wetter für den Tag“ steht ein eigener Tag */
+  if(eigenerTag&&!_fsBsTagText(k.wetterDatum)){sag('„Wetter für den Tag“ bitte so schreiben: TT.MM.JJJJ');return;}
   const tm=_fsBsTerminStunde(b);
   if(!tm){sag('Datum des Termins bitte so schreiben: TT.MM.JJJJ');return;}
-  if(tm.zurueck<0){sag('Der Termin liegt noch vor dir – der Wetterdienst liefert hier nur, was schon war');return;}
-  if(tm.zurueck>((typeof FS_WETTER_ZURUECK_MAX==='number')?FS_WETTER_ZURUECK_MAX:70)){sag('Der Wetterdienst liefert nur die letzten gut zwei Monate – für den '+_fsBsKurz(b.datum)+' bitte das Wetter von Hand eintragen',null,7000);return;}
+  if(tm.zurueck<0){sag(eigenerTag?'Der '+_fsBsWetterTag(b)+' liegt noch vor dir – der Wetterdienst liefert hier nur, was schon war':'Der Termin liegt noch vor dir – der Wetterdienst liefert hier nur, was schon war');return;}
+  if(tm.zurueck>((typeof FS_WETTER_ZURUECK_MAX==='number')?FS_WETTER_ZURUECK_MAX:70)){sag('Der Wetterdienst liefert nur die letzten gut zwei Monate – für den '+_fsBsWetterTag(b)+' bitte das Wetter von Hand eintragen',null,7000);return;}
   if(tm.std===null){sag('Bitte zuerst die „Uhrzeit vor Ort“ eintragen – PAM holt den Wert genau dieser Stunde');return;}
   if(typeof fetch!=='function'||typeof _fsWetterUrlTag!=='function'||typeof _fsWetterStunde!=='function'||typeof _fsWetterAuswerten!=='function'){sag('Der Wetterdienst ist hier nicht verfügbar');return;}
   const tag=tm.iso.slice(8,10)+'.'+tm.iso.slice(5,7)+'.'+tm.iso.slice(0,4),uhr=p(tm.std)+':00';
@@ -20111,25 +20152,46 @@ function _fsBsTeilStelleMess(ui,inn,s,nr){
 /* ── Formular: Kasten „🌤 Wetter“ im Ortstermin (F129) – am Anfang zu, die Kurzfassung steht in der Kopfzeile ── */
 function _fsBsTeilWetter(ui,inn){
   const b=ui.bericht,k=b.kopf;
+  ui.wetterNeu=null; /* F130: nur solange der Kasten offen ist, gibt es etwas nachzuziehen */
   const ka=ui.kasten('🌤 Wetter','wt',(typeof _fsWetterKurz==='function')?_fsWetterKurz(k):'');ka.k.style.margin='10px 0 0';
   inn.appendChild(ka.k);
   const box=ka.inn;if(!box)return;
-  box.appendChild(ui.klein('PAM holt vom Wetterdienst den Wert der Stunde, in der du vor Ort warst – auch Tage später im Büro. Oder alles von Hand eintragen.'));
+  box.appendChild(ui.klein('PAM holt vom Wetterdienst den Wert des Tages und der Stunde, die hier stehen – auch Tage später im Büro. Oder alles von Hand eintragen.'));
   /* Wer von Hand ändert, löst den Vermerk „laut Wetterdienst“. */
   const vermerk=ui.klein(_fsBsWetterVermerk(k),'data-fs-bs-wettervermerk');
   const vonHand=()=>{['wetterQuelle','wetterAbruf','wetterStunde','wetterOrt','wetterOrtArt','wetterTag'].forEach(x=>{if(k[x])k[x]='';});vermerk.textContent='';};
-  const welche=ui.klein('','data-fs-bs-wetterstunde');
+  /* F130: Zeile „Wetter für den Tag“ – Tag und Uhrzeit zum Tippen (kein Kalender, keine Knöpfe). Der Satz darunter und der Hinweis auf einen anderen Tag
+     folgen sofort, wenn Tag, Uhrzeit oder das Datum des Protokolls (Kasten „Ortstermin“, ruft ui.wetterNeu) geändert werden. */
+  const welche=ui.klein('','data-fs-bs-wetterstunde'),anders=ui.klein('','data-fs-bs-wettertag-anders');
   const welcheNeu=()=>{
-    const tm=_fsBsTerminStunde(b),p=n=>('0'+n).slice(-2);
-    welche.textContent=(_fsBsKurz(k.wetterUhr)&&!_fsBsUhrText(k.wetterUhr))?'':(!tm||tm.zurueck<0)?'':tm.std===null?'Ohne Uhrzeit holt PAM nichts – bitte die Uhrzeit vor Ort eintragen.':'Geholt wird der Wert vom '+_fsBsKurz(b.datum)+', '+p(tm.std)+':00 Uhr (der Wetterdienst liefert volle Stunden).';
+    welche.textContent=_fsBsWetterSatz(b);
+    const a=_fsBsWetterTagHinweis(b);
+    anders.textContent=a?'Hinweis: '+a+' Das Datum des Protokolls ändert PAM nicht.':'';
   };
+  /* Wer hier denselben Tag tippt wie das Datum des Protokolls, hat keinen eigenen Tag: gespeichert wird dann nichts, und der Tag folgt weiter dem Datum oben. */
+  const tagFeld=ui.eingabe(k,'wetterDatum','TT.MM.JJJJ','wetterDatum',()=>{const n=_fsBsTagText(k.wetterDatum);if(n&&n===_fsBsTagText(b.datum))k.wetterDatum='';welcheNeu();});
+  tagFeld.style.flex='0 1 140px';tagFeld.style.width='140px';
+  const ausProtokoll=!_fsBsKurz(k.wetterDatum);
+  if(ausProtokoll)tagFeld.value=_fsBsKurz(b.datum); /* vorbelegt mit dem Datum des Protokolls – gespeichert wird erst ein anderer Tag, den du selbst tippst */
+  if(typeof tagFeld.addEventListener==='function')tagFeld.addEventListener('blur',()=>{ /* „9.11.26“ wird beim Verlassen zu „09.11.2026“ */
+    const n=_fsBsTagText(tagFeld.value);
+    if(!n||n===tagFeld.value)return;
+    tagFeld.value=n;
+    if(_fsBsKurz(k.wetterDatum)){k.wetterDatum=n;scheduleSave();}
+    welcheNeu();
+  });
+  ui.wetterNeu=()=>{if(!_fsBsKurz(k.wetterDatum))tagFeld.value=_fsBsKurz(b.datum);welcheNeu();};
   const uhr=ui.eingabe(k,'wetterUhr','z. B. 09:30','wetterUhr',welcheNeu);uhr.style.flex='0 1 110px';uhr.style.width='110px';
   const ausWohnung=_fsBsKurz(k.wetterUhr)?'':_fsBsWetterUhr(b);
   if(ausWohnung)uhr.value=ausWohnung; /* vorbelegt mit dem frühesten Beginn in den Wohnungen – gespeichert wird erst, was du selbst tippst */
   if(typeof _fsUhrFeld==='function')_fsUhrFeld(uhr,v=>{k.wetterUhr=v;},{nach:welcheNeu});
-  box.appendChild(ui.reihe(ui.el('span','flex:0 0 170px;max-width:100%;font-size:var(--fs13,13px);color:var(--text2);','Uhrzeit vor Ort'),uhr,ui.knopf('🌐 Wetterdienst','data-fs-bs-wetter','',()=>_fsBsWetterHolen(ui))));
-  if(ausWohnung)box.appendChild(ui.klein('Vorbelegt mit dem frühesten Beginn in den Wohnungen – du kannst sie überschreiben.','data-fs-bs-wetteruhr-vor'));
-  welcheNeu();box.appendChild(welche);
+  const schild=text=>ui.el('span','flex:0 0 auto;max-width:100%;font-size:var(--fs13,13px);color:var(--text2);',text);
+  const wahlZeile=ui.reihe(schild('Wetter für den Tag'),tagFeld,schild('Uhrzeit vor Ort'),uhr,ui.knopf('🌐 Wetterdienst','data-fs-bs-wetter','',()=>_fsBsWetterHolen(ui)));
+  wahlZeile.setAttribute('data-fs-bs-wetterwahl','1');
+  box.appendChild(wahlZeile);
+  box.appendChild(ui.klein((ausProtokoll?'Der Tag ist mit dem Datum des Protokolls vorbelegt – du kannst ihn überschreiben. ':'')+'Er gilt nur fürs Wetter: das Datum des Protokolls ändert sich dadurch nicht.','data-fs-bs-wettertag-vor'));
+  if(ausWohnung)box.appendChild(ui.klein('Die Uhrzeit ist mit dem frühesten Beginn in den Wohnungen vorbelegt – du kannst sie überschreiben.','data-fs-bs-wetteruhr-vor'));
+  welcheNeu();box.appendChild(welche);box.appendChild(anders);
   box.appendChild(ui.zeile('Wetter',ui.eingabe(k,'wetter','z. B. bedeckt, trocken','wetter',vonHand)));
   box.appendChild(ui.zeile('Außentemperatur °C',ui.eingabe(k,'aussenT','°C','aussenT',vonHand)));
   box.appendChild(ui.zeile('Luftfeuchte außen %',ui.eingabe(k,'aussenRf','% r. F.','aussenRf',vonHand)));
@@ -20256,6 +20318,8 @@ function _fsBsHinweise(b){
   const out=[],nrn=_fsBsNummern(b),dazu=(art,text)=>{out.push({art:art,text:text});};
   const st=s=>'Stelle '+nrn.get(s)+(_fsBsStelleKopf(b,s)?' ('+_fsBsStelleKopf(b,s)+')':'');
   if(typeof _fsBsVorgeschichteWieKarte==='function'&&_fsBsVorgeschichteWieKarte(b))dazu('vorgeschichte','Vorgeschichte: der Text stammt unverändert aus der Karte – bitte durchlesen, er steht im PDF.');
+  const wetterTag=(typeof _fsBsWetterTagHinweis==='function')?_fsBsWetterTagHinweis(b):''; /* F130: der Tag fürs Wetter ist ein anderer als das Datum des Protokolls */
+  if(wetterTag)dazu('wettertag','Wetter: '+wetterTag);
   _fsBsWohnungen(b).forEach(w=>{
     const name=_fsBsWohnungName(w)||'Block',von=_fsBsUhrText(w.von),bis=_fsBsUhrText(w.bis);
     if(w.art!=='aussen'&&!_fsBsAnwesendText(w))dazu('anwesend',name+': niemand als anwesend eingetragen.');
@@ -20397,7 +20461,7 @@ function _fsBsHilfeMehr(inhalt){
   const kopf=text=>el('div','font-size:var(--fs14,14px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');margin:8px 0 2px;',text);
   const satz=text=>el('div','font-size:var(--fs14,14px);line-height:1.45;color:var(--text);',text);
   [['Außen, Luftbild und Skizze','Draußen gibt es den Block „Außen allgemein“ und Außenbereiche mit Material. Im Luftbild markierst du eine Stelle von oben, in der Skizze zeichnest du sie ein – überall gelten dieselben Nummern.'],
-   ['Messen und Wetter','In der Wohnung misst du unter „🌡 Raumklima – innen“, an der Stelle unter „📏 Feuchte gemessen“. Das Messgerät ist jeweils vorgewählt – antippen wählt es ab, „✎ anderes“ nimmt ein anderes. Im Kasten „🌤 Wetter“ holt „🌐 Wetterdienst“ den Wert der Stunde, in der du vor Ort warst – auch Tage später im Büro. Ins PDF kommen nur Messwerte – den Taupunkt zeigt PAM nur dir.'],
+   ['Messen und Wetter','In der Wohnung misst du unter „🌡 Raumklima – innen“, an der Stelle unter „📏 Feuchte gemessen“. Das Messgerät ist jeweils vorgewählt – antippen wählt es ab, „✎ anderes“ nimmt ein anderes. Im Kasten „🌤 Wetter“ holt „🌐 Wetterdienst“ den Wert der Stunde, in der du vor Ort warst – auch Tage später im Büro. Wetter am Termintag vergessen? Bei „Wetter für den Tag“ den Tag und die Uhrzeit des Termins eintippen – das Datum des Protokolls bleibt, wie es ist. Ins PDF kommen nur Messwerte – den Taupunkt zeigt PAM nur dir.'],
    ['Personen','Unter „Anwesend“ steht bei Hausverwaltung und Auftraggeber die Person aus der Karte auf dem Knopf. Fehlt sie dort, fragt PAM beim Antippen, wer für die Firma da war – und ob der Name in die Karte soll. „✎ Personen“ gibt es auch im Block „Außen allgemein“.'],
    ['Schreibhilfen','Im leeren Feld „Was siehst du?“ stehen Leitfragen. „☆ Satz merken“ legt einen Satz ab, „⭐ Meine Sätze“ holt ihn wieder. Die Liste liegt nur auf diesem Gerät.'],
    ['Vor dem PDF','Fehlt etwas (eine Uhrzeit, der Text einer Stelle) oder steht ein Bewertungswort im Text, zeigt PAM vor dem PDF eine kurze Liste. Sie sperrt nie – du entscheidest: zurück und ändern oder trotzdem erstellen.'],
