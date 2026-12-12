@@ -5006,7 +5006,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 <script src="https://accounts.google.com/gsi/client" defer onload="onGsiLoaded()"></script>
 <link id="pannellumCSS" rel="stylesheet">
 <!-- piexif und pannellum werden erst bei Bedarf geladen -->
-<script src="formulare.js?v=F130" charset="utf-8"></script>
+<script src="formulare.js?v=F131" charset="utf-8"></script>
 <script>
 /* ═══════════════════════════════════════════════
    PAM Mobile – nutzt dieselbe workboard.json wie PAM
@@ -5022,7 +5022,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v493';
+const MOB_VERSION='v494';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -9511,6 +9511,7 @@ function _pruefMenuShow(e){
     {label:'📈 Langzeitmessung',fn:function(){_openLangzeitmessung();},bg:'#1f5f8b',border:'#1f5f8b',color:'#fff'}, // F110: Datenlogger – eigenes Formular
     {label:'📝 Aufstellprotokoll',fn:function(){_openAufstellprotokoll();},bg:'#1f5f8b',border:'#1f5f8b',color:'#fff'}, // F111: Datenlogger beim Bewohner aufstellen – eigenes Formular
     {label:'📋 Besichtigung',fn:function(){_openBesichtigung();},bg:'#1f5f8b',border:'#1f5f8b',color:'#fff'}, // F125: Besichtigung – eigenes Formular
+    {label:'💧 Begehung (im Aufbau)',fn:function(){_openBegehung();},bg:'#1f5f8b',border:'#1f5f8b',color:'#fff'}, // F131: Begehung – eigenes Formular
   ];
   items.forEach(function(it,i){
     const btn=document.createElement('button');
