@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F143';
+const PAM_FORMULARE_VERSION='F144';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -18230,7 +18230,7 @@ function _openBesichtigung(existingIdx){
     t.pruefberichte.push(bericht);scheduleSave();
   }
   _fsBsVervollstaendigen(bericht);
-  if(!neuAngelegt&&_fsBsAusKarte(bericht,t,false))scheduleSave();
+  /* F144: Auftrag, Auftraggeber und Objekt kommen nur beim Anlegen von selbst aus der Karte – danach nur über „↻ aus der Karte“. Ein bewusst geleertes Feld bleibt leer. */
 
   const GID='_wpMobOverlay';const old=document.getElementById(GID);if(old)old.remove(); /* derselbe Fenstername wie das Dachprotokoll: die PC-Umgebung richtet das Fenster darüber aus */
   const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-besichtigung','1');
@@ -18601,7 +18601,9 @@ function _fsBsStelleWohin(ui){
 function _fsBsWohnungLoeschen(ui,w){
   const b=ui.bericht,n=_fsBsStellenVon(b,w.id).length;
   if(!_fsFrage('„'+_fsBsWohnungName(w)+'“ wirklich löschen?'+(n?'\n\nDamit '+(n===1?'geht auch die eine Stelle':'gehen auch die '+n+' Stellen')+' dieses Blocks verloren. Die Fotos bleiben im Protokoll.':''),b))return false;
+  const weg=b.bs.stellen.filter(s=>s&&s.wid===w.id);
   b.bs.stellen=b.bs.stellen.filter(s=>s.wid!==w.id);
+  if(typeof _fsBsStelleWeg==='function')weg.forEach(s=>_fsBsStelleWeg(b,s)); /* F144: wer auf eine dieser Stellen zeigte, zeigt auf nichts mehr */
   if(Array.isArray(b.bs.bereiche))b.bs.bereiche=b.bs.bereiche.filter(r=>r&&r.wid!==w.id);
   if(Array.isArray(b.bs.raumklima))b.bs.raumklima=b.bs.raumklima.filter(r=>r&&r.wid!==w.id);
   if(Array.isArray(b.bs.umgebung))b.bs.umgebung=b.bs.umgebung.filter(u=>u&&u.wid!==w.id);
@@ -19980,7 +19982,7 @@ function _fsBsTerminStunde(b,jetzt){
   const um=/^(\d{2}):(\d{2})$/.exec(_fsBsWetterUhr(b));
   if(um)std=+um[1]+(+um[2]>=30?1:0);
   if(zurueck===0&&(std===null||std>j.getHours()))std=j.getHours();
-  if(std!==null&&std>=24)std=null;
+  if(std!==null&&std>=24)std=23; /* F144: 23:30–23:59 – der letzte Stundenwert des Tages (vorher galt das als „keine Uhrzeit“) */
   return {iso:dm[3]+'-'+p(+dm[2])+'-'+p(+dm[1]),zurueck:zurueck,std:std};
 }
 function _fsBsWetterTageSchnee(wt){return !!(wt&&Array.isArray(wt.tage)&&wt.tage.some(x=>{const n=(typeof _fsZahl==='function')?_fsZahl(x.schnee):null;return n!==null&&n>0;}));}
@@ -20025,16 +20027,15 @@ function _fsBsWetterHolen(ui){
       const daten=await r.json(),stunde=_fsWetterStunde(daten,tag,uhr);
       if(!stunde||(stunde.temperature_2m===undefined&&stunde.relative_humidity_2m===undefined&&stunde.weather_code===undefined))throw new Error('für den '+tag+' um '+uhr+' Uhr liefert der Wetterdienst keine Werte');
       const w=_fsWetterAuswerten(Object.assign({},daten,{current:stunde}),true);
-      if(w.wetter)k.wetter=w.wetter;
-      if(w.aussenT)k.aussenT=w.aussenT;
-      if(w.aussenRf)k.aussenRf=w.aussenRf;
-      if(w.letzterRegen)k.letzterRegen=w.letzterRegen;
+      /* F144: Was der Wetterdienst nicht liefert, wird geleert und gemeldet – ein alter Wert liefe sonst unter „laut Wetterdienst“ */
+      const fehlt=[];
+      [['wetter','Wetter'],['aussenT','Temperatur'],['aussenRf','Luftfeuchte'],['letzterRegen','letzter Regen']].forEach(x=>{k[x[0]]=w[x[0]]||'';if(!w[x[0]])fehlt.push(x[1]);});
       const j=_fsBsJetzt();
       k.wetterQuelle='Open-Meteo '+j.datum.slice(0,6)+', '+j.uhr;
       k.wetterAbruf=new Date().toISOString();
       k.wetterTag=tag;k.wetterStunde=stunde.stunde;k.wetterOrt=ort;k.wetterOrtArt=ortArt;
       scheduleSave();ui.neu();
-      sag('✓ '+[w.wetter,w.aussenT?w.aussenT+' °C':'',w.aussenRf?w.aussenRf+' %':''].filter(Boolean).join(' · ')+' – Wert vom '+tag+', '+stunde.stunde+' Uhr'+(ortArt==='objekt'?(ort===adr?' – für die Objekt-Adresse':' – für '+ort):' – für den Standort des Geräts'),'success',5000);
+      sag('✓ '+[w.wetter,w.aussenT?w.aussenT+' °C':'',w.aussenRf?w.aussenRf+' %':''].filter(Boolean).join(' · ')+' – Wert vom '+tag+', '+stunde.stunde+' Uhr'+(ortArt==='objekt'?(ort===adr?' – für die Objekt-Adresse':' – für '+ort):' – für den Standort des Geräts')+(fehlt.length?' · ⚠ nicht geliefert, Feld ist jetzt leer: '+fehlt.join(', '):''),fehlt.length?'info':'success',fehlt.length?9000:5000);
     }catch(e){console.warn('[Besichtigung] Wetter:',e);sag('Wetter nicht abrufbar: '+((e&&e.message)||e));}
   };
   const ersatz=grund=>{
@@ -20648,7 +20649,7 @@ function _openBegehung(existingIdx){
     t.pruefberichte.push(bericht);scheduleSave();
   }
   _fsBnVervollstaendigen(bericht);
-  if(!neuAngelegt&&_fsBnAusKarte(bericht,t,false))scheduleSave();
+  /* F144: Auftrag, „Auftrag vom“, Auftraggeber und Objekt kommen nur beim Anlegen von selbst aus der Karte – danach nur über „↻ aus der Karte“. */
 
   const GID='_wpMobOverlay';const old=document.getElementById(GID);if(old)old.remove(); /* derselbe Fenstername wie das Dachprotokoll: die PC-Umgebung richtet das Fenster darüber aus */
   const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-begehung','1');
