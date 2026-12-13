@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F142';
+const PAM_FORMULARE_VERSION='F143';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -18862,11 +18862,24 @@ function _fsBsSpeichern(blob,name){
   a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(e){}},5000);
 }
+/* F143: Vor Vorschau und PDF ergänzt PAM das Protokoll und legt dabei Teil-Listen neu an. Ein offenes Formular zeichnet sich danach einmal neu,
+   damit seine Felder und Knöpfe am neuen Stand hängen – sonst kämen Werte, die danach getippt werden, nicht mehr im Protokoll an. Aufgeklappte
+   Kästen und die Stelle im Bild bleiben. Das offene Formular kennt die App (dieselbe Merkstelle wie beim Abgleich zwischen den Geräten). */
+function _fsBsOffenNeu(bericht){
+  try{
+    const offen=(typeof _pbOffen!=='undefined')?_pbOffen:null;
+    if(!offen||!bericht||offen.obj!==bericht||typeof offen.neu!=='function')return false;
+    if(offen.ovId&&!_fsById(offen.ovId))return false; /* das Formular ist zu – z. B. PDF aus der Liste */
+    offen.neu();
+    return true;
+  }catch(e){console.warn('[Formular] neu zeichnen vor dem PDF:',e);return false;}
+}
 /* PDF erstellen und im Dokumente-Ordner der Karte ablegen (wie die anderen Formulare). In der Vorschau wird nichts abgelegt. */
 async function _fsBsPdf(bericht,task){
   if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
   try{
     _fsBsVervollstaendigen(bericht);
+    _fsBsOffenNeu(bericht); /* F143: das offene Formular an den ergänzten Stand hängen – vor dem Anzeigen */
     const vorschau=(typeof _fsVorschauModus!=='undefined'&&_fsVorschauModus);
     const fertig=await _fsBsPdfDoc(bericht,task);
     const blob=fertig.doc.output('blob');
@@ -22861,6 +22874,7 @@ async function _fsBnPdf(bericht,task){
   if(!window.jspdf){toast('PDF-Bibliothek lädt noch …','error');return null;}
   try{
     _fsBnVervollstaendigen(bericht);
+    if(typeof _fsBsOffenNeu==='function')_fsBsOffenNeu(bericht); /* F143: das offene Formular an den ergänzten Stand hängen – vor dem Anzeigen */
     const nurAnsehen=(typeof _fsVorschauModus!=='undefined'&&_fsVorschauModus===true);
     const erg=await _fsBnPdfDoc(bericht,task),blob=erg.doc.output('blob'),name=_fsBnPdfName(bericht,new Date());
     if(nurAnsehen){if(typeof _fsVorschauFenster==='function')_fsVorschauFenster(blob,'Vorschau_'+name);return blob;} /* 👁 Vorschau – nichts nach Drive, nichts ersetzt */
@@ -22874,6 +22888,7 @@ async function _fsBnPdf(bericht,task){
 /* „📄 PDF erstellen“: erst das Fenster mit Hinweisen und Wahl, dann das PDF. Zurück = es entsteht nichts. */
 async function _fsBnPdfStart(bericht,task){
   _fsBnVervollstaendigen(bericht);
+  if(typeof _fsBsOffenNeu==='function')_fsBsOffenNeu(bericht); /* F143: schon vor dem Hinweis-Fenster – auch wer dort „Zurück“ tippt, schreibt danach ins Protokoll */
   const weiter=await _fsBnVorPdf(bericht);
   if(weiter===false)return null;
   return _fsBnPdf(bericht,task);
