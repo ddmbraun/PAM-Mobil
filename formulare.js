@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F144';
+const PAM_FORMULARE_VERSION='F145';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -20896,6 +20896,7 @@ function _fsBnBlockLoeschen(ui,w){
   const b=ui.bericht;
   if(!_fsFrage('„'+_fsBnBlockName(w)+'“ wirklich löschen?',b))return false;
   b.bs.wohnungen=b.bs.wohnungen.filter(x=>x!==w);
+  if(typeof _fsBnBezugAufraeumen==='function')_fsBnBezugAufraeumen(b); /* F145: wer auf eine Stelle dieses Blocks zeigte, zeigt sofort auf nichts mehr – vor dem Neuzeichnen */
   delete ui.auf['w:'+w.id];
   scheduleSave();ui.neu();
   return true;
@@ -21317,6 +21318,7 @@ function _fsBnTeilRaumBuero(ui,ziel,w,r){
       const n=_fsBnRaumStellen(r).length;
       if(!_fsFrage('„'+(_fsBsKurz(r.name)||'Raum')+'“ wirklich löschen?'+(n?' Dabei '+(n===1?'geht 1 Stelle':'gehen '+n+' Stellen')+' verloren.':''),b))return;
       w.raeume=_fsBnRaeume(w).filter(x=>x!==r);
+      if(typeof _fsBnBezugAufraeumen==='function')_fsBnBezugAufraeumen(b); /* F145: wie beim Löschen einer Stelle – sofort, vor dem Neuzeichnen */
       if(ui.bnRaumAuf===r.id){ui.bnRaumAuf='';ui.bnStelleAuf='';}
       delete ui.auf[key];
       scheduleSave();ui.neu();
@@ -22104,10 +22106,11 @@ function _fsBnBezugNorm(s){
   s.bezug={art:FS_BN_BEZUG_ARTEN.indexOf(_fsBsText(z.art))>=0?z.art:'',sid:_fsBsKurz(z.sid)};
   return s;
 }
-/* Eine Stelle gibt es nicht mehr (gelöscht, auch mit Raum oder Block): wer auf sie zeigte, zeigt auf nichts mehr. Die Richtung bleibt. */
+/* Eine Stelle gibt es nicht mehr (gelöscht, auch mit Raum oder Block): wer auf sie zeigte, zeigt auf nichts mehr. F145: die Richtung geht mit
+   (wie in der Besichtigung) – eine Richtung, zu der noch keine Stelle gewählt ist (sid leer), bleibt stehen. */
 function _fsBnBezugAufraeumen(b){
   const alle=_fsBnStellenAlle(b),ids=alle.map(e=>e.s.id);
-  alle.forEach(e=>{const z=e.s.bezug;if(z&&typeof z==='object'&&_fsBsKurz(z.sid)&&(ids.indexOf(z.sid)<0||z.sid===e.s.id))z.sid='';});
+  alle.forEach(e=>{const z=e.s.bezug;if(z&&typeof z==='object'&&_fsBsKurz(z.sid)&&(ids.indexOf(z.sid)<0||z.sid===e.s.id)){z.sid='';z.art='';}});
   return b;
 }
 function _fsBnTeilStelleBezug(ui,inn,s,titel){
@@ -22485,7 +22488,7 @@ function _fsBnTeilAussen(ui,body,w){
   if(!sl.length)st.appendChild(ui.klein('Je Stelle: wo, was man sieht, ein Foto. Die Nummern laufen über Wohnungen und Außen durch.','data-fs-bn-aussen-hinweis'));
   inn.appendChild(st);
   _fsBnTeilErreichbar(ui,inn,w);
-  inn.appendChild(ui.knopf('🗑 Außenbereich löschen',['data-fs-bn-block-weg',w.id],'margin-top:12px;color:var(--text2);font-weight:600;',()=>{if(_fsBnBlockLoeschen(ui,w)){_fsBnBezugAufraeumen(b);scheduleSave();}}));
+  inn.appendChild(ui.knopf('🗑 Außenbereich löschen',['data-fs-bn-block-weg',w.id],'margin-top:12px;color:var(--text2);font-weight:600;',()=>_fsBnBlockLoeschen(ui,w))); /* F145: aufgeräumt wird in _fsBnBlockLoeschen, vor dem Neuzeichnen */
 }
 /* ── Kasten „🔒 Erreichbarkeit“ im Außen-Block – ⛔ nur für den eigenen Gebrauch, nie im PDF ── */
 function _fsBnTeilErreichbar(ui,inn,w){
