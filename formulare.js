@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F146';
+const PAM_FORMULARE_VERSION='F148';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -4895,11 +4895,13 @@ function _fsAsZeichnen(g,b,sk,opt){
   const M=_fsSkMasse(sk),W=M.W,H=M.H,BL=_fsAsBlatt(M),x0=BL.x0,y0=BL.y0,w=BL.w,h=BL.h,dach=!!sk&&sk.aussen==='dach'; // F50: hoch = 640×900, die Fläche steht senkrecht
   g.fillStyle='#ffffff';g.fillRect(0,0,W,H);
   g.fillStyle=_fsAsFarbe(sk);g.fillRect(x0,y0,w,h);
+  const bnW=(typeof _fsBnSkizzeWaende==='function')?_fsBnSkizzeWaende(b,sk):null; /* F147: Begehung, „Raum – von oben“ – die vier Wände mit ihrer Art (Außenwand dick und blau); für alles andere null */
   g.strokeStyle='#222222';g.lineWidth=6;g.lineCap='square';
-  g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+w,y0);g.lineTo(x0+w,y0+h);g.lineTo(x0,y0+h);g.lineTo(x0,y0);g.stroke();
+  if(bnW)_fsBnSkizzeWaendeZeichnen(g,bnW,BL);
+  else{g.beginPath();g.moveTo(x0,y0);g.lineTo(x0+w,y0);g.lineTo(x0+w,y0+h);g.lineTo(x0,y0+h);g.lineTo(x0,y0);g.stroke();}
   g.textBaseline='middle';g.fillStyle='#1c1c1e';g.font='bold 30px sans-serif';g.textAlign='left';
   g.fillText(_fsBgSkizzeKuerzen((sk&&sk.name)||(_fsAsTyp(sk)==='innen'?'Raum':'Außen'),M.hoch?24:36)+' – '+_fsAsAnsicht(sk),24,32);
-  const rd=_fsAsRaender(sk);
+  const rd=bnW?['','','','']:_fsAsRaender(sk); /* F147: die Wände sind dann schon beschriftet */
   g.font='24px sans-serif';g.fillStyle='#555555';
   g.textAlign='center';if(rd[0])g.fillText(rd[0],x0+w/2,y0-24);if(rd[2])g.fillText(rd[2],x0+w/2,y0+h+28);
   g.textAlign='right';if(rd[3])g.fillText(rd[3],x0-14,y0+h/2);
@@ -14232,6 +14234,9 @@ async function _fsRaPdf(bericht,task){
    Prüfpunkt (Wartungs-/Feuchteprotokoll), Messstelle, Wand, Raum (Begehungsprotokoll). Leer = nicht zugeordnet. */
 function _fsFotoZuordnungText(bericht,f){
   try{
+    /* F147: Besichtigung und Begehung führen Stellen, Wände, Räume und Skizzen in bericht.bs – ihr eigener Baustein kennt sie (Wortlaut wie im PDF) */
+    if(bericht&&bericht.vorlage==='wartungsprotokoll'&&bericht.art==='besicht'&&typeof _fsBsFotoZuordnung==='function')return String(_fsBsFotoZuordnung(bericht,f)||'');
+    if(bericht&&bericht.vorlage==='wartungsprotokoll'&&bericht.art==='begeh'&&typeof _fsBnFotoZuordnung==='function')return String(_fsBnFotoZuordnung(bericht,f)||'');
     const fn=(bericht&&bericht.fassung==='begehung'&&typeof _fsBgFotoZuordnung==='function')?_fsBgFotoZuordnung:_fsFotoZuordnung;
     return String(fn(bericht,f)||'');
   }catch(e){console.warn('[Formular] Foto-Zuordnung:',e);return '';}
@@ -17884,7 +17889,7 @@ function _fsBsUhrText(v){return (typeof _fsVbUhr==='function')?_fsVbUhr(v):_fsBs
 function _fsBsNeuerBericht(t){
   const b={id:'bs_'+Date.now(),vorlage:'wartungsprotokoll',art:FS_BS_ART,datum:_fsBsJetzt().datum,createdAt:new Date().toISOString(),sektionen:[],fotos:[],kopf:{},bs:{}};
   _fsBsVervollstaendigen(b);
-  _fsBsAusKarte(b,t,true);
+  _fsBsAusKarteVoll(b,t,true); /* F147: der Auftrag mit Beschriftung, dazu „Auftrag vom“ – wie in der Begehung */
   const a=_fsBsAnlassAusKarte(t);
   if(a){b.kopf.anlass=a;b.kopf.anlassVorschlag=a;}
   const vg=_fsBsVorgeschichteAusKarte(t); /* F129: nur beim Anlegen – ein bestehendes Protokoll wird nie von selbst geändert */
@@ -17924,6 +17929,8 @@ function _fsBsVervollstaendigen(b){
   if(!Array.isArray(b.fotos))b.fotos=[];
   ['auftrag','auftraggeber','objektAdresse','anlass','gemeldet','gemeldetText','durch','rolle','wetter','aussenT','aussenRf','letzterRegen','vorgeschichte','vorgeschichteKarte','wetterUhr','wetterDatum'].forEach(k=>{b.kopf[k]=_fsBsText(b.kopf[k]);});
   if(FS_BS_GEMELDET.indexOf(b.kopf.gemeldet)<0)b.kopf.gemeldet='';
+  if('protName' in b)b.protName=_fsBsKurz(b.protName).slice(0,60); /* F147: Name des Protokolls und „Auftrag vom“ – nur wenn es das Feld schon gibt */
+  if('auftragVom' in b.kopf)b.kopf.auftragVom=_fsBsKurz(b.kopf.auftragVom).slice(0,20);
   const s=b.bs;
   s.wohnungen=liste(s.wohnungen);s.stellen=liste(s.stellen);
   s.wohnungen.forEach(w=>{
@@ -17957,6 +17964,9 @@ function _fsBsAusKarte(b,t,alles){
   Object.keys(v).forEach(k=>{const alt=_fsBsKurz(b.kopf[k]);if(v[k]&&v[k]!==alt&&(alles===true||alt==='')){b.kopf[k]=v[k];neu=true;}});
   return neu;
 }
+/* F147: Kasten „Auftrag und Objekt“ wie in der Begehung – im Feld „Auftrag“ die Nummern der Karte mit Beschriftung („Kostenstelle … · Rep …“),
+   dazu „Auftrag vom“. Gerechnet wird mit dem Baustein der Begehung; fehlt er, bleibt es beim Auftrag ohne Beschriftung. */
+function _fsBsAusKarteVoll(b,t,alles){return (typeof _fsBnAusKarte==='function')?_fsBnAusKarte(b,t,alles):_fsBsAusKarte(b,t,alles);}
 /* ── Wohnungen (Blöcke) ── */
 function _fsBsWohnungen(b){return (b&&b.bs&&Array.isArray(b.bs.wohnungen))?b.bs.wohnungen:[];}
 function _fsBsStellen(b){return (b&&b.bs&&Array.isArray(b.bs.stellen))?b.bs.stellen:[];}
@@ -18010,6 +18020,10 @@ function _fsBsAnwesendPaar(w){
 }
 /* Die Zeile im Block am Bildschirm – dieselben Worte wie im PDF */
 function _fsBsWerText(w){const p=_fsBsAnwesendPaar(w),bei=_fsBsBeiPdf(w);return [bei?'Besichtigung bei: '+bei:'',p[1]?p[0]+': '+p[1]:''].filter(Boolean).join(' · ');}
+/* F147: dieselben Angaben als Zeilen [Überschrift, Text] – im Block steht je Angabe eine Zeile */
+function _fsBsWerZeilen(w){const p=_fsBsAnwesendPaar(w);return [['Besichtigung bei',_fsBsBeiPdf(w)],[p[0],p[1]]].filter(z=>_fsBsKurz(z[1]));}
+/* F147: Sieht der Name nach einer Person aus? Schreibweise „Nachname, Vorname“ (mit Komma) oder „Herr“ / „Frau“ davor – dann fragt PAM nicht nach der Person bei der Firma */
+function _fsBsNameIstPerson(name){const n=_fsBsKurz(name);return n.indexOf(',')>=0||/^(Herr|Frau)(\s|$)/i.test(n);}
 /* ── Stellen: Reihenfolge und Nummern ── */
 function _fsBsStelleAussen(b,s){
   if(!s)return false;
@@ -18056,11 +18070,23 @@ function _fsBsWohnungKurz(b,w){
   const n=_fsBsStellenVon(b,w.id).length;
   return [w.beiNiemand?'nur das Objekt':_fsBsKurz(w.bei),_fsBsZeit(w),n+' '+(n===1?'Stelle':'Stellen')].filter(Boolean).join(' · ');
 }
-/* Für die Formular-Liste und die Zeile unter dem Fenstertitel */
+/* Für die Formular-Liste und die Zeile unter dem Fenstertitel.
+   F147: vorn steht der Name des Protokolls (wie in der Begehung) – der eigene aus dem Feld „Name“, sonst der erste Block und bei wem. Mit eigenem
+   Namen folgt die Zahl aller Blöcke, ohne eigenen Namen hinter „+“ die der übrigen. Der Name steht nur auf dem Bildschirm, nie im PDF. */
 function _fsBsStatusText(b){
-  const w=_fsBsWohnungen(b).filter(x=>x&&x.art!=='aussen').length,a=_fsBsWohnungen(b).some(x=>x&&x.art==='aussen'),n=_fsBsStellen(b).length;
-  return [w?w+' '+(w===1?'Wohnung':'Wohnungen'):'',a?'Außen allgemein':'',n+' '+(n===1?'Stelle':'Stellen'),_fsBsSignGueltig(b&&b.unterschriftSv)?'unterschrieben':''].filter(Boolean).join(' · ');
+  const ws=_fsBsWohnungen(b),n=_fsBsStellen(b).length,name=_fsBsKurz(b&&b.protName);
+  const zahl=l=>{const w=l.filter(x=>x&&x.art!=='aussen').length,a=l.some(x=>x&&x.art==='aussen');return [w?w+' '+(w===1?'Wohnung':'Wohnungen'):'',a?'Außen allgemein':''].filter(Boolean).join(' · ');};
+  const rest=ws.length>1?zahl(ws.slice(1)):'';
+  const vorn=name?[name,zahl(ws)].filter(Boolean).join(' · '):(ws.length?(_fsBsNameAuto(b)||zahl(ws.slice(0,1)))+(rest?' + '+rest:''):'');
+  return [vorn,n+' '+(n===1?'Stelle':'Stellen'),_fsBsSignGueltig(b&&b.unterschriftSv)?'unterschrieben':''].filter(Boolean).join(' · ');
 }
+/* F147: der Name, den das Protokoll ohne eigenen Namen trägt – der erste Block und bei wem („Wohnung 2. OG links · Frau Muster“). Wird nie gespeichert. */
+function _fsBsNameAuto(b){
+  const w=_fsBsWohnungen(b)[0];
+  return w?[_fsBsWohnungName(w),w.beiNiemand?'':_fsBsKurz(w.bei)].filter(Boolean).join(' · '):'';
+}
+/* F147: „Bereich“ – die besichtigten Blöcke in ihrer Reihenfolge (im PDF die Zeile „Besichtigt“) */
+function _fsBsBesichtigtText(b){return _fsBsWohnungen(b).map(_fsBsWohnungName).filter(Boolean).join(' · ');}
 /* Anlass für den Titel: höchstens 90 Zeichen, am Wortende gekürzt, ohne Schlusspunkt */
 function _fsBsAnlassKurz(a,max){
   const grenze=max||90;let s=_fsBsKurz(a).replace(/[.!?:;,\s]+$/,'');
@@ -18094,12 +18120,28 @@ function _fsBsWetterWert(k){
   const tag=_fsBsKurz(k&&k.wetterTag),std=_fsBsKurz(k&&k.wetterStunde);
   return tag?'Wert vom '+tag+(std?', '+std+' Uhr':''):std?'Wert der Stunde '+std+' Uhr':'';
 }
+/* ── F147: wozu ein Foto gehört – für die Zeile unter dem Foto im Kasten „Alle Fotos“ und in der Großansicht (die App setzt 📍 davor). Wortlaut wie
+   im PDF und an den Foto-Leisten: „Stelle 2: Wohnzimmer, Decke“ · „Wohnung EG links (ohne Stelle)“ · „Skizze – …“. Es zählt jedes Foto, auch ohne
+   grünen Haken. Hängt ein Foto an mehreren Stellen, stehen alle da; die Wohnung „(ohne Stelle)“ steht nur, wenn es an keiner Stelle hängt (so zählt
+   auch das PDF). Nichts = es hängt nirgends (dann schreibt die App „nicht zugeordnet“). ── */
+function _fsBsFotoHaengtAn(f,it){return !!(f&&it&&Array.isArray(it.fotoRefs)&&typeof _fsRefPasst==='function'&&it.fotoRefs.some(r=>_fsRefPasst(f,r)));}
+function _fsBsFotoZuordnung(b,f){
+  const teile=[],dazu=t=>{t=_fsBsKurz(t);if(t&&teile.indexOf(t)<0)teile.push(t);},nrn=_fsBsNummern(b);
+  _fsBsReihenfolge(b).forEach(s=>{
+    if(!_fsBsFotoHaengtAn(f,s))return;
+    const wo=[_fsBsStelleKopf(b,s),_fsBsKurz(s.ort)].filter(Boolean).join(', ');
+    dazu('Stelle '+nrn.get(s)+(wo?': '+wo:''));
+  });
+  if(!teile.length)_fsBsWohnungen(b).forEach(w=>{if(_fsBsFotoHaengtAn(f,w))dazu(_fsBsWohnungName(w)+' (ohne Stelle)');});
+  ((typeof _fsBsSkizzen==='function')?_fsBsSkizzen(b):[]).forEach(sk=>{if(_fsBsFotoHaengtAn(f,sk))dazu('Skizze – '+((typeof _fsBsSkizzeTitel==='function')?_fsBsSkizzeTitel(sk):'Skizze'));});
+  return teile.join(' · ');
+}
 /* ── Der Aufbau des PDFs als reine Rechnung (ohne Zeichnen): was steht in welchem Abschnitt. Nur Ausgefülltes. ── */
 function _fsBsAufbau(b,task){
   const k=(b&&b.kopf)||{},nrn=_fsBsNummern(b),fotos=_fsBsFotoListe(b),paare=z=>z.filter(x=>x&&_fsBsKurz(x[1]));
   const objekt=_fsBsKurz(k.objektAdresse)||_fsBsKurz(task&&task.adresse);
   const gemeldet=k.gemeldet==='wie gemeldet'?'vorgefunden wie gemeldet':k.gemeldet==='abweichend'?'abweichend vom Gemeldeten'+(_fsBsKurz(k.gemeldetText)?': '+_fsBsKurz(k.gemeldetText):''):'';
-  const auftrag=paare([['Auftrag',k.auftrag],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Gemeldet',gemeldet],['Besichtigt',_fsBsWohnungen(b).map(_fsBsWohnungName).filter(Boolean).join(' · ')]]);
+  const auftrag=paare([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Gemeldet',gemeldet],['Besichtigt',_fsBsBesichtigtText(b)],['Untersuchung',(typeof _fsBsUntersuchung==='function')?_fsBsUntersuchung(b):'']]); /* F147: „Auftrag vom“ und „Untersuchung“ wie in der Begehung */
   const durch=_fsBsKurz(k.durch)+(_fsBsKurz(k.durch)&&_fsBsKurz(k.rolle)?' – '+_fsBsKurz(k.rolle):'');
   const wetter=(typeof _fsWetterKurz==='function')?_fsBsKurz(_fsWetterKurz(k)):'';
   const termin={zeilen:paare([['Datum',b&&b.datum],['Durchgeführt von',durch],[_fsBsKurz(k.wetterAbruf)?'Wetter laut Wetterdienst':'Wetter',wetter]]),tabelle:null,hinweis:'',nach:[]};
@@ -18232,6 +18274,16 @@ function _fsBsUi(bericht,t){
   };
   return ui;
 }
+/* F147: Zu einem Block rollen – nach dem Anlegen steht der neue Block sonst weit unten außer Sicht. Die Blöcke hängen direkt im Inhalt des Formulars.
+   attr = das Kennzeichen des Blocks, id = seine Nummer. Auch die Begehung benutzt diesen Baustein. */
+function _fsBsZumBlock(ui,attr,id){
+  try{
+    const feld=ui&&ui.inhalt,l=(feld&&feld.children)?Array.prototype.slice.call(feld.children):[];
+    const ziel=id?l.find(x=>x&&typeof x.getAttribute==='function'&&x.getAttribute(attr)===id):null;
+    if(ziel&&typeof ziel.scrollIntoView==='function')ziel.scrollIntoView({block:'start',behavior:'smooth'});
+    return !!ziel;
+  }catch(e){return false;}
+}
 function _openBesichtigung(existingIdx){
   const t=currentTask();if(!t)return;
   if(!Array.isArray(t.pruefberichte))t.pruefberichte=[];
@@ -18272,9 +18324,9 @@ function _openBesichtigung(existingIdx){
     finally{vorschauKnopf.disabled=false;}
   });
   hdr.append(closeBtn,hdrMeta,
-    kb('❓ Hilfe','data-fs-bs-hilfe','Kurze Hilfe zu diesem Formular',()=>_fsBsHilfe(bericht)),
-    vorschauKnopf,
-    kb('⏶ alles zu','data-fs-bs-alleszu','Alle Kästen und Stellen zuklappen',()=>{ui.auf={};ui.stelleAuf='';ui.neu();}));
+    kb('❓ Hilfe','data-fs-bs-hilfe','Kurze Hilfe zu diesem Formular',()=>_fsBsHilfe(bericht)));
+  if(!_fsAmPc())hdr.appendChild(vorschauKnopf); /* F147: am PC steht „👁 Vorschau“ nur noch unten in der Leiste – wie in der Begehung */
+  hdr.appendChild(kb('⏶ alles zu','data-fs-bs-alleszu','Alle Kästen und Stellen zuklappen',()=>{ui.auf={};ui.stelleAuf='';ui.neu();}));
 
   const statusEl=document.createElement('div');statusEl.setAttribute('data-fs-bs-status','1');
   statusEl.style.cssText='padding:7px 14px;background:var(--bg3);border-bottom:1px solid var(--border);flex-shrink:0;font-size:var(--fs12,12px);font-weight:600;color:var(--fs-hfa,'+FS_FARBE+');';
@@ -18295,6 +18347,7 @@ function _openBesichtigung(existingIdx){
     _fsBsTeilUnterschrift(ui,body);
     if(ui.fussPc)body.appendChild(ui.fussPc); /* F146: die Leiste mit „PDF erstellen“ ist am PC der letzte Teil des Formulars */
   };
+  ui.inhalt=body; /* F147: damit das Formular zu einem neuen Block rollen kann */
   ui.neu=()=>{const sc=body.scrollTop;bsRender();body.scrollTop=sc;};
   if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsBsVervollstaendigen(bericht);ui.neu();});
   /* Leiste nur am PC – Handy und Tablet erstellen kein PDF.
@@ -18330,7 +18383,7 @@ async function _fsBsPdfStart(bericht,task){
 }
 function _fsBsHilfe(bericht){
   const absatz=[
-    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte. Dann je Wohnung „＋ Wohnung anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann. In der Wohnung legst du mit „＋ Stelle“ an, was du siehst.'],
+    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Unter „Name“ gibst du dem Protokoll einen eigenen Namen für die Liste – er steht nie im PDF. Dann je Wohnung „＋ Wohnung anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann. In der Wohnung legst du mit „＋ Stelle“ an, was du siehst.'],
     ['Eine Stelle','Raum und Bauteil antippen, kurz schreiben, was du siehst, dazu Zustand, Größe und Fotos. Die Nummern laufen über alle Wohnungen durch und gelten überall – im Text und am Foto.'],
     ['Nur Feststellungen','Schreib, was du siehst und misst – keine Ursache, keine Empfehlung. Was der Auftraggeber erzählt, gehört in „Vorgeschichte laut Auftraggeber“ – dort steht beim Anlegen schon der Text aus der Karte als Vorschlag: bitte durchlesen, er steht im PDF.'],
     ['Fotos','Fotos hängst du an die Stelle oder an die Wohnung. Ins PDF kommen nur Fotos mit grünem Haken – bei „Alle Fotos“ antippen.'],
@@ -18357,20 +18410,26 @@ function _fsBsTeilAuftrag(ui,body){
   body.appendChild(ka.k);const inn=ka.inn;if(!inn)return;
   const titelZeile=ui.klein('','data-fs-bs-titelzeile');
   const titelNeu=()=>{titelZeile.textContent='Titel im PDF: „'+_fsBsTitelPdf(b)+'“ – ohne Namen.';};
-  inn.appendChild(ui.zeile('Auftrag',ui.eingabe(k,'auftrag','Auftrags-Nr.','auftrag')));
+  /* F147: der Kasten wie in der Begehung – Name des Protokolls (nur für die Liste), Auftrag mit Kostenstelle und Rep-Nr., „Auftrag vom“ */
+  inn.appendChild(ui.zeile('Name',ui.eingabe(b,'protName',_fsBsNameAuto(b)?'von selbst: '+_fsBsNameAuto(b):'von selbst: die erste Wohnung und bei wem','protName',()=>ui.kopfNeu())));
+  inn.appendChild(ui.zeile('Auftrag',ui.eingabe(k,'auftrag','Kostenstelle, Rep-Nr.','auftrag')));
+  inn.appendChild(ui.zeile('Auftrag vom',ui.eingabe(k,'auftragVom','TT.MM.JJJJ','auftragVom')));
   inn.appendChild(ui.zeile('Auftraggeber',ui.eingabe(k,'auftraggeber','Auftraggeber','auftraggeber')));
   inn.appendChild(ui.zeile('Objekt',ui.eingabe(k,'objektAdresse','Straße, Ort','objekt',()=>ui.kopfNeu())));
   inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
   titelNeu();inn.appendChild(titelZeile);
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte','data-fs-bs-auskarte','',()=>{
-    const n=_fsBsAusKarte(b,ui.karte(),true);
+    const n=_fsBsAusKarteVoll(b,ui.karte(),true);
     if(n)scheduleSave();
-    toast(n?'Auftrag, Auftraggeber und Objekt aus der Karte übernommen':'Die Karte hat nichts anderes als das Formular','info',3500);
+    toast(n?'Auftrag, Auftrag vom, Auftraggeber und Objekt aus der Karte übernommen':'Die Karte hat nichts anderes als das Formular','info',3500);
     ui.neu();
   })));
   inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;','Gemeldet …'));
   inn.appendChild(ui.wahl(k,'gemeldet',[['wie gemeldet','vorgefunden wie gemeldet'],['abweichend','abweichend']],'gemeldet'));
   if(k.gemeldet==='abweichend'){const f=ui.textfeld(k,'gemeldetText','Was ist anders als gemeldet?','gemeldetText',2);f.style.marginTop='8px';inn.appendChild(f);}
+  inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:12px 0 4px;','Füllt PAM von selbst'));
+  inn.appendChild(ui.klein('Bereich: '+(_fsBsBesichtigtText(b)||'– noch keine Wohnung angelegt'),'data-fs-bs-besichtigt'));
+  inn.appendChild(ui.klein('Untersuchung: '+((typeof _fsBsUntersuchung==='function')?_fsBsUntersuchung(b):'Sichtprüfung'),'data-fs-bs-untersuchung'));
 }
 /* ── Kasten „Ortstermin“ ── */
 function _fsBsTeilTermin(ui,body){
@@ -18419,6 +18478,21 @@ function _fsBsTeilVorgeschichte(ui,body){
   if(typeof _fsBsSchreibhilfe==='function')_fsBsSchreibhilfe(ui,inn,f,'vorgeschichte');
 }
 /* ── Kasten „Alle Fotos“ – das Gitter der App (aufnehmen, ✓ fürs PDF, Beschriftung) ── */
+/* F147: Der leere Kasten nennt den Weg, den es in Besichtigung und Begehung gibt (die Knöpfe für Drive-Ordner und „Fotos vom PC“ haben nur die
+   älteren Formulare). Der Satz kommt vom Formular: das Foto-Raster der App schreibt bei null Fotos seinen eigenen Satz – auch dann, wenn es sich
+   nach „✕“ am letzten Foto selbst neu zeichnet. Darum setzt das Formular seinen Satz ein, sobald das Raster leer gezeichnet ist.
+   Gibt true zurück, wenn der Satz gesetzt wurde. */
+const FS_BS_FOTOS_LEER='Noch keine Fotos – ein Foto kommt an der Stelle über „📷 Foto zur Stelle“ dazu.';
+function _fsBsFotosLeerSetzen(ui,b,grid){
+  if(!ui||!grid||!b||(Array.isArray(b.fotos)&&b.fotos.length>0))return false;
+  const k=grid.children?Array.prototype.slice.call(grid.children):[];
+  if(k.length===1&&k[0]&&typeof k[0].getAttribute==='function'&&k[0].getAttribute('data-fs-bs-fotos-leer')==='1')return false;
+  grid.innerHTML='';
+  const h=ui.klein(FS_BS_FOTOS_LEER,'data-fs-bs-fotos-leer');
+  h.style.gridColumn='1 / -1';
+  grid.appendChild(h);
+  return true;
+}
 function _fsBsTeilFotos(ui,body){
   const b=ui.bericht,alle=b.fotos.length,imPdf=b.fotos.filter(f=>f&&f.inReport===true).length;
   const ka=ui.kasten('Alle Fotos','fotos',alle?alle+' '+(alle===1?'Foto':'Fotos')+', davon '+imPdf+' im PDF':'noch keine');
@@ -18427,6 +18501,29 @@ function _fsBsTeilFotos(ui,body){
   const grid=ui.el('div','display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;');grid.id='_wpMobFotoGrid';
   inn.appendChild(grid);
   try{if(typeof _wpMobRenderFotos==='function')_wpMobRenderFotos(b,grid);}catch(e){console.warn('[Besichtigung] Fotos:',e);}
+  _fsBsFotosLeerSetzen(ui,b,grid);
+  ui.fotosRaster=grid;
+  /* F147: nach „✕“ am letzten Foto zeichnet die App nur ihr Raster neu – der Beobachter setzt dann wieder den Satz des Formulars ein.
+     F148: sind es weniger Fotos als zuvor, zeichnet sich das Formular einmal neu – die Foto-Leisten und alle Foto-Zahlen stimmen dann sofort */
+  let zahl=alle;
+  try{if(typeof MutationObserver==='function')new MutationObserver(()=>{
+    _fsBsFotosLeerSetzen(ui,b,grid);
+    const jetzt=Array.isArray(b.fotos)?b.fotos.length:0,weniger=jetzt<zahl;zahl=jetzt;
+    if(weniger)_fsBsFotosNeu(ui,grid);
+  }).observe(grid,{childList:true});}catch(e){console.warn('[Besichtigung] Fotos:',e);}
+}
+/* F148: Das Formular nach dem Entfernen eines Fotos neu zeichnen. Nur solange dieses Raster noch im Formular steht – nach dem Neuzeichnen steht dort
+   ein neues mit eigenem Beobachter, das alte löst nichts mehr aus. Das Raster bleibt im Bild, wo es war: wird eine Foto-Leiste darüber kürzer, rollt
+   das Formular um genau so viel mit. Gibt true zurück, wenn neu gezeichnet wurde. */
+function _fsBsFotosNeu(ui,grid){
+  const feld=ui&&ui.inhalt;
+  if(!feld||ui.fotosRaster!==grid||typeof feld.contains!=='function'||!feld.contains(grid))return false;
+  const oben=g=>(g&&typeof g.getBoundingClientRect==='function')?g.getBoundingClientRect().top:NaN;
+  const vorher=oben(grid);
+  ui.neu();
+  const um=oben(ui.fotosRaster)-vorher;
+  if(isFinite(um)&&um!==0)feld.scrollTop+=um;
+  return true;
 }
 /* ── Unterschrift ── */
 function _fsBsTeilUnterschrift(ui,body){
@@ -18488,7 +18585,7 @@ function _fsBsAnwesendWahl(b,t,w){
     if(!k||typeof k!=='object')return;
     const firma=_fsBsKurz(k.name||k.firma),vertreter=_fsBsVertreterWort(k.rolle),person=_fsBsKurz(k.ansprechpartner);
     if(vertreter&&person)dazu(person,vertreter);
-    else if(firma)dazu(firma,_fsBsKontaktRolleWort(k),vertreter?{firma:true,vertreter:vertreter,kontakt:k}:null);
+    else if(firma)dazu(firma,_fsBsKontaktRolleWort(k),(vertreter&&!_fsBsNameIstPerson(firma))?{firma:true,vertreter:vertreter,kontakt:k}:null); /* F147: steht im Kontakt schon eine Person, kommt die Frage nach der Firma nicht */
   });
   dazu(b&&b.kopf&&b.kopf.durch,(b&&b.kopf&&_fsBsKurz(b.kopf.rolle))||_fsBsRolle());
   ((w&&Array.isArray(w.anwesend))?w.anwesend:[]).forEach(p=>dazu(p.name,p.rolle));
@@ -18609,6 +18706,7 @@ function _fsBsWohnungFenster(ui,vorhanden,vorgabe){
       else if(nurAnwesend)vorhanden.anwesend=e.anwesend; /* nur die Personen – Uhrzeit und alles andere des Blocks bleiben unberührt */
       else Object.keys(e).forEach(k=>{vorhanden[k]=e[k];});
       scheduleSave();zu();ui.neu();
+      if(neuAnlage)_fsBsZumBlock(ui,'data-fs-bs-wohnung',e.id); /* F147: zum neuen Block rollen */
     });
     const ab=ui.knopf('Abbrechen','data-fs-bs-wohnung-ab','min-height:var(--fsh44,44px);',()=>zu());
     const fuss=ui.reihe(ok,ab);fuss.style.marginTop='16px';
@@ -18668,6 +18766,18 @@ function _fsBsTeilBloecke(ui,body){
     body.appendChild(unten);
   }
 }
+/* F147: Die Personen im Block – normale Schrift, je Angabe eine Zeile, die Überschrift fett. vor = Zeilen davor (Begehung: Haus / Eingang). */
+function _fsBsWerTeil(ui,w,attr,vor){
+  const z=(Array.isArray(vor)?vor:[]).concat(_fsBsWerZeilen(w)).filter(x=>x&&_fsBsKurz(x[1]));
+  const d=ui.el('div','flex:1 1 200px;min-width:0;');d.setAttribute(attr,w.id);
+  if(!z.length){d.appendChild(ui.el('div',ui.KLEIN,'Noch niemand eingetragen.'));return d;}
+  z.forEach(x=>{
+    const r=ui.el('div','font-size:var(--fs14,14px);line-height:1.45;color:var(--text);');r.setAttribute('data-fs-bs-wer-zeile',x[0]);
+    r.append(ui.el('span','font-weight:700;',x[0]+': '),ui.el('span','',_fsBsKurz(x[1])));
+    d.appendChild(r);
+  });
+  return d;
+}
 function _fsBsTeilWohnung(ui,body,w,nrn){
   const b=ui.bericht,key='w:'+w.id,auf=ui.auf[key]===true,aussen=w.art==='aussen';
   const k=ui.el('div','margin:14px 14px 0;border:2px solid '+FS_FARBE+';border-radius:10px;background:var(--fs-karte,var(--bg2));');k.setAttribute('data-fs-bs-wohnung',w.id);
@@ -18692,14 +18802,14 @@ function _fsBsTeilWohnung(ui,body,w,nrn){
   inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'von'),v[0],v[1],ui.el('span',ui.KLEIN,'bis'),e[0],e[1]));
   {
     /* F129: „✎ Personen“ auch im Block „Außen allgemein“ – dort nur „Anwesend“ (reine Außenbesichtigung) */
-    const wer=_fsBsWerText(w); /* F146: dieselben Worte wie im PDF – die Person von „Besichtigung bei“ steht nur einmal da */
-    const wz=ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,wer||'Noch niemand eingetragen.');wz.setAttribute('data-fs-bs-wer',w.id);
-    inn.appendChild(ui.reihe(wz,ui.knopf('✎ Personen','data-fs-bs-personen','',()=>_fsBsWohnungFenster(ui,w))));
+    /* F146: dieselben Worte wie im PDF – die Person von „Besichtigung bei“ steht nur einmal da · F147: je Angabe eine Zeile in normaler Schrift */
+    const wr=ui.reihe(_fsBsWerTeil(ui,w,'data-fs-bs-wer'),ui.knopf('✎ Personen','data-fs-bs-personen','',()=>_fsBsWohnungFenster(ui,w)));wr.style.alignItems='flex-start';
+    inn.appendChild(wr);
   }
   if(typeof _fsBsTeilRaumklima==='function')_fsBsTeilRaumklima(ui,inn,w);
   /* Stellen direkt im Block */
   const direkt=_fsBsStellenVon(b,w.id,'');
-  if(direkt.length)inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;',aussen?'Feststellungen außen':'Feststellungen'));
+  if(direkt.length){const ue=ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;',(aussen?'Besichtigte Stellen außen':'Besichtigte Stellen')+' ('+direkt.length+')');ue.setAttribute('data-fs-bs-stellen-titel',w.id);inn.appendChild(ue);} /* F147: im PDF bleibt „Feststellungen“ */
   direkt.forEach(s=>_fsBsTeilStelle(ui,inn,s,nrn.get(s)));
   inn.appendChild(ui.knopf('＋ Stelle',['data-fs-bs-stelle-neu',w.id],ui.HAUPT+'width:100%;margin:6px 0 4px;min-height:var(--fsh44,44px);',()=>_fsBsStelleNeu(ui,w.id,'')));
   if(typeof _fsBsTeilBereiche==='function')_fsBsTeilBereiche(ui,inn,w,nrn);
@@ -18787,6 +18897,13 @@ async function _fsBsPdfDoc(bericht,task){
     doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:8.5,minCellHeight:5.6,cellPadding:1.2,textColor:[0,0,0]},columnStyles:{0:{fontStyle:'bold',cellWidth:50,fillColor:[245,245,245]},1:{cellWidth:B-50}},body:zeilen});
     y=doc.lastAutoTable.finalY+3;
   };
+  /* F148: Höhe einer Tabelle aus „zwei“, geschätzt wie sie gesetzt wird – damit die Überschrift eines Blocks und ihre Tabelle zusammen auf eine Seite kommen (dieselbe Rechnung wie in der Begehung) */
+  const zweiHoehe=zeilen=>{
+    if(!zeilen||!zeilen.length)return 0;
+    let hh=3;
+    try{doc.setFontSize(8.5);doc.setFont('helvetica','normal');zeilen.forEach(x=>{const n=Math.max(1,[].concat(doc.splitTextToSize(String(x[1]),B-50-2.4)).length);hh+=Math.max(5.6,n*3.5+2.4);});}catch(e){hh=3+zeilen.length*5.6;}
+    return hh;
+  };
   const tabelle=(kopf,zeilen)=>{
     if(!zeilen||!zeilen.length)return;
     doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},headStyles:{fontSize:8,fillColor:farbe,textColor:[255,255,255],cellPadding:1.2},bodyStyles:{fontSize:8.5,minCellHeight:5.6,cellPadding:1.2,textColor:[0,0,0]},head:[kopf],body:zeilen});
@@ -18851,6 +18968,10 @@ async function _fsBsPdfDoc(bericht,task){
   }
   if(bau.vorgeschichte){kap('Vorgeschichte laut Auftraggeber (nicht selbst festgestellt)');absatz(bau.vorgeschichte,9,4.3);y+=2;}
   for(const block of bau.bloecke){
+    { /* F148: die Überschrift des Blocks bleibt bei ihrer Tabelle – passt beides nicht mehr, beginnt der Block auf der nächsten Seite. Eine Tabelle, die höher ist als eine halbe Seite, darf wie bisher umbrechen. */
+      const th=zweiHoehe(block.kopf);
+      if(th&&th<=130)platz(9+th);
+    }
     kap(block.titel);zwei(block.kopf);
     for(const ex of block.extra){if(ex.vor!==true)continue;if(ex.titel)unterkap(ex.titel);if(ex.texte)ex.texte.forEach(x=>absatz(x,9,4.3));else if(ex.kopf)tabelle(ex.kopf,ex.zeilen);else zwei(ex.zeilen);if(ex.hinweis)grau(ex.hinweis);}
     for(const gr of block.gruppen){
@@ -19236,6 +19357,7 @@ function _fsBsKnopfAussen(ui,oben){
     const w=_fsBsWohnungLeer('aussen');
     b.bs.wohnungen.push(w);ui.auf['w:'+w.id]=true;ui.letzteWohnung=w.id;
     scheduleSave();ui.neu();
+    _fsBsZumBlock(ui,'data-fs-bs-wohnung',w.id); /* F147: zum neuen Block rollen */
   }));
 }
 /* Im Block hinter den Stellen: die Außenbereiche, „Umgebung abgehen“ und die Skizzen */
@@ -19270,7 +19392,7 @@ function _fsBsTeilBereich(ui,inn,w,r,nrn){
   const box=ka.inn;if(!box)return;
   box.appendChild(ui.eingabe(r,'name','Name, z. B. Hauptdach, Gaube zur Straße, Dachterrasse','bereichName',()=>{const tz=ka.kopf.children[1];if(tz)tz.textContent='🌤 Außen: '+_fsBsBereichName(r);}));
   _fsBsTeilMaterial(ui,box,r);
-  if(st.length)box.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;','Feststellungen außen'));
+  if(st.length){const ue=ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;','Besichtigte Stellen außen ('+st.length+')');ue.setAttribute('data-fs-bs-stellen-titel',r.id);box.appendChild(ue);} /* F147: im PDF bleibt „Feststellungen außen“ */
   st.forEach(s=>_fsBsTeilStelle(ui,box,s,nrn.get(s)));
   box.appendChild(ui.knopf('＋ Stelle in „'+_fsBsBereichName(r)+'“',['data-fs-bs-stelle-neu-bereich',r.id],ui.HAUPT+'width:100%;margin:8px 0 4px;min-height:var(--fsh44,44px);',()=>{ui.auf[key]=true;_fsBsStelleNeu(ui,w.id,r.id);}));
   box.appendChild(ui.knopf('🗑 Außenbereich löschen',['data-fs-bs-bereich-weg',r.id],'margin-top:8px;color:var(--text2);font-weight:600;',()=>_fsBsBereichLoeschen(ui,r)));
@@ -19353,7 +19475,7 @@ function _fsBsTeilStelleLage(ui,inn,s,nr){
   const sk=(typeof _fsBsSkizzeVonStelle==='function')?_fsBsSkizzeVonStelle(b,s):null;
   const lage=ui.reihe(
     ui.knopf(pin?'🛰 Luftbild Nr. '+nr+' ✓':'🛰 im Luftbild markieren','data-fs-bs-luftbild','',()=>{if(typeof _fsBsLuftbildFenster==='function')_fsBsLuftbildFenster(ui,s);else toast('Das Luftbild ist hier nicht verfügbar','error');}),
-    ui.knopf(sk?'✏ Skizze „'+_fsBsKurz(sk.name)+'“ ✓':'✏ in Skizze einzeichnen','data-fs-bs-inskizze','',()=>{if(typeof _fsBsSkizzeFuerStelle==='function')_fsBsSkizzeFuerStelle(ui,s);else toast('Die Skizze ist hier nicht verfügbar','error');}));
+    ui.knopf(sk?'✏ Skizze „'+_fsBsKurz(sk.name)+'“ ✓':'✏ in der Skizze markieren','data-fs-bs-inskizze','',()=>{if(typeof _fsBsSkizzeFuerStelle==='function')_fsBsSkizzeFuerStelle(ui,s);else toast('Die Skizze ist hier nicht verfügbar','error');}));
   lage.style.marginTop='12px';
   inn.appendChild(lage);
   const ka=ui.kasten('📐 Abstände','ab:'+s.id,_fsBsAbstandText(s));ka.k.style.margin='4px 0 0';
@@ -19627,7 +19749,7 @@ function _fsBsSkizzeFenster(ui,w,vorgabe,danach){
     inhalt.appendChild(fuss);
   },{name:'skizze'});
 }
-/* Knopf „✏ in Skizze einzeichnen“ an der Stelle: steht sie schon in einer Skizze, geht die auf; sonst die eine passende, die Auswahl oder „＋ Skizze“ */
+/* Knopf „✏ in der Skizze markieren“ an der Stelle: steht sie schon in einer Skizze, geht die auf; sonst die eine passende, die Auswahl oder „＋ Skizze“ */
 function _fsBsSkizzeFuerStelle(ui,s){
   const b=ui.bericht,w=_fsBsWohnung(b,s.wid);if(!w)return null;
   const hat=_fsBsSkizzeVonStelle(b,s);
@@ -19674,7 +19796,7 @@ function _fsBsTeilSkizzen(ui,inn,w){
     }
     mehr.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:0 0 6px;','Was ist zu sehen?'));
     mehr.appendChild(ui.textfeld(sk,'zuSehen','z. B. Decke im Wohnzimmer, von unten gesehen – steht im PDF unter der Überschrift der Skizze','skZuSehen:'+sk.id,2));
-    const fl=ui.fotoLeiste(sk,'Skizze – '+titel,'📷 Foto zur Skizze');fl.style.marginTop='8px';
+    const fl=ui.fotoLeiste(sk,'Skizze – '+titel,'Foto zur Skizze');fl.style.marginTop='8px'; /* F147: die Kamera setzt die Foto-Leiste selbst davor */
     mehr.appendChild(fl);
     box.appendChild(mehr);
   });
@@ -19962,6 +20084,22 @@ function _fsBsAussenMessText(b){
   if(!w)return '';
   const uhr=_fsBsUhrText(a.uhr);
   return 'Außen, selbst gemessen'+(uhr?' um '+uhr+' Uhr':'')+': '+w+(_fsBsKurz(a.geraet)?' · Gerät: '+_fsBsKurz(a.geraet):'');
+}
+/* ── F147: „Untersuchung“ – füllt das Formular von selbst (wie in der Begehung): ohne Messwert „Sichtprüfung“; mit Messwert dazu die Geräte, die an
+   den Messungen stehen (Raumklima je Block, Feuchte an der Stelle, selbst gemessen außen) – jedes einmal. Ein Gerät zählt nur, wo auch ein Messwert
+   steht (so steht es auch an der Messung im PDF). Messwert ohne Gerät: „Sichtprüfung; orientierend gemessen“ ohne Geräteliste. ── */
+function _fsBsMessGeraete(b){
+  const bs=(b&&b.bs)||{},out=[];let gemessen=false;
+  const dazu=(hat,g)=>{if(!hat)return;gemessen=true;const n=_fsBsKurz(g);if(n&&out.indexOf(n)<0)out.push(n);};
+  _fsBsWohnungen(b).forEach(w=>{_fsBsKlimaVon(b,w.id).forEach(e=>dazu(_fsBsKlimaGemessen(e),e.geraet));});
+  _fsBsStellen(b).forEach(s=>{const m=(s&&s.mess&&typeof s.mess==='object')?s.mess:null;if(m)dazu(!!(_fsBsKurz(m.digits)||_fsBsKurz(m.ot)),_fsBsKurz(m.digits)?m.geraet:'');});
+  const a=bs.aussenMess;
+  if(a&&typeof a==='object')dazu(!!(_fsBsKurz(a.t)||_fsBsKurz(a.rf)),a.geraet);
+  return {gemessen:gemessen,geraete:out};
+}
+function _fsBsUntersuchung(b){
+  const m=_fsBsMessGeraete(b);
+  return m.gemessen?'Sichtprüfung; orientierend gemessen'+(m.geraete.length?': '+m.geraete.join(', '):''):'Sichtprüfung';
 }
 /* ── F129: „Uhrzeit vor Ort“ für den Wetterdienst – getippt (kopf.wetterUhr) oder, solange nichts getippt ist, der früheste Beginn in den Wohnungen.
    Was getippt wurde und keine Uhrzeit ist, ergibt nichts (dann fragt der Wetterdienst-Knopf nach). ── */
@@ -20419,7 +20557,7 @@ function _fsBsHinweise(b){
   _fsBsWohnungen(b).forEach(w=>{
     const name=_fsBsWohnungName(w)||'Block',von=_fsBsUhrText(w.von),bis=_fsBsUhrText(w.bis);
     if(w.art!=='aussen'&&!_fsBsAnwesendText(w))dazu('anwesend',name+': niemand als anwesend eingetragen.');
-    if(!von&&!bis)dazu('uhrzeit',name+': die Uhrzeit fehlt.');
+    if(!von&&!bis){if(w.art!=='aussen')dazu('uhrzeit',name+': die Uhrzeit fehlt.');} /* F147: für „Außen“ kommt dieser Hinweis nicht mehr */
     else if(!von)dazu('uhrzeit',name+': der Beginn fehlt.');
     else if(!bis)dazu('uhrzeit',name+': das Ende fehlt.');
     const ww=_fsBsWoerterIn(w.bemerkung);
@@ -20687,8 +20825,46 @@ function _fsBnVervollstaendigen(b){
   _fsBnSignNorm(b); /* F142: nur wenn vorhanden */
   return b;
 }
-/* Die Blöcke dieses Formulars: Wohnungen, Keller und – seit F140 – Außenbereiche (typ 'aussen') */
-function _fsBnBloecke(b){return _fsBsWohnungen(b).filter(w=>w&&w.art!=='aussen');}
+/* Die Blöcke dieses Formulars: Wohnungen, Keller und – seit F140 – Außenbereiche (typ 'aussen').
+   F147: ein Außenbereich kann zu einer Wohnung oder einem Keller gehören (gehoertZu = deren id; das Feld gibt es nur, wenn es gewählt wurde).
+   Dann steht er in dieser Liste direkt hinter seinem Block – und damit überall: im Formular, im PDF, bei den Nummern der Stellen.
+   Gespeichert bleibt die Reihenfolge, wie sie ist. Ein Außenbereich ohne Angabe („allgemein“) bleibt an seinem Platz.
+   Ist nichts zugeordnet, ist die Liste dieselbe wie vorher. */
+function _fsBnBloecke(b){
+  const l=_fsBsWohnungen(b).filter(w=>w&&w.art!=='aussen');
+  if(!l.some(w=>_fsBnAussenZu(l,w)))return l;
+  const out=[];
+  l.forEach(w=>{
+    if(_fsBnAussenZu(l,w))return;
+    out.push(w);
+    l.forEach(a=>{if(_fsBnAussenZu(l,a)===w)out.push(a);});
+  });
+  return out;
+}
+/* F147: der Block (Wohnung oder Keller), zu dem ein Außenbereich gehört – sonst null („allgemein“; auch dann, wenn es den Block nicht mehr gibt) */
+function _fsBnAussenZu(l,w){
+  if(!w||w.typ!=='aussen')return null;
+  const id=_fsBsKurz(w.gehoertZu);if(!id)return null;
+  return (Array.isArray(l)?l:[]).find(x=>x&&x.id===id&&x.typ!=='aussen'&&x.art!=='aussen')||null;
+}
+function _fsBnAussenZuBlock(b,w){return _fsBnAussenZu(_fsBsWohnungen(b),w);}
+/* F147: die Überschrift eines Blocks – der Außenbereich mit seinem Zusatz („Gaube – zu Wohnung DG“) */
+function _fsBnBlockTitel(b,w){
+  const zu=_fsBnAussenZuBlock(b,w);
+  return _fsBnBlockName(w)+(zu?' – zu '+_fsBnBlockName(zu):'');
+}
+/* F147: eine neue Wohnung oder ein neuer Keller kommt VOR die Außenbereiche, die am Ende der Liste stehen – so bleibt „allgemein“ am Ende */
+function _fsBnBlockEinfuegen(b,e){
+  const l=b.bs.wohnungen;let i=l.length;
+  while(i>0&&l[i-1]&&l[i-1].typ==='aussen')i--;
+  l.splice(i,0,e);
+}
+/* F147: ein Außenbereich wird „allgemein“ (umgestellt, oder seine Wohnung wurde gelöscht) – er rückt ans Ende der Liste */
+function _fsBnAussenAnsEnde(b,w){
+  const l=b.bs.wohnungen,i=l.indexOf(w);
+  if(i<0||i===l.length-1)return;
+  l.splice(i,1);l.push(w);
+}
 /* Name des Blocks: Wohnung wie in der Besichtigung („Wohnung 2. OG links · WE 7“); Keller: eigener Name oder „Keller“ + Lage, dahinter das Abteil */
 function _fsBnBlockName(w){
   if(!w)return '';
@@ -20706,6 +20882,8 @@ function _fsBnStatusText(b){
   if(!ws.length)return 'noch keine Wohnung';
   return _fsBnNameAuto(b)+(ws.length>1?' + '+zahl(ws.slice(1)):''); /* F135: ohne eigenen Namen nennt sich das Protokoll nach dem ersten Block */
 }
+/* F147: der Titel im PDF – „Begehung – Anlass“, ohne Namen. Dieselbe Rechnung für das PDF und für die Zeile „Titel im PDF“ im Kasten „Auftrag und Objekt“. */
+function _fsBnTitelPdf(b){const a=_fsBsAnlassKurz(b&&b.kopf&&b.kopf.anlass);return FS_BN_TITEL+(a?' – '+a:'');}
 /* F135: der Name, den das Protokoll ohne eigenen Namen trägt – der erste Block und bei wem („Wohnung 2. OG links · Frau Muster“). Wird nie gespeichert. */
 function _fsBnNameAuto(b){
   const w=_fsBnBloecke(b)[0];
@@ -20781,6 +20959,7 @@ function _openBegehung(existingIdx){
     _fsBsTeilUnterschrift(ui,body); /* F142: die eigene Unterschrift mit Ort und Datum – der Kasten der Besichtigung, nur benutzt */
     if(fussPc)body.appendChild(fussPc);
   };
+  ui.inhalt=body; /* F147: damit das Formular zu einem neuen Block rollen kann */
   ui.neu=()=>{const sc=body.scrollTop;zeichnen();body.scrollTop=sc;};
   if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_fsBnVervollstaendigen(bericht);ui.neu();});
   zeichnen();
@@ -20795,10 +20974,11 @@ function _fsBnHilfe(bericht){
     ['Messgeräte','Im Kasten „Messgeräte“ tippst du an, was du dabeihast. Das Gerät merkt sich die Wahl für das nächste Protokoll.'],
     ['Wetter','Im Kasten „Ortstermin“ holt der Knopf „🌐 Wetterdienst“ beides in einem Zug: das Wetter zur Uhrzeit vor Ort und darunter die Tabelle mit Regen, stärkster Böe und Tiefstwert für den Tag und die 3 Tage davor – für den Tag, der bei „Wetter für den Tag“ steht. Das geht auch Tage später noch. Brauchst du die Tabelle nicht, nimmt „✕ Tabelle entfernen“ sie wieder heraus.'],
     ['Auf und zu','Tipp auf eine Überschrift klappt den Kasten auf oder zu. „⏶ alles zu“ räumt auf.'],
-    ['Raum für Raum','Im Block der Wohnung oder des Kellers legst du die Räume an (Knöpfe „＋ Bad“ …). Raum antippen, dann „＋ Stelle“: Wo, ein Stichwort, der Trotec-Wert, ein Foto. Die Zeile mit der Nummer bleibt beim Rollen oben stehen; „✓ Stelle ① fertig“ klappt die Stelle zu. Es ist immer nur ein Raum offen.'],
-    ['Was Zeit bis ins Büro hat','Unter den Stellen liegt zugeklappt „Raumklima und Wände“. Die Wände sind vorbelegt; Temperatur und Luftfeuchte kommen aus dem testo. Bei „gemessen um“ steht die Uhrzeit der Messung – sie steht im PDF vor den Werten.'],
+    ['Raum für Raum','Im Block der Wohnung oder des Kellers legst du die Räume an (Knöpfe „＋ Bad“ …). Raum antippen, dann „＋ Stelle“: Wo, ein Stichwort, der Trotec-Wert, ein Foto. Die Zeile mit der Nummer bleibt beim Rollen oben stehen; „✓ Stelle ① fertig“ klappt die Stelle zu. Es ist immer nur ein Raum offen. Am Ende des Raums stehen „📷 Foto vom Raum“, „✎ Raum umbenennen“ und „🗑 Raum löschen“.'],
+    ['Raumklima und Wände','Der Kasten steht im offenen Raum vor den Stellen. Temperatur und Luftfeuchte kommen aus dem testo – von Hand geht es auch. Bei „gemessen um“ steht die Uhrzeit der Messung – sie steht im PDF vor den Werten. Die Art der Wände trägst du selbst ein, nichts ist vorbelegt; je Wand geht auch ein Foto („📷 Foto zu W1“).'],
+    ['Welche Wand ist W1?',FS_BN_WAND_REGEL+' An den Knöpfen W1 bis W4 steht die Art der Wand, sobald du sie eingetragen hast.'],
     ['testo im Büro einlesen','Unter den Wohnungen steht „📥 testo einlesen (Büro)“. PAM holt die Messungen aus dem Drive-Ordner und schlägt Raum für Raum vor, wohin sie gehören: je Raum zuerst das Raumklima, dann die Stellen in ihrer Reihenfolge. Uhrzeiten vergleichen, umstellen, was nicht passt, dann „Übernehmen“. Eine falsch zugeordnete Messung löst du in der Stelle wieder.'],
-    ['Skizze','Im offenen Raum legt „＋ Skizze“ eine Skizze an: den Raum von oben, eine Wand von vorn oder die Decke von unten. Du zeichnest selbst mit Finger oder Stift; unter „① Stellen“ tippst du die Stellen des Raums als Nummern hinein. An der Stelle führt „✏ in Skizze einzeichnen“ direkt dorthin.'],
+    ['Skizze','Im offenen Raum legt „＋ Skizze“ eine Skizze an: den Raum von oben, eine Wand von vorn oder die Decke von unten. Du zeichnest selbst mit Finger oder Stift; unter „① Stellen“ tippst du die Stellen des Raums als Nummern hinein. An der Stelle führt „✏ in der Skizze markieren“ direkt dorthin. In „Raum – von oben“ stehen die vier Wände mit ihrer Art dabei, die Außenwand dick und blau.'],
     ['Stelle beschreiben','In der offenen Stelle tippst du den Zustand an (nass, feucht, trocken, optisch trocken) und was man sieht (mehrere möglich, „✎ anderes“ für ein eigenes Wort – höchstens 60 Zeichen). Außen stehen dort die Wörter für Bauteile, zum Beispiel beschädigt, undicht oder lose. „Nicht geprüft, weil …“ wird später ein Satz im PDF. „🔒 Zum Prüfen nötig“ ist nur für dich und kommt nie ins PDF.'],
     ['Umgebung abgehen','Unter den Räumen jeder Wohnung steht der Kasten „Umgebung abgehen“. PAM schlägt Zeilen vor, passend dazu, wo deine Stellen liegen. Je Zeile: ✓ ohne Auffälligkeit, ⚠ auffällig oder ∅ nicht geprüft. Was du nicht antippst, steht später nicht im PDF. Ist „darüber“ oder „darunter“ auffällig, fragt PAM, ob das eine andere Wohnung ist, und legt sie an.'],
     ['Bezug','In der offenen Stelle kannst du sagen, wie sie zu einer anderen Stelle liegt: „liegt über“, „liegt unter“ oder „liegt neben“ und dann die Stelle antippen.'],
@@ -20809,7 +20989,8 @@ function _fsBnHilfe(bericht){
     ['Wer war dabei','Im Fenster „✎ Personen“ wählst du, bei wem du warst. Der Haken „war dabei“ darunter sagt, ob die Person anwesend war; im PDF steht sie dann nur einmal, mit „(anwesend)“. Unter „Anwesend“ stehen die anderen.'],
     ['Alle Fotos','Der Kasten vor der Unterschrift zeigt alle Fotos des Protokolls. Ins PDF kommen nur Fotos mit grünem Haken.'],
     ['Zusammenfassung und Notizen','Ganz unten im Protokoll, einmal für alles. Beides ist freiwillig.'],
-    ['Außenbereich','Dach, Balkon, Gaube, Fassade oder Sockel legst du mit „＋ Außenbereich“ als eigenen Block an. Darin: Uhrzeit, „Selbst gemessen – außen“ und die Stellen – das „Wo“ ist außen ein freies Wort. Die Nummern laufen über Wohnungen und Außen durch; der Bezug geht auch von innen nach außen. „🔒 Erreichbarkeit“ ist nur für dich und kommt nie ins PDF.'],
+    ['Außenbereich','Dach, Balkon, Gaube, Fassade oder Sockel legst du mit „＋ Außenbereich“ als eigenen Block an. Bei „Gehört zu“ wählst du „allgemein“ oder eine Wohnung oder einen Keller des Protokolls: dann steht der Außenbereich im Formular und im PDF direkt unter diesem Block, mit dem Zusatz „– zu …“; „allgemein“ steht am Ende. Umstellen geht über „✎“ am Namen. Im Block: Uhrzeit, der Kasten „📏 Selbst gemessen – außen“ und die Stellen – das „Wo“ ist außen ein freies Wort. Die Nummern laufen über Wohnungen und Außen durch; der Bezug geht auch von innen nach außen. „🔒 Erreichbarkeit“ ist nur für dich und kommt nie ins PDF.'],
+    ['Skizze im Außenbereich','„＋ Skizze“ gibt es auch im Außenbereich: eine Wand außen von vorn oder die Dachfläche von oben, höchstens 4 je Außenbereich. Auf der Dachfläche rechnet „⬠ Umriss“ aus deinen Maßen Fläche und Umfang; beides steht auf dem Bild der Skizze. An der Stelle führt „✏ in der Skizze markieren“ dorthin.'],
     ['PDF','Am PC steht ganz am Ende des Formulars, unter „Unterschrift“, „📄 PDF erstellen“. Vorher zeigt ein Fenster, was noch auffällt – das sind nur Hinweise, das PDF entsteht auch so. Dort wählst du auch, ob Skizzen und Messreihen mit ins PDF sollen. „👁 Vorschau“ zeigt das PDF, ohne es abzulegen. Nicht im PDF stehen: die Notizen, „Zum Prüfen nötig“ und die Erreichbarkeit.'],
     ['Unterschrift','In jeder Wohnung und in jedem Keller steht unten „✍ Unterschrift“: wer dabei war, unterschreibt am Tablet – freiwillig. Die Unterschrift bestätigt die Teilnahme, nicht den Inhalt; danach bleibt alles änderbar. Ohne sie steht an der Stelle im PDF nichts. Deine eigene Unterschrift mit Ort und Datum setzt du einmal ganz unten im Kasten „Unterschrift“.']
   ];
@@ -20834,7 +21015,11 @@ function _fsBnTeilAuftrag(ui,body){
   inn.appendChild(ui.zeile('Auftrag vom',ui.eingabe(k,'auftragVom','TT.MM.JJJJ','auftragVom')));
   inn.appendChild(ui.zeile('Auftraggeber',ui.eingabe(k,'auftraggeber','Auftraggeber','auftraggeber')));
   inn.appendChild(ui.zeile('Objekt',ui.eingabe(k,'objektAdresse','Straße, Ort','objekt',()=>ui.kopfNeu())));
-  inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2)));
+  /* F147: die Zeile „Titel im PDF“ wie in der Besichtigung – sie folgt dem Anlass sofort */
+  const titelZeile=ui.klein('','data-fs-bn-titelzeile');
+  const titelNeu=()=>{titelZeile.textContent='Titel im PDF: „'+_fsBnTitelPdf(b)+'“ – ohne Namen.';};
+  inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
+  titelNeu();inn.appendChild(titelZeile);
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte','data-fs-bn-auskarte','',()=>{
     const n=_fsBnAusKarte(b,ui.karte(),true);
     if(n)scheduleSave();
@@ -20968,9 +21153,10 @@ function _fsBnBlockFenster(ui,vorhanden,vorgabe){
     const ok=ui.knopf(neuAnlage?(keller?'Keller anlegen':'Wohnung anlegen'):'Übernehmen','data-fs-bn-block-ok',ui.HAUPT+'flex:1 1 180px;min-height:var(--fsh44,44px);',()=>{
       if(!keller&&!_fsBsKurz(e.geschoss)&&!_fsBsKurz(e.nameFrei)&&!_fsBsKurz(e.nr)&&!_fsBsKurz(e.lage)){toast('Bitte ein Geschoss wählen oder einen eigenen Namen geben','error',4500);return;}
       e.von=_fsBsUhrText(e.von)||_fsBsKurz(e.von);
-      if(neuAnlage){b.bs.wohnungen.push(e);ui.auf['w:'+e.id]=true;}
+      if(neuAnlage){_fsBnBlockEinfuegen(b,e);ui.auf['w:'+e.id]=true;} /* F147: vor die Außenbereiche am Ende der Liste – „allgemein“ bleibt am Ende */
       else Object.keys(e).forEach(k=>{vorhanden[k]=e[k];});
       scheduleSave();zu();ui.neu();
+      if(neuAnlage)_fsBsZumBlock(ui,'data-fs-bn-block',e.id); /* F147: zum neuen Block rollen */
     });
     const ab=ui.knopf('Abbrechen','data-fs-bn-block-ab','min-height:var(--fsh44,44px);',()=>zu());
     const fuss=ui.reihe(ok,ab);fuss.style.marginTop='16px';
@@ -20979,8 +21165,10 @@ function _fsBnBlockFenster(ui,vorhanden,vorgabe){
 }
 function _fsBnBlockLoeschen(ui,w){
   const b=ui.bericht;
-  if(!_fsFrage('„'+_fsBnBlockName(w)+'“ wirklich löschen?',b))return false;
+  const dazu=_fsBnIstAussen(w)?[]:b.bs.wohnungen.filter(x=>x&&x.typ==='aussen'&&_fsBsKurz(x.gehoertZu)===w.id); /* F147: Außenbereiche, die zu diesem Block gehören */
+  if(!_fsFrage('„'+_fsBnBlockName(w)+'“ wirklich löschen?'+(dazu.length?'\n\n'+(dazu.length===1?'Der Außenbereich „'+_fsBnBlockName(dazu[0])+'“ bleibt und steht':dazu.length+' Außenbereiche bleiben und stehen')+' danach als „allgemein“ am Ende.':''),b))return false;
   b.bs.wohnungen=b.bs.wohnungen.filter(x=>x!==w);
+  dazu.forEach(x=>{delete x.gehoertZu;_fsBnAussenAnsEnde(b,x);}); /* F147: der Außenbereich bleibt und wird „allgemein“ */
   if(typeof _fsBnBezugAufraeumen==='function')_fsBnBezugAufraeumen(b); /* F145: wer auf eine Stelle dieses Blocks zeigte, zeigt sofort auf nichts mehr – vor dem Neuzeichnen */
   delete ui.auf['w:'+w.id];
   scheduleSave();ui.neu();
@@ -21021,9 +21209,9 @@ function _fsBnTeilBlock(ui,body,w){
   const v=uhr('von','von','📍 Ich bin jetzt hier','data-fs-bn-von-jetzt'),e=uhr('bis','bis','🏁 Fertig (Ende jetzt)','data-fs-bn-bis-jetzt');
   inn.appendChild(ui.reihe(v[1],e[1]));
   inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'von'),v[0],ui.el('span',ui.KLEIN,'bis'),e[0]));
-  const wer=[_fsBnHausText(w),_fsBsWerText(w)].filter(Boolean).join(' · '); /* F146: dieselben Worte wie im PDF */
-  const wz=ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,wer||'Noch niemand eingetragen.');wz.setAttribute('data-fs-bn-wer',w.id);
-  inn.appendChild(ui.reihe(wz,ui.knopf('✎ Personen','data-fs-bn-personen','',()=>_fsBnBlockFenster(ui,w))));
+  /* F146: dieselben Worte wie im PDF · F147: je Angabe eine Zeile in normaler Schrift (der Baustein der Besichtigung) */
+  const wr=ui.reihe(_fsBsWerTeil(ui,w,'data-fs-bn-wer',[['Haus / Eingang',_fsBnHausText(w)]]),ui.knopf('✎ Personen','data-fs-bn-personen','',()=>_fsBnBlockFenster(ui,w)));wr.style.alignItems='flex-start';
+  inn.appendChild(wr);
   _fsBnTeilRaeume(ui,inn,w);
   _fsBnTeilUmgebung(ui,inn,w); /* F138 */
   _fsBnTeilCheck(ui,inn,w);_fsBnTeilAngaben(ui,inn,w); /* F139 */
@@ -21170,17 +21358,30 @@ function _fsBnTeilWetterTage(ui,box){
    Begehungsprotokoll (darauf setzt später das Einlesen der testo-Messungen auf).
    Stelle {id, wo ('W1'…'W4'|'Boden'|'Decke'|''), hoehe (cm über dem Boden), text (Stichwort), digits (Trotec), zeit, datum, fotoRefs[]}.
    ⛔ Die Nummer einer Stelle wird nie gespeichert, immer gerechnet (_fsBnStellenAlle): Blöcke, darin Räume, darin Stellen – je in ihrer Reihenfolge.
-   Vor Ort: Raum antippen, „＋ Stelle“, Wo · Stichwort · Trotec-Wert · Foto. Raumklima und Wände liegen zugeklappt darunter (Büro).
+   Vor Ort: Raum antippen, „＋ Stelle“, Wo · Stichwort · Trotec-Wert · Foto. Der Kasten „Raumklima und Wände“ steht zugeklappt VOR den Stellen (F147).
    Seit F133 dazu (nur wenn vorhanden, kein Feld wird vorbelegt): Stelle.ts, luftT, luftRf, testo{…}; Raum.klimaTesto{…} – siehe Teil 5.
    Seit F136 dazu (nur wenn vorhanden): Raum.skizzen[], Stelle.skz – siehe „F136 (Stufe 2c)“.
    Seit F137 dazu (nur wenn vorhanden): Stelle.zustand, merk[], nichtGeprueft, noetig[] – siehe „F137 (Stufe 3a)“.
    Seit F138 dazu (nur wenn vorhanden): Block.umgebung[], Stelle.bezug – siehe „F138 (Stufe 3b)“.
    Seit F139 dazu (nur wenn vorhanden): Block.check{}, Block.angaben[], bs.bnFazit, bs.bnNotizen – siehe „F139 (Stufe 4)“.
-   Seit F140 dazu: der Außenbereich (Block mit typ 'aussen', genau ein Raum ohne Namen), Stelle.woFrei, Block.erreichbar – siehe „F140 (Stufe 5a)“. ── */
+   Seit F140 dazu: der Außenbereich (Block mit typ 'aussen', genau ein Raum ohne Namen), Stelle.woFrei, Block.erreichbar – siehe „F140 (Stufe 5a)“.
+   Seit F147: ein neuer Raum hat KEINE vorbelegte Wand-Art; Fotos hängen auch an einer Wand (waende[].fotoRefs) und am Raum (fotoRefs) –
+   die Felder gab es schon, jetzt werden sie benutzt. ── */
 const FS_BN_WO=['W1','W2','W3','W4','Boden','Decke'];
+/* F147: die Wand-Regel – ein Satz, überall derselbe (unter „Wo?“, im Kasten „Raumklima und Wände“, in der Hilfe). Die Skizze „Raum – von oben“
+   zeigt dasselbe: W1 unten, W2 links, W3 oben, W4 rechts. */
+const FS_BN_WAND_REGEL='W1 ist die Wand mit der Tür, durch die du hereinkommst. Von der Tür aus gesehen: W2 links, W3 gegenüber, W4 rechts.';
 const FS_BN_HOEHEN=['10','50','100'];
+/* F147: die vier Wände eines Raums – nur fehlende anlegen, OHNE eine Art vorzubelegen (die Vorbelegung des älteren Protokolls stimmte selten).
+   Was gespeichert ist, bleibt – auch eine früher vorbelegte Art. */
+function _fsBnWaendeVier(r){
+  if(!r)return r;
+  if(!Array.isArray(r.waende))r.waende=[];
+  ['W1','W2','W3','W4'].forEach(k=>{if(!r.waende.some(x=>x&&x.k===k))r.waende.push({k:k,art:'',fotoRefs:[]});});
+  return r;
+}
 function _fsBnRaumLeer(name){
-  const r=(typeof _fsBgRaumMitWaenden==='function')?_fsBgRaumMitWaenden(name):{name:String(name||''),t:'',rf:'',zeit:'',bedingung:'',waende:[],fotoRefs:[]};
+  const r=_fsBnWaendeVier({name:String(name||''),t:'',rf:'',zeit:'',bedingung:'',waende:[],fotoRefs:[]});
   r.id=_fsBsId('r');r.stellen=[];
   return r;
 }
@@ -21195,12 +21396,13 @@ function _fsBnRaumDaten(b){
   const liste=v=>Array.isArray(v)?v.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];
   _fsBnBloecke(b).forEach(w=>{
     w.raeume=liste(w.raeume);
+    if('gehoertZu' in w&&!(w.typ==='aussen'&&_fsBsKurz(w.gehoertZu)))delete w.gehoertZu; /* F147: „gehört zu“ gibt es nur am Außenbereich und nur, wenn es gewählt wurde */
     _fsBnAussenNorm(w); /* F140: der Außenbereich hat genau einen Raum */
     w.raeume.forEach(r=>{
       if(!_fsBsKurz(r.id))r.id=_fsBsId('r');
       ['name','t','rf','zeit','bedingung'].forEach(k=>{r[k]=_fsBsText(r[k]);});
       r.waende=liste(r.waende);
-      if(typeof _fsBgWaendeVier==='function')_fsBgWaendeVier(r);
+      _fsBnWaendeVier(r); /* F147: eine fehlende Wand kommt ohne Art dazu */
       if(!Array.isArray(r.fotoRefs))r.fotoRefs=[];
       r.stellen=liste(r.stellen);
       r.stellen.forEach(s=>{
@@ -21224,7 +21426,19 @@ function _fsBnRaumDaten(b){
   _fsBnSchlussNorm(b); /* F139 */
   return b;
 }
-function _fsBnRaeume(w){return (w&&Array.isArray(w.raeume))?w.raeume:[];}
+/* F147: Der eine Raum eines Außenbereichs kennt seinen Block nicht. Hier wird er ihm zugeordnet – nur im Arbeitsspeicher, gespeichert wird davon nichts.
+   Gebraucht für die Skizze im Außenbereich: sie heißt nach dem Außenbereich, und zur Wahl stehen dort „Wand außen“ und „Dachfläche“. */
+const FS_BN_AUSSEN_VON_RAUM=new WeakMap();
+function _fsBnRaeume(w){
+  const l=(w&&Array.isArray(w.raeume))?w.raeume:[];
+  if(l.length&&w.typ==='aussen'&&l[0]&&typeof l[0]==='object')FS_BN_AUSSEN_VON_RAUM.set(l[0],w);
+  return l;
+}
+/* Der Außenbereich zu einem Raum – null bei einem Raum in Wohnung oder Keller */
+function _fsBnRaumAussen(r){
+  const w=(r&&typeof r==='object')?FS_BN_AUSSEN_VON_RAUM.get(r):null;
+  return (w&&w.typ==='aussen'&&Array.isArray(w.raeume)&&w.raeume[0]===r)?w:null;
+}
 function _fsBnRaumStellen(r){return (r&&Array.isArray(r.stellen))?r.stellen:[];}
 /* Alle Stellen des Protokolls in ihrer Reihenfolge, je mit Raum, Block und laufender Nummer */
 function _fsBnStellenAlle(b){
@@ -21245,10 +21459,14 @@ function _fsBnStelleWo(s){
   const wo=_fsBsKurz(s&&s.wo),h=_fsBsKurz(s&&s.hoehe),mitH=h&&wo!=='Boden'&&wo!=='Decke';
   return [wo,mitH?h+(/^\d+([.,]\d+)?$/.test(h)?' cm':''):''].filter(Boolean).join(' · ');
 }
-/* Eine Zeile für die zugeklappte Stelle: „③ W1 · 50 cm · dunkler Fleck · 85 Digits · 📷 1 · 09:41“ */
+/* F147: Womit die Zeile einer Stelle beginnt – der Ort; ohne Ort der Text; ohne beides „neue Stelle“ (das Wort der Besichtigung) */
+function _fsBnStelleAnfang(s){return [_fsBnStelleWo(s),_fsBsKurz(s&&s.text)].filter(Boolean).join(' · ')||'neue Stelle';}
+/* F147: die Uhrzeit mit „Uhr“ dahinter */
+function _fsBnUhrWort(v){const z=_fsBsKurz(v);return !z?'':/Uhr/i.test(z)?z:z+' Uhr';}
+/* Eine Zeile für die zugeklappte Stelle: „③ W1 · 50 cm · dunkler Fleck · 85 Digits · 📷 1 · 09:41 Uhr“ */
 function _fsBnStelleZeile(b,s,nr){
   const fz=_fsBsFotosVon(b,s).length,d=_fsBsKurz(s.digits);
-  return [_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text),_fsBnStelleHilfenKurz(s),_fsBnBezugKurz(b,s),d?d+' Digits':'',_fsBnTestoStelleKurz(s),fz?'📷 '+fz:'',(s.skz&&s.skz.k)?'✏':'',_fsBsKurz(s.zeit)].filter(Boolean).join(' · ');
+  return [_fsBsKreis(nr)+' '+_fsBnStelleAnfang(s),_fsBnStelleHilfenKurz(s),_fsBnBezugKurz(b,s),d?d+' Digits':'',_fsBnTestoStelleKurz(s),fz?'📷 '+fz:'',(s.skz&&s.skz.k)?'✏':'',_fsBnUhrWort(s.zeit)].filter(Boolean).join(' · ');
 }
 function _fsBnKlimaText(r){const t=_fsBsKurz(r&&r.t),rf=_fsBsKurz(r&&r.rf);return [t?t+' °C':'',rf?rf+' %':''].filter(Boolean).join(' / ');}
 /* F146: fürs PDF mit der Uhrzeit der Messung davor – „08:46 Uhr · 21,7 °C / 45,7 %“. Ohne Werte nichts, auch keine Uhrzeit allein. */
@@ -21263,10 +21481,19 @@ function _fsBnTaupunktText(r){
   const tp=(typeof _fsTaupunkt==='function')?_fsTaupunkt(r.t,r.rf):null;
   return (tp===null||tp===undefined||!isFinite(tp))?'':_fsEins(tp)+' °C';
 }
+/* F147: Fotos an einer Wand oder am Raum – W1 … W4, dann der Raum. [{f, wand}]; wand '' = der Raum selbst. */
+function _fsBnRaumFotos(b,r){
+  const out=[],wl=(r&&Array.isArray(r.waende))?r.waende:[];
+  ['W1','W2','W3','W4'].forEach(k=>{const wd=wl.find(x=>x&&x.k===k);if(wd)_fsBsFotosVon(b,wd).forEach(f=>out.push({f:f,wand:k}));});
+  _fsBsFotosVon(b,r).forEach(f=>out.push({f:f,wand:''}));
+  return out;
+}
+/* F147: „Wohnzimmer, W1“ bzw. „Wohnzimmer“ – so heißt ein Foto an einer Wand oder am Raum (im PDF und bei „Alle Fotos“) */
+function _fsBnRaumFotoOrt(r,wand){return [_fsBsKurz(r&&r.name)||'Raum',_fsBsKurz(wand)].filter(Boolean).join(', ');}
 function _fsBnRaumZeile(b,r){
   const n=_fsBnRaumStellen(r).length;
-  const sz=_fsBnSkizzen(r).length;
-  return [n?n+(n===1?' Stelle':' Stellen'):'noch keine Stelle',sz?'✏ '+sz:'',_fsBnKlimaText(r)].filter(Boolean).join(' · ');
+  const sz=_fsBnSkizzen(r).length,fz=_fsBnRaumFotos(b,r).length;
+  return [n?n+(n===1?' Stelle':' Stellen'):'noch keine Stelle',sz?'✏ '+sz:'',fz?'📷 '+fz:'',_fsBnKlimaText(r)].filter(Boolean).join(' · ');
 }
 function _fsBnZaehlText(b,w){
   const rs=_fsBnRaeume(w),n=rs.reduce((a,r)=>a+_fsBnRaumStellen(r).length,0);
@@ -21314,6 +21541,7 @@ function _fsBnTeilRaum(ui,ziel,w,r){
   k.appendChild(kopf);ziel.appendChild(k);
   if(!auf)return;
   const inn=ui.el('div','padding:0 10px 10px;');k.appendChild(inn);
+  _fsBnTeilRaumBuero(ui,inn,w,r); /* F147: der Kasten steht VOR den Stellen – dieselbe Reihenfolge wie in der Besichtigung */
   const nrs=new Map();_fsBnStellenAlle(b).forEach(e=>nrs.set(e.s,e.nr));
   _fsBnRaumStellen(r).forEach(s=>_fsBnTeilStelle(ui,inn,w,r,s,nrs.get(s)||0));
   inn.appendChild(ui.knopf('＋ Stelle',['data-fs-bn-stelle-neu',r.id],ui.HAUPT+'display:block;width:100%;min-height:var(--fsh44,44px);font-size:var(--fs16,16px);margin-top:8px;',()=>{
@@ -21324,7 +21552,7 @@ function _fsBnTeilRaum(ui,ziel,w,r){
   /* F136: mehrere Stellen an einer Wand in einem Zug; darunter die Skizzen des Raums */
   inn.appendChild(ui.knopf('＋ Messreihe (eine Wand, mehrere Höhen)',['data-fs-bn-reihe-neu',r.id],'display:block;width:100%;min-height:var(--fsh44,44px);margin-top:8px;',()=>_fsBnMessreiheFenster(ui,w,r)));
   _fsBnTeilSkizzen(ui,inn,w,r);
-  _fsBnTeilRaumBuero(ui,inn,w,r);
+  _fsBnTeilRaumEnde(ui,inn,w,r); /* F147: Foto vom Raum, umbenennen, löschen */
 }
 /* Eine Stelle: zu = eine Zeile; auf = Wo · Höhe · Stichwort · Trotec-Wert · Foto. Es ist immer nur EINE Stelle offen. */
 function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
@@ -21354,7 +21582,8 @@ function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
     inn.appendChild(wf);inn.appendChild(grenze);
   }else{
   inn.appendChild(titel('Wo?'));
-  inn.appendChild(ui.wahl(s,'wo',FS_BN_WO,'bnWo'));
+  inn.appendChild(ui.wahl(s,'wo',FS_BN_WO.map(k=>{const a=_fsBnWandArt(r,k);return [k,a?k+' '+a:k];}),'bnWo')); /* F147: mit der Art der Wand, sobald sie eingetragen ist */
+  {const rg=ui.klein(FS_BN_WAND_REGEL,'data-fs-bn-wand-regel');rg.style.marginTop='6px';inn.appendChild(rg);}
   }
   if(!aussen&&s.wo!=='Boden'&&s.wo!=='Decke'){
     inn.appendChild(titel('Höhe über dem Boden'));
@@ -21372,10 +21601,10 @@ function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
   inn.appendChild(titel('Trotec – Digits'));
   const df=ui.eingabe(s,'digits','z. B. 85','bnDigits',zeileNeu);df.style.maxWidth='170px';df.setAttribute('inputmode','decimal');
   inn.appendChild(df);
-  inn.appendChild(ui.fotoLeiste(s,'Stelle '+nr+': '+[_fsBnBlockName(w),_fsBsKurz(r.name),_fsBnStelleWo(s)].filter(Boolean).join(', '),'📷 Foto zur Stelle'));
-  if(!aussen){ /* F136: die Stelle als Nummer in eine Skizze des Raums setzen – nicht im Außenbereich */
+  inn.appendChild(ui.fotoLeiste(s,'Stelle '+nr+': '+[_fsBnBlockName(w),_fsBsKurz(r.name),_fsBnStelleWo(s)].filter(Boolean).join(', '),'Foto zur Stelle')); /* F147: die Kamera setzt die Foto-Leiste selbst davor */
+  { /* F136: die Stelle als Nummer in eine Skizze setzen · F147: auch im Außenbereich (Wand außen, Dachfläche) */
     const hat=_fsBnSkizzeVonStelle(r,s);
-    const sk=ui.knopf(hat?'✏ Skizze „'+_fsBnSkizzeTitel(r,hat)+'“ ✓':'✏ in Skizze einzeichnen','data-fs-bn-inskizze','margin-top:8px;',()=>_fsBnSkizzeFuerStelle(ui,r,s));
+    const sk=ui.knopf(hat?'✏ Skizze „'+_fsBnSkizzeTitel(r,hat)+'“ ✓':'✏ in der Skizze markieren','data-fs-bn-inskizze','margin-top:8px;',()=>_fsBnSkizzeFuerStelle(ui,r,s));
     inn.appendChild(sk);
   }
   _fsBnTeilStellePruefen(ui,inn,s,titel); /* F137 */
@@ -21408,19 +21637,19 @@ function _fsBnTeilStelle(ui,ziel,w,r,s,nr){
   fuss.style.marginTop='12px';fuss.style.marginBottom='0';
   inn.appendChild(fuss);
 }
-/* Unter den Stellen, zugeklappt: was im Büro dazukommt – Raumklima, Art der Wände, Name des Raums */
+/* F147: Kasten „Raumklima und Wände“ – sieht aus wie die anderen Kästen (Rand, blaue Überschrift, Pfeil) und steht im Raum VOR den Stellen.
+   Zugeklappt steht dahinter das Raumklima; ohne Raumklima die eingetragenen Wände; ist beides leer: „noch nichts eingetragen“. */
+function _fsBnRaumBueroKurz(b,r){
+  const klima=_fsBnKlimaText(r);if(klima)return klima;
+  const wd=['W1','W2','W3','W4'].map(k=>{const a=_fsBnWandArt(r,k);return a?k+' '+a:'';}).filter(Boolean),fz=_fsBnRaumFotos(b,r).filter(x=>x.wand).length;
+  return wd.concat(fz?['📷 '+fz]:[]).join(' · ')||'noch nichts eingetragen';
+}
 function _fsBnTeilRaumBuero(ui,ziel,w,r){
-  const b=ui.bericht,key='rk:'+r.id,auf=ui.auf[key]===true;
-  const k=ui.el('div','margin:10px 0 0;border:2px dashed var(--border);border-radius:8px;');k.setAttribute('data-fs-bn-raum-buero',r.id);
-  const h=ui.el('button','display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:transparent;border:none;padding:6px 10px;cursor:pointer;font-family:inherit;color:var(--text2);min-height:var(--fsh44,44px);');
-  h.type='button';h.setAttribute('data-fs-bs-klapp',key);h.setAttribute('data-auf',auf?'1':'0');h.setAttribute('aria-expanded',auf?'true':'false');
-  h.append(ui.el('span','flex:0 0 auto;font-size:var(--fs13,13px);',auf?'▾':'▸'),ui.el('span','flex:0 0 auto;font-size:var(--fs13,13px);font-weight:700;','Raumklima und Wände'),
-    ui.el('span','flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'+ui.KLEIN,auf?'':(_fsBnKlimaText(r)||'fürs Büro')));
-  h.onclick=()=>{ui.auf[key]=!auf;ui.neu();};
-  k.appendChild(h);ziel.appendChild(k);
-  if(!auf)return;
-  const inn=ui.el('div','padding:0 10px 10px;');k.appendChild(inn);
-  inn.appendChild(ui.klein('Das hat Zeit bis ins Büro. Temperatur und Luftfeuchte kommen aus dem testo („📥 testo einlesen“ unter den Wohnungen) – von Hand geht es auch.'));
+  const b=ui.bericht,key='rk:'+r.id;
+  const ka=ui.kasten('Raumklima und Wände',key,_fsBnRaumBueroKurz(b,r));ka.k.style.margin='10px 0 0';ka.k.setAttribute('data-fs-bn-raum-buero',r.id);
+  ziel.appendChild(ka.k);
+  const inn=ka.inn;if(!inn)return;
+  inn.appendChild(ui.klein('Temperatur und Luftfeuchte kommen aus dem testo („📥 testo einlesen“ unter den Wohnungen) – von Hand geht es auch.'));
   if(r.klimaTesto){
     const kt=ui.klein('Raumklima aus der testo-Messung'+(r.klimaTesto.zeit?' '+_fsZeitText(r.klimaTesto.zeit):'')+'.','data-fs-bn-klima-testo');inn.appendChild(kt);
     inn.appendChild(ui.reihe(ui.knopf('✕ testo-Messung lösen','data-fs-bn-klima-loesen','color:var(--text2);font-weight:600;',()=>{
@@ -21436,15 +21665,33 @@ function _fsBnTeilRaumBuero(ui,ziel,w,r){
   inn.appendChild(ui.reihe(tf,rf,tp));
   {const ku=_fsBnKlimaUhr(ui,r,'bnKlimaZeit');inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'gemessen um'),ku[0],ku[1]));} /* F146: steht im PDF vor den Werten */
   inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:8px 0 4px;','Art der Wände'));
-  inn.appendChild(ui.klein('Vorbelegt: W1 Außenwand, W2 bis W4 Innenwand. Nur ändern, was abweicht.'));
+  inn.appendChild(ui.klein(FS_BN_WAND_REGEL,'data-fs-bn-wand-regel'));
   const arten=(typeof FS_BG_WANDARTEN!=='undefined')?FS_BG_WANDARTEN:['Außenwand','Innenwand'];
   const wg=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');
   (Array.isArray(r.waende)?r.waende:[]).filter(wd=>wd&&/^W[1-4]$/.test(String(wd.k||''))).forEach(wd=>{
-    const d=ui.el('div','flex:1 1 150px;min-width:0;');
-    d.append(ui.el('div',ui.KLEIN,wd.k),ui.liste(wd,'art',arten,'bnWand'+wd.k,()=>{}));
+    const d=ui.el('div','flex:1 1 150px;min-width:0;');d.setAttribute('data-fs-bn-wand',wd.k);
+    /* F147: nichts vorbelegt; „– wählen –“ leert die Art wieder. Nach der Wahl wird neu gezeichnet – die Knöpfe bei „Wo?“ und die Skizze zeigen die Art sofort */
+    d.append(ui.el('div',ui.KLEIN,wd.k),ui.liste(wd,'art',arten,'bnWand'+wd.k));
+    d.appendChild(ui.fotoLeiste(wd,[_fsBnBlockName(w),_fsBnRaumFotoOrt(r,wd.k)].filter(Boolean).join(', '),'Foto zu '+wd.k)); /* F147: Foto an der Wand */
     wg.appendChild(d);
   });
   inn.appendChild(wg);
+}
+/* F147: Was mit einem Raum verloren geht – für die Rückfrage vor dem Löschen. Die Fotos selbst bleiben im Protokoll. */
+function _fsBnRaumVerlust(b,r){
+  const n=_fsBnRaumStellen(r).length,sz=_fsBnSkizzen(r).length,fz=_fsBnRaumFotos(b,r).length,teile=[];
+  if(n)teile.push(n===1?'1 Stelle':n+' Stellen');
+  if(sz)teile.push(sz===1?'1 Skizze':sz+' Skizzen');
+  if(fz)teile.push('die Zuordnung von '+(fz===1?'1 Foto':fz+' Fotos')+' (Wand und Raum)');
+  if(!teile.length)return '';
+  const einzahl=teile.length===1&&(fz>0||n===1||sz===1); /* ein einziger Teil in der Einzahl: „1 Stelle“, „1 Skizze“ oder „die Zuordnung …“ */
+  return ' Dabei '+(einzahl?'geht ':'gehen ')+(teile.length>1?teile.slice(0,-1).join(', ')+' und '+teile[teile.length-1]:teile[0])+' verloren.'+(fz?' Die Fotos selbst bleiben im Protokoll.':'');
+}
+/* F147: Am Ende des Raums – „📷 Foto vom Raum“, darunter „✎ Raum umbenennen“ und „🗑 Raum löschen“ (wie „🗑 Wohnung löschen“ am Ende der Wohnung) */
+function _fsBnTeilRaumEnde(ui,ziel,w,r){
+  const b=ui.bericht,key='rk:'+r.id;
+  const box=ui.el('div','margin:12px 0 0;border-top:2px solid var(--border);padding-top:4px;');box.setAttribute('data-fs-bn-raum-ende',r.id);
+  box.appendChild(ui.fotoLeiste(r,[_fsBnBlockName(w),_fsBnRaumFotoOrt(r,'')].filter(Boolean).join(', '),'Foto vom Raum'));
   const fuss=ui.reihe(
     ui.knopf('✎ Raum umbenennen','data-fs-bn-raum-name','',()=>{
       const v=_fsEingabe('Name des Raums:',r.name,b);if(v===null)return;
@@ -21453,16 +21700,15 @@ function _fsBnTeilRaumBuero(ui,ziel,w,r){
       r.name=n;scheduleSave();ui.neu();
     }),
     ui.knopf('🗑 Raum löschen','data-fs-bn-raum-weg','color:var(--text2);font-weight:600;',()=>{
-      const n=_fsBnRaumStellen(r).length;
-      if(!_fsFrage('„'+(_fsBsKurz(r.name)||'Raum')+'“ wirklich löschen?'+(n?' Dabei '+(n===1?'geht 1 Stelle':'gehen '+n+' Stellen')+' verloren.':''),b))return;
+      if(!_fsFrage('„'+(_fsBsKurz(r.name)||'Raum')+'“ wirklich löschen?'+_fsBnRaumVerlust(b,r),b))return; /* F147: nennt Stellen, Skizzen und Fotos an Wand und Raum */
       w.raeume=_fsBnRaeume(w).filter(x=>x!==r);
       if(typeof _fsBnBezugAufraeumen==='function')_fsBnBezugAufraeumen(b); /* F145: wie beim Löschen einer Stelle – sofort, vor dem Neuzeichnen */
       if(ui.bnRaumAuf===r.id){ui.bnRaumAuf='';ui.bnStelleAuf='';}
       delete ui.auf[key];
       scheduleSave();ui.neu();
     }));
-  fuss.style.marginTop='12px';fuss.style.marginBottom='0';
-  inn.appendChild(fuss);
+  fuss.style.marginTop='10px';fuss.style.marginBottom='0';
+  box.appendChild(fuss);ziel.appendChild(box);
 }
 /* ── F133 (Stufe 2b): testo im Büro einlesen. Vor Ort wird nur die Stelle angelegt; die testo-Messungen kommen später aus dem Drive-Ordner dazu.
    Die testo-Datei kennt weder Raum noch Stelle – PAM schlägt deshalb nach der Reihenfolge am Ort vor: Raum für Raum, je Raum zuerst das
@@ -21483,7 +21729,7 @@ function _fsBnTestoZiele(b,fuerVorschlag){
     if(!r.klimaTesto&&(leer||!fuerVorschlag))out.push({key:'k:'+r.id,art:'klima',r:r,w:w,nr:0,text:_fsBnIstAussen(w)?'Außenluft '+_fsBnBlockName(w):'Raumklima '+_fsBnTestoRaumText(w,r)});
     _fsBnRaumStellen(r).forEach(s=>{
       nr++;
-      if(!s.testo)out.push({key:'s:'+s.id,art:'stelle',s:s,r:r,w:w,nr:nr,text:[_fsBsKreis(nr)+' '+_fsBnRaumText(w,r),_fsBnStelleWo(s)||'Ort offen',_fsBsKurz(s.text),_fsBsKurz(s.zeit)].filter(Boolean).join(' · ')});
+      if(!s.testo)out.push({key:'s:'+s.id,art:'stelle',s:s,r:r,w:w,nr:nr,text:[_fsBsKreis(nr)+' '+_fsBnRaumText(w,r),_fsBnStelleWo(s),_fsBsKurz(s.text),_fsBsKurz(s.zeit)].filter(Boolean).join(' · ')});
     });
   }));
   return out;
@@ -21730,10 +21976,11 @@ function _fsBnTestoFensterBauen(ui,st,inhalt,zu,neu){
 function _fsBnTeilTesto(ui,body){
   const b=ui.bericht;
   if(!_fsBnBloecke(b).some(w=>_fsBnRaeume(w).length))return;
-  const offen=_fsBnTestoZiele(b,false),st=offen.filter(z=>z.art==='stelle').length,kl=offen.filter(z=>z.art==='klima').length;
+  const offen=_fsBnTestoZiele(b,false),st=offen.filter(z=>z.art==='stelle').length,klima=offen.filter(z=>z.art==='klima');
+  const au=klima.filter(z=>_fsBnIstAussen(z.w)).length,kl=klima.length-au; /* F148: der Außenbereich bekommt die Außenluft und heißt auch so */
   const k=ui.el('div','margin:14px 14px 0;padding:10px 12px;border:2px dashed var(--border);border-radius:10px;');k.setAttribute('data-fs-bn-testo-kasten','1');
   k.appendChild(ui.el('div','font-size:var(--fs14,14px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');margin-bottom:4px;','Im Büro: testo-Messungen'));
-  k.appendChild(ui.klein(offen.length?('Noch ohne testo-Wert: '+[kl?kl+(kl===1?' Raum (Raumklima)':' Räume (Raumklima)'):'',st?st+(st===1?' Stelle':' Stellen'):''].filter(Boolean).join(' · ')+'. PAM holt die Messungen aus dem Drive-Ordner „'+FS_TESTO_ORDNER+'“ und schlägt Raum für Raum vor, wohin sie gehören.'):'Alle Räume und Stellen haben ihre testo-Werte.','data-fs-bn-testo-stand'));
+  k.appendChild(ui.klein(offen.length?('Noch ohne testo-Wert: '+[kl?kl+(kl===1?' Raum (Raumklima)':' Räume (Raumklima)'):'',au?au+(au===1?' Außenbereich (Außenluft)':' Außenbereiche (Außenluft)'):'',st?st+(st===1?' Stelle':' Stellen'):''].filter(Boolean).join(' · ')+'. PAM holt die Messungen aus dem Drive-Ordner „'+FS_TESTO_ORDNER+'“ und schlägt Raum für Raum vor, wohin sie gehören.'):'Alle Räume und Stellen haben ihre testo-Werte.','data-fs-bn-testo-stand'));
   if(offen.length)k.appendChild(ui.knopf('📥 testo einlesen (Büro)','data-fs-bn-testo','min-height:var(--fsh44,44px);',()=>_fsBnTestoFenster(ui)));
   body.appendChild(k);
 }
@@ -21745,20 +21992,35 @@ function _fsBnTeilTesto(ui,body){
    davor so viele Platzhalter, wie es Stellen vor diesem Raum gibt – sie zählen mit, werden aber nie angeboten. Gespeichert wird nur das Echte.
    Messreihe: mehrere Stellen an derselben Wand in einem Zug (eine je Höhe). Reihenfolge zum Messen: je Raum zuerst das Raumklima, dann die
    Stellen in ihrer Nummern-Reihenfolge – dieselbe Reihenfolge, nach der das testo-Einlesen vorschlägt.
-   ⛔ Benutzt die Bausteine des Zeichenfensters (_fsBgEinzeichnenZeigen, _fsAs…), ändert sie nie. ── */
+   ⛔ Benutzt die Bausteine des Zeichenfensters (_fsBgEinzeichnenZeigen, _fsAs…), ändert sie nie.
+   Seit F147 zeichnet die Begehung in „Raum – von oben“ die vier Wände selbst (_fsBnSkizzeWaendeZeichnen): Name mit Art, Außenwand dick und blau –
+   wie im älteren Begehungsprotokoll. Der Zeichner der Skizzen fragt dafür an EINER Stelle nach (_fsBnSkizzeWaende); alles andere bleibt bei ihm. ── */
 const FS_BN_SKIZZE_ARTEN=[['raum','Raum – von oben'],['iwand','Wand – von vorn'],['decke','Decke – von unten']];
+/* F147: Skizze im Außenbereich – die zwei Ansichten, die außen auch die Besichtigung hat (typ 'aussen', aussen 'wand' | 'dach').
+   Sie liegt im einen Raum des Außenbereichs und heißt nach dem Außenbereich. „⬠ Umriss“ mit Fläche und Umfang hat das Zeichenfenster nur auf der
+   Dachfläche; beides steht nur auf dem Bild der Skizze. Im Raum bleibt es bei Raum, Wand und Decke. */
+const FS_BN_SKIZZE_ARTEN_AUSSEN=[['wand','Wand außen – von vorn'],['dach','Dachfläche – von oben']];
+function _fsBnSkizzeArten(r){return _fsBnRaumAussen(r)?FS_BN_SKIZZE_ARTEN_AUSSEN:FS_BN_SKIZZE_ARTEN;}
+function _fsBnSkizzeIstAussen(sk){const a=sk&&sk.aussen;return a==='wand'||a==='dach';}
+/* Wonach eine Skizze heißt: nach ihrem Raum – im Außenbereich nach dem Außenbereich */
+function _fsBnSkizzeOrt(r){const w=_fsBnRaumAussen(r);return w?_fsBnBlockName(w):(_fsBsKurz(r&&r.name)||'Raum');}
 const FS_BN_SKIZZE_MAX=4;
 const FS_BN_WAENDE=['W1','W2','W3','W4'];
 const FS_BN_REIHE_MAX=8;
 function _fsBnSkizzen(r){return (r&&Array.isArray(r.skizzen))?r.skizzen:[];}
 function _fsBnSkizzeWas(sk){
   const a=sk&&sk.aussen,wd=_fsBsKurz(sk&&sk.wand);
-  return a==='iwand'?'Wand'+(wd?' '+wd:'')+' von vorn':a==='decke'?'Decke von unten':'von oben';
+  return a==='iwand'?'Wand'+(wd?' '+wd:'')+' von vorn':a==='decke'?'Decke von unten':a==='wand'?'Wand außen von vorn':a==='dach'?'Dachfläche von oben':'von oben';
 }
 /* „Bad – Wand W2 von vorn“; die zweite gleiche Skizze desselben Raums bekommt eine 2 */
 function _fsBnSkizzeTitel(r,sk){
   const was=_fsBnSkizzeWas(sk),gleiche=_fsBnSkizzen(r).filter(k=>k&&_fsBnSkizzeWas(k)===was),i=gleiche.indexOf(sk);
-  return (_fsBsKurz(r&&r.name)||'Raum')+' – '+was+(i>0?' '+(i+1):'');
+  return _fsBnSkizzeOrt(r)+' – '+was+(i>0?' '+(i+1):''); /* F147: im Außenbereich „Gaube – Dachfläche von oben“ */
+}
+/* F147: Der Name für das Bild und das Zeichenblatt – OHNE die Ansicht, denn die schreibt der Zeichner selbst dahinter („Bad – von oben“, „Bad, Wand W2 – von vorn“) */
+function _fsBnSkizzeName(r,sk){
+  const a=sk&&sk.aussen,wd=_fsBsKurz(sk&&sk.wand),was=_fsBnSkizzeWas(sk),i=_fsBnSkizzen(r).filter(k=>k&&_fsBnSkizzeWas(k)===was).indexOf(sk);
+  return _fsBnSkizzeOrt(r)+(a==='iwand'?', Wand'+(wd?' '+wd:''):a==='decke'?', Decke':a==='wand'?', Wand außen':a==='dach'?', Dachfläche':'')+(i>0?' ('+(i+1)+')':'');
 }
 /* Fehlendes ergänzen, nichts überschreiben. Die Skizze heißt immer nach ihrem Raum – auch nach dem Umbenennen. Ein Raum ohne Skizze bleibt, wie er ist. */
 function _fsBnSkizzenNorm(r){
@@ -21767,14 +22029,16 @@ function _fsBnSkizzenNorm(r){
     r.skizzen=(Array.isArray(r.skizzen)?r.skizzen:[]).filter(k=>k&&typeof k==='object'&&!Array.isArray(k)).slice(0,FS_BN_SKIZZE_MAX);
     r.skizzen.forEach(k=>{
       if(!_fsBsKurz(k.id))k.id=_fsBsId('k');
-      k.an=true;k.typ='innen';
-      if(!FS_BN_SKIZZE_ARTEN.some(a=>a[0]===k.aussen))k.aussen='raum';
+      k.an=true;
+      if(!FS_BN_SKIZZE_ARTEN.concat(FS_BN_SKIZZE_ARTEN_AUSSEN).some(a=>a[0]===k.aussen))k.aussen=_fsBnSkizzeArten(r)[0][0]; /* F147: eine gültige Ansicht bleibt immer, wie sie ist – auch „Wand außen“ und „Dachfläche“ */
+      k.typ=_fsBnSkizzeIstAussen(k)?'aussen':'innen';
       k.wand=(k.aussen==='iwand'&&FS_BN_WAENDE.indexOf(_fsBsText(k.wand))>=0)?k.wand:'';
       k.oben=_fsBsText(k.oben);
       if(!Array.isArray(k.striche))k.striche=[];
       if(!Array.isArray(k.stempel))k.stempel=[];
     });
-    r.skizzen.forEach(k=>{k.bereich=_fsBsKurz(r.name);k.name=_fsBnSkizzeTitel(r,k);});
+    {const aw=_fsBnRaumAussen(r),ort=aw?_fsBnBlockName(aw):_fsBsKurz(r.name); /* F147: im Außenbereich der Name des Außenbereichs */
+    r.skizzen.forEach(k=>{k.bereich=ort;k.name=_fsBnSkizzeName(r,k);});}
   }
   const ids=_fsBnSkizzen(r).map(k=>k.id);
   _fsBnRaumStellen(r).forEach(s=>{if('skz' in s&&!(s.skz&&typeof s.skz==='object'&&ids.indexOf(s.skz.k)>=0))s.skz=null;});
@@ -21784,8 +22048,8 @@ function _fsBnSkizzeNeu(r,art,wand){
   if(!r)return null;
   if(!Array.isArray(r.skizzen))r.skizzen=[];
   if(r.skizzen.length>=FS_BN_SKIZZE_MAX)return null;
-  const a=FS_BN_SKIZZE_ARTEN.some(x=>x[0]===art)?art:'raum';
-  const sk={id:_fsBsId('k'),an:true,typ:'innen',aussen:a,wand:(a==='iwand'&&FS_BN_WAENDE.indexOf(_fsBsText(wand))>=0)?wand:'',bereich:'',name:'',oben:'',striche:[],stempel:[]};
+  const arten=_fsBnSkizzeArten(r),a=arten.some(x=>x[0]===art)?art:arten[0][0]; /* F147: im Außenbereich „Wand außen“ oder „Dachfläche“ */
+  const sk={id:_fsBsId('k'),an:true,typ:(a==='wand'||a==='dach')?'aussen':'innen',aussen:a,wand:(a==='iwand'&&FS_BN_WAENDE.indexOf(_fsBsText(wand))>=0)?wand:'',bereich:'',name:'',oben:'',striche:[],stempel:[]};
   r.skizzen.push(sk);
   _fsBnSkizzenNorm(r);
   return sk;
@@ -21818,10 +22082,10 @@ function _fsBnSkizzeArtFuer(s){
    Legt das Zeichenfenster über „＋ neue Stelle“ eine Stelle an, wird daraus sofort eine echte Stelle dieses Raums (ihre Beschreibung = das Stichwort). */
 function _fsBnSkizzeVertreter(b,r,sk){
   _fsBnSkizzenNorm(r);
-  const raum=_fsBsText(sk&&sk.bereich),zu=new Map(),liste=[],platz=[];
+  const raum=_fsBsText(sk&&sk.bereich),zu=new Map(),liste=[],platz=[],typ=_fsBnSkizzeIstAussen(sk)?'aussen':'innen'; /* F147: das Zeichenfenster sucht die Stellen einer Skizze nach Art und Bereich */
   const mache=(s,v)=>{
     Object.keys(v).forEach(k=>{delete v[k];});
-    v.typ='innen';v.raum=raum;v.merkmale=['x'];v.text='';v.fotoRefs=[];
+    v.typ=typ;v.raum=raum;v.merkmale=['x'];v.text='';v.fotoRefs=[];
     Object.defineProperty(v,'bauteil',{configurable:true,enumerable:true,get:()=>_fsBnStelleWo(s),set:()=>{}});
     Object.defineProperty(v,'ort',{configurable:true,enumerable:true,get:()=>_fsBsText(s.text),set:x=>{s.text=_fsBsText(x);}});
     Object.defineProperty(v,'skz',{configurable:true,enumerable:true,get:()=>s.skz||null,set:x=>{s.skz=x||null;}});
@@ -21831,7 +22095,7 @@ function _fsBnSkizzeVertreter(b,r,sk){
   const fuellen=()=>{
     liste.length=0;
     const davor=_fsBnStellenVor(b,r);
-    for(let i=0;i<davor;i++)Array.prototype.push.call(liste,platz[i]||(platz[i]=Object.freeze({bnPlatz:true,typ:'innen',raum:raum,merkmale:['x'],text:'',fotoRefs:[]})));
+    for(let i=0;i<davor;i++)Array.prototype.push.call(liste,platz[i]||(platz[i]=Object.freeze({bnPlatz:true,typ:typ,raum:raum,merkmale:['x'],text:'',fotoRefs:[]})));
     _fsBnRaumStellen(r).forEach(s=>{Array.prototype.push.call(liste,zu.get(s)||mache(s,{}));});
   };
   /* Die Platzhalter zählen mit (die Nummer wird durch Abzählen der Liste bestimmt), stehen aber in keiner Auswahl (die läuft über filter) */
@@ -21847,7 +22111,58 @@ function _fsBnSkizzeVertreter(b,r,sk){
     return liste.length;
   }});
   fuellen();
-  return {bericht:{schlank:true,id:b.id,vbStellen:liste,aussenSkizzen:_fsBnSkizzen(r),fotos:b.fotos,kopf:b.kopf,zeigeInnen:true,zeigeAussen:true},fuer:s=>zu.get(s)||null};
+  const vb={schlank:true,id:b.id,vbStellen:liste,aussenSkizzen:_fsBnSkizzen(r),fotos:b.fotos,kopf:b.kopf,zeigeInnen:true,zeigeAussen:true};
+  Object.defineProperty(vb,'bnRaum',{configurable:true,enumerable:false,writable:true,value:r}); /* F147: der Raum zur Skizze – daraus liest der Zeichner die Art der Wände. Nicht aufzählbar: es wird nie gespeichert und nie mitgezählt */
+  return {bericht:vb,fuer:s=>zu.get(s)||null};
+}
+/* F147: Die Art der vier Wände für die Skizze „Raum – von oben“ – {W1:'Innenwand', W2:'', …}. null für jede andere Skizze und für jedes andere
+   Formular (dort gibt es kein bnRaum): dann zeichnet der Zeichner der Skizzen wie bisher.
+   Die Skizze wird an ihrer Nummer erkannt, nicht am Objekt: das Zeichenfenster zeichnet seine Unterlage mit einer Kopie der Skizze. */
+function _fsBnSkizzeWaende(b,sk){
+  const r=b&&b.bnRaum,id=_fsBsKurz(sk&&sk.id);
+  if(!r||!sk||sk.aussen!=='raum'||!_fsBnSkizzen(r).some(k=>k===sk||(!!id&&!!k&&k.id===id)))return null;
+  const out={};FS_BN_WAENDE.forEach(k=>{out[k]=_fsBnWandArt(r,k);});
+  return out;
+}
+/* F147: die vier Wände zeichnen und beschriften. Lage wie an den Rändern bisher: W1 unten (die Wand mit der Tür), W2 links, W3 oben, W4 rechts.
+   Außenwand dick und blau, jede andere Wand grau. Oben und unten steht die Beschriftung waagerecht, an den Seiten hochkant – der Rand des
+   Zeichenblatts ist dort zu schmal für „W2 Treppenhauswand“. BL = das Blatt {x0, y0, w, h}. */
+function _fsBnSkizzeWaendeZeichnen(g,arten,BL){
+  const x0=BL.x0,y0=BL.y0,w=BL.w,h=BL.h,art=k=>_fsBsKurz(arten&&arten[k]),aussen=k=>/au(ß|ss)en/i.test(art(k));
+  const seite={W1:[x0,y0+h,x0+w,y0+h],W2:[x0,y0,x0,y0+h],W3:[x0,y0,x0+w,y0],W4:[x0+w,y0,x0+w,y0+h]};
+  g.lineCap='square';
+  [false,true].forEach(dick=>FS_BN_WAENDE.forEach(k=>{ /* erst die grauen, dann die blauen – an den Ecken liegt die Außenwand obenauf */
+    if(aussen(k)!==dick)return;
+    const s=seite[k];
+    g.strokeStyle=dick?'#1f5f8b':'#555555';g.lineWidth=dick?18:10;
+    g.beginPath();g.moveTo(s[0],s[1]);g.lineTo(s[2],s[3]);g.stroke();
+  }));
+  const text=k=>k+(art(k)?' '+_fsBgSkizzeKuerzen(art(k),28):'');
+  g.textBaseline='middle';g.fillStyle='#1c1c1e';g.font='bold 24px sans-serif';g.textAlign='center';
+  g.fillText(text('W3'),x0+w/2,y0-30);
+  g.fillText(text('W1'),x0+w/2,y0+h+32);
+  const hochkant=(k,x,winkel)=>{
+    if(typeof g.save==='function'&&typeof g.translate==='function'&&typeof g.rotate==='function'&&typeof g.restore==='function'){
+      g.save();g.translate(x,y0+h/2);g.rotate(winkel);g.fillText(text(k),0,0);g.restore();
+    }else{ /* ein Zeichenbereich ohne Drehen: Name und Art untereinander, die Art gekürzt */
+      const links=x<x0;g.textAlign=links?'right':'left';
+      g.fillText(k,links?x0-16:x0+w+16,y0+h/2-(art(k)?14:0));
+      if(art(k)){g.font='18px sans-serif';g.fillText(_fsBgSkizzeKuerzen(art(k),10),links?x0-16:x0+w+16,y0+h/2+14);g.font='bold 24px sans-serif';}
+      g.textAlign='center';
+    }
+  };
+  hochkant('W2',x0-34,-Math.PI/2);hochkant('W4',x0+w+34,Math.PI/2);
+  g.strokeStyle='#222222';g.lineWidth=6; /* zurück auf den Stand, den der Zeichner danach erwartet */
+}
+/* F147: das kleine Bild einer Skizze merkt sich der Zeichner. Ändert sich die Art einer Wand, muss es neu entstehen – das merkt er selbst nicht. */
+const FS_BN_SKIZZE_WAND_MERK=new WeakMap();
+function _fsBnSkizzeWandFrisch(r,sk){
+  try{
+    const sig=(sk&&sk.aussen==='raum')?FS_BN_WAENDE.map(k=>_fsBnWandArt(r,k)).join('|'):'';
+    if(FS_BN_SKIZZE_WAND_MERK.get(sk)===sig)return;
+    if(FS_BN_SKIZZE_WAND_MERK.has(sk)&&typeof _fsAsMiniMerk!=='undefined'&&_fsAsMiniMerk&&typeof _fsAsMiniMerk.delete==='function')_fsAsMiniMerk.delete(sk);
+    FS_BN_SKIZZE_WAND_MERK.set(sk,sig);
+  }catch(e){}
 }
 function _fsBnSkizzeOeffnen(ui,r,sk,s){
   const b=ui.bericht;
@@ -21855,26 +22170,26 @@ function _fsBnSkizzeOeffnen(ui,r,sk,s){
   sk.an=true;
   try{
     const v=_fsBnSkizzeVertreter(b,r,sk),ziel=s?v.fuer(s):null;
-    _fsBgEinzeichnenZeigen(v.bericht,_fsAsPseudoRaum(sk),()=>{scheduleSave();ui.neu();},ziel?{stelle:ziel}:undefined);
+    _fsBgEinzeichnenZeigen(v.bericht,{name:_fsBnSkizzeTitel(r,sk),skizze:sk},()=>{scheduleSave();ui.neu();},ziel?{stelle:ziel}:undefined); /* F147: die Kopfzeile des Fensters nennt weiter den ganzen Titel */
   }catch(e){console.warn('[Begehung] Skizze öffnen:',e);toast('Die Skizze ließ sich nicht öffnen','error',4500);return false;}
   return true;
 }
 /* Fenster „＋ Skizze“: die Ansicht (bei „Wand von vorn“ dazu die Wand) – danach geht gleich das Zeichenfenster auf */
 function _fsBnSkizzeFenster(ui,r,vorgabe,danach){
-  const b=ui.bericht,e={art:_fsBsText(vorgabe&&vorgabe.art),wand:_fsBsText(vorgabe&&vorgabe.wand)};
-  return _fsBsFenster(b,'＋ Skizze – '+(_fsBsKurz(r.name)||'Raum'),(inhalt,zu,neu)=>{
+  const b=ui.bericht,e={art:_fsBsText(vorgabe&&vorgabe.art),wand:_fsBsText(vorgabe&&vorgabe.wand)},aussen=!!_fsBnRaumAussen(r); /* F147 */
+  return _fsBsFenster(b,'＋ Skizze – '+_fsBnSkizzeOrt(r),(inhalt,zu,neu)=>{
     const titel=x=>ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:12px 0 6px;color:var(--fs-hfa,'+FS_FARBE+');',x);
     inhalt.appendChild(titel('Was willst du zeichnen?'));
-    inhalt.appendChild(ui.wahl(e,'art',FS_BN_SKIZZE_ARTEN,'bnSkizzeArt',neu));
+    inhalt.appendChild(ui.wahl(e,'art',_fsBnSkizzeArten(r),'bnSkizzeArt',neu));
     if(e.art==='iwand'){
       inhalt.appendChild(titel('Welche Wand? (darf offen bleiben)'));
       inhalt.appendChild(ui.wahl(e,'wand',FS_BN_WAENDE,'bnSkizzeWand',neu));
     }
-    inhalt.appendChild(ui.klein('Nicht maßstäblich. Du zeichnest selbst mit Finger oder Stift, setzt Stempel (Fenster, Tür …) und tippst die Stellen des Raums als Nummern hinein. PAM zeichnet nichts von selbst.'));
+    inhalt.appendChild(ui.klein(aussen?'Nicht maßstäblich. Du zeichnest selbst mit Finger oder Stift, setzt Stempel (Fenster, Dachfenster, Schornstein …) und tippst die Stellen des Außenbereichs als Nummern hinein. Auf der Dachfläche rechnet „⬠ Umriss“ aus deinen Maßen Fläche und Umfang. PAM zeichnet nichts von selbst.':'Nicht maßstäblich. Du zeichnest selbst mit Finger oder Stift, setzt Stempel (Fenster, Tür …) und tippst die Stellen des Raums als Nummern hinein. PAM zeichnet nichts von selbst.'));
     const ok=ui.knopf('Skizze anlegen und zeichnen','data-fs-bn-skizze-ok',ui.HAUPT+'flex:1 1 200px;min-height:var(--fsh44,44px);',()=>{
       if(!_fsBsKurz(e.art)){toast('Bitte antippen, was du zeichnen willst','error',4000);return;}
       const sk=_fsBnSkizzeNeu(r,e.art,e.art==='iwand'?e.wand:'');
-      if(!sk){toast('Mehr als '+FS_BN_SKIZZE_MAX+' Skizzen gehen in einem Raum nicht','error',5000);return;}
+      if(!sk){toast('Mehr als '+FS_BN_SKIZZE_MAX+' Skizzen gehen in einem '+(aussen?'Außenbereich':'Raum')+' nicht','error',5000);return;}
       scheduleSave();zu();ui.neu();
       if(typeof danach==='function')danach(sk);else _fsBnSkizzeOeffnen(ui,r,sk,null);
     });
@@ -21883,11 +22198,11 @@ function _fsBnSkizzeFenster(ui,r,vorgabe,danach){
     inhalt.appendChild(fuss);
   },{name:'bnskizze'});
 }
-/* Knopf „✏ in Skizze einzeichnen“ an der Stelle: steht sie schon in einer Skizze, geht die auf; sonst die eine des Raums, die Auswahl oder „＋ Skizze“ */
+/* Knopf „✏ in der Skizze markieren“ an der Stelle: steht sie schon in einer Skizze, geht die auf; sonst die eine des Raums, die Auswahl oder „＋ Skizze“ */
 function _fsBnSkizzeFuerStelle(ui,r,s){
   const b=ui.bericht,hat=_fsBnSkizzeVonStelle(r,s);
   if(hat)return _fsBnSkizzeOeffnen(ui,r,hat,s);
-  const alle=_fsBnSkizzen(r),neuFenster=()=>_fsBnSkizzeFenster(ui,r,_fsBnSkizzeArtFuer(s),sk=>_fsBnSkizzeOeffnen(ui,r,sk,s));
+  const alle=_fsBnSkizzen(r),neuFenster=()=>_fsBnSkizzeFenster(ui,r,_fsBnRaumAussen(r)?null:_fsBnSkizzeArtFuer(s),sk=>_fsBnSkizzeOeffnen(ui,r,sk,s)); /* F147: außen ohne Vorschlag */
   if(!alle.length)return neuFenster();
   if(alle.length===1)return _fsBnSkizzeOeffnen(ui,r,alle[0],s);
   return _fsBsFenster(b,'In welche Skizze?',(inhalt,zu)=>{
@@ -21903,6 +22218,7 @@ function _fsBnTeilSkizzen(ui,inn,w,r){
   l.forEach(sk=>{
     const titel=_fsBnSkizzeTitel(r,sk),n=_fsBnSkizzeStellen(r,sk).length,auf=()=>_fsBnSkizzeOeffnen(ui,r,sk,null);
     let url=null;
+    _fsBnSkizzeWandFrisch(r,sk); /* F147 */
     try{url=(typeof _fsAsMini==='function')?_fsAsMini(_fsBnSkizzeVertreter(b,r,sk).bericht,sk):null;}catch(e){url=null;}
     const z=ui.el('div','display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px;');z.setAttribute('data-fs-bn-skizze',sk.id);
     if(url){const im=ui.el('img','width:132px;height:auto;border:1px solid var(--border);border-radius:6px;background:#fff;flex-shrink:0;cursor:pointer;');im.src=url;im.alt='Skizze '+titel;im.onclick=auf;z.appendChild(im);}
@@ -21917,7 +22233,7 @@ function _fsBnTeilSkizzen(ui,inn,w,r){
     box.appendChild(z);
   });
   if(l.length<FS_BN_SKIZZE_MAX)box.appendChild(ui.knopf('＋ Skizze',['data-fs-bn-skizze-neu',r.id],'',()=>_fsBnSkizzeFenster(ui,r,null)));
-  else box.appendChild(ui.klein('Mehr als '+FS_BN_SKIZZE_MAX+' Skizzen gehen in einem Raum nicht.'));
+  else box.appendChild(ui.klein('Mehr als '+FS_BN_SKIZZE_MAX+' Skizzen gehen in einem '+(_fsBnRaumAussen(r)?'Außenbereich':'Raum')+' nicht.'));
   inn.appendChild(box);
 }
 /* ── Messreihe: mehrere Stellen an derselben Wand in einem Zug – eine je Höhe, von unten nach oben ── */
@@ -21993,7 +22309,7 @@ function _fsBnMessfolge(b){
     out.push({art:'klima',w:w,r:r,schritt:++schritt,nr:0,fertig:!!r.klimaTesto||(_fsBsKurz(r.t)!==''&&_fsBsKurz(r.rf)!==''),text:_fsBnIstAussen(w)?'Außenluft – Temperatur und Luftfeuchte':'Raumklima – Luft in der Raummitte'});
     _fsBnRaumStellen(r).forEach(s=>{
       nr++;
-      out.push({art:'stelle',w:w,r:r,s:s,schritt:++schritt,nr:nr,fertig:!!s.testo||_fsBsKurz(s.ts)!=='',text:[_fsBsKreis(nr)+' '+(_fsBnStelleWo(s)||'Ort offen'),_fsBsKurz(s.text)].filter(Boolean).join(' · ')});
+      out.push({art:'stelle',w:w,r:r,s:s,schritt:++schritt,nr:nr,fertig:!!s.testo||_fsBsKurz(s.ts)!=='',text:_fsBsKreis(nr)+' '+_fsBnStelleAnfang(s)});
     });
   }));
   return out;
@@ -22496,7 +22812,9 @@ function _fsBnTeilSchluss(ui,body){
    Stelle außen dazu: woFrei (freies Wort statt W1…W4) – nur wenn getippt.
    erreichbar{mit[], zufahrt[], hindernis[], vorbereitung[], traufe} = „🔒 Erreichbarkeit“ – nur für den eigenen Gebrauch, kommt NIE ins PDF;
    entsteht erst beim Antippen. Die Liste dazu (FS_BS_ERREICHBAR) kommt aus der Besichtigung – ⛔ nur BENUTZT, nie verändert.
-   Im Außen-Block gibt es keine Räume, keine Checkliste, keine Angaben der Nutzer, keine „Umgebung“ und keine Skizze. ── */
+   Im Außen-Block gibt es keine Räume, keine Checkliste, keine Angaben der Nutzer und keine „Umgebung“.
+   Seit F147: gehoertZu (id der Wohnung oder des Kellers, zu dem der Außenbereich gehört – nur wenn gewählt; ohne = „allgemein“) und eine eigene
+   Skizze (Wand außen von vorn, Dachfläche von oben) im einen Raum des Blocks. ── */
 const FS_BN_AUSSEN_ARTEN=['Steildach','Flachdach','Terrasse/Balkon','Gaube','Fassade','Sockel'];
 function _fsBnIstAussen(w){return !!w&&w.typ==='aussen';}
 function _fsBnAussenName(w){return w?(_fsBsKurz(w.nameFrei)||_fsBnWort(w.aussenArt)||'Außenbereich'):'';}
@@ -22505,7 +22823,7 @@ function _fsBnAussenRaum(w){
   if(!w)return null;
   if(!Array.isArray(w.raeume))w.raeume=[];
   if(!w.raeume.length)w.raeume.push(_fsBnRaumLeer(''));
-  return w.raeume[0];
+  return _fsBnRaeume(w)[0]; /* F147: dabei merkt sich der Raum, zu welchem Außenbereich er gehört */
 }
 /* Wie ein Raum in Listen heißt: innen der Raum, außen der Außenbereich */
 function _fsBnRaumText(w,r){return _fsBnIstAussen(w)?_fsBnBlockName(w):(_fsBsKurz(r&&r.name)||'Raum');}
@@ -22559,6 +22877,9 @@ function _fsBnAussenFenster(ui,vorhanden){
   const b=ui.bericht,neuAnlage=!vorhanden;
   const e=neuAnlage?_fsBsWohnungLeer('wohnung'):{aussenArt:_fsBnWort(vorhanden.aussenArt),nameFrei:_fsBsKurz(vorhanden.nameFrei)};
   if(neuAnlage){e.typ='aussen';e.aussenArt='';e.raeume=[_fsBnRaumLeer('')];}
+  /* F147: „Gehört zu“ – allgemein oder eine Wohnung / ein Keller dieses Protokolls. Im Block steht das Feld nur, wenn etwas gewählt ist */
+  const vorherZu=neuAnlage?null:_fsBnAussenZuBlock(b,vorhanden),wahl={zu:vorherZu?vorherZu.id:''};
+  const zuListe=()=>_fsBnBloecke(b).filter(x=>!_fsBnIstAussen(x)),zuBlock=()=>zuListe().find(x=>x.id===wahl.zu)||null;
   return _fsBsFenster(b,neuAnlage?'＋ Außenbereich anlegen':'✎ Außenbereich ändern',(inhalt,zu,neu)=>{
     const titel=x=>ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:12px 0 6px;color:var(--fs-hfa,'+FS_FARBE+');',x);
     const wahlK=(text,wert,an,fn)=>{const x=ui.knopf(text,['data-wert',wert],'border-radius:20px;'+(an?ui.HAUPT:''),fn);x.setAttribute('data-an',an?'1':'0');return x;};
@@ -22571,17 +22892,29 @@ function _fsBnAussenFenster(ui,vorhanden){
       e.aussenArt=x;neu();
     }));
     inhalt.appendChild(aw);
+    inhalt.appendChild(titel('Gehört zu:'));
+    const zw=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;');zw.setAttribute('data-fs-bs-wahl','bnAussenZu');
+    const zb=zuBlock();
+    zw.appendChild(wahlK('allgemein','',!zb,()=>{wahl.zu='';neu();}));
+    zuListe().forEach(x=>zw.appendChild(wahlK(_fsBnBlockName(x),x.id,zb===x,()=>{wahl.zu=x.id;neu();})));
+    inhalt.appendChild(zw);
+    inhalt.appendChild(ui.klein(zuListe().length?'Mit einer Wohnung oder einem Keller steht der Außenbereich im Formular und im PDF direkt darunter, mit dem Zusatz „– zu …“. „allgemein“ steht am Ende.':'Noch keine Wohnung und kein Keller angelegt – der Außenbereich ist „allgemein“. Umstellen geht später über „✎“ am Namen.','data-fs-bn-aussen-zu-hinweis'));
     inhalt.appendChild(titel('Eigener Name'));
-    const nameEl=ui.el('div','font-size:var(--fs14,14px);font-weight:600;margin:8px 0 6px;','Name: '+_fsBnAussenName(e));nameEl.setAttribute('data-fs-bn-name-vorschau','1');
-    inhalt.appendChild(ui.eingabe(e,'nameFrei','z. B. Balkon 2. OG links','bnAussenName',()=>{nameEl.textContent='Name: '+_fsBnAussenName(e);}));
+    const nameText=()=>'Name: '+_fsBnAussenName(e)+(zb?' – zu '+_fsBnBlockName(zb):'');
+    const nameEl=ui.el('div','font-size:var(--fs14,14px);font-weight:600;margin:8px 0 6px;',nameText());nameEl.setAttribute('data-fs-bn-name-vorschau','1');
+    inhalt.appendChild(ui.eingabe(e,'nameFrei','z. B. Balkon 2. OG links','bnAussenName',()=>{nameEl.textContent=nameText();}));
     inhalt.appendChild(nameEl);
     inhalt.appendChild(ui.klein('Ohne eigenen Namen heißt der Block wie seine Art.'));
     const ok=ui.knopf(neuAnlage?'Außenbereich anlegen':'Übernehmen','data-fs-bn-aussen-ok',ui.HAUPT+'flex:1 1 180px;min-height:var(--fsh44,44px);',()=>{
       if(!_fsBnWort(e.aussenArt)&&!_fsBsKurz(e.nameFrei)){toast('Bitte eine Art wählen oder einen Namen geben','error',4500);return;}
       e.nameFrei=_fsBsKurz(e.nameFrei).slice(0,60);
+      const zuNeu=zuBlock(),ziel=neuAnlage?e:vorhanden,umgestellt=neuAnlage||zuNeu!==vorherZu;
       if(neuAnlage){b.bs.wohnungen.push(e);ui.auf['w:'+e.id]=true;}
       else{vorhanden.aussenArt=_fsBnWort(e.aussenArt);vorhanden.nameFrei=e.nameFrei;}
+      if(zuNeu)ziel.gehoertZu=zuNeu.id;
+      else{const war='gehoertZu' in ziel;delete ziel.gehoertZu;if(war&&!neuAnlage)_fsBnAussenAnsEnde(b,ziel);} /* F147: „allgemein“ steht am Ende */
       scheduleSave();zu();ui.neu();
+      if(umgestellt)_fsBsZumBlock(ui,'data-fs-bn-block',ziel.id); /* F147: zum neuen oder umgestellten Block rollen */
     });
     const ab=ui.knopf('Abbrechen','data-fs-bn-aussen-ab','min-height:var(--fsh44,44px);',()=>zu());
     const fuss=ui.reihe(ok,ab);fuss.style.marginTop='16px';
@@ -22594,8 +22927,8 @@ function _fsBnTeilAussen(ui,body,w){
   const k=ui.el('div','margin:14px 14px 0;border:2px solid '+FS_FARBE+';border-radius:10px;background:var(--fs-karte,var(--bg2));');k.setAttribute('data-fs-bn-block',w.id);k.setAttribute('data-typ','aussen');
   const kopf=ui.el('div','display:flex;align-items:stretch;gap:4px;padding:4px 6px;');
   const KOPFK='background:transparent;border:none;cursor:pointer;font-family:inherit;color:var(--text);min-height:var(--fsh44,44px);padding:4px 6px;text-align:left;';
-  const klapp=ui.el('button',KOPFK+'flex:0 0 auto;font-size:var(--fs15,15px);',(auf?'▾ ':'▸ ')+'🏗');klapp.type='button';klapp.setAttribute('data-fs-bs-klapp',key);klapp.setAttribute('data-auf',auf?'1':'0');klapp.setAttribute('aria-label',(auf?'zuklappen: ':'aufklappen: ')+_fsBnBlockName(w));
-  const name=ui.el('button',KOPFK+'flex:0 1 auto;min-width:0;font-size:var(--fs15,15px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');','✎ '+_fsBnBlockName(w));name.type='button';name.setAttribute('data-fs-bn-name',w.id);
+  const klapp=ui.el('button',KOPFK+'flex:0 0 auto;font-size:var(--fs15,15px);',(auf?'▾ ':'▸ ')+'Außen');klapp.type='button';klapp.setAttribute('data-fs-bs-klapp',key);klapp.setAttribute('data-auf',auf?'1':'0');klapp.setAttribute('aria-label',(auf?'zuklappen: ':'aufklappen: ')+_fsBnBlockName(w));
+  const name=ui.el('button',KOPFK+'flex:0 1 auto;min-width:0;font-size:var(--fs15,15px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');','✎ '+_fsBnBlockTitel(b,w));name.type='button';name.setAttribute('data-fs-bn-name',w.id); /* F147: mit dem Zusatz „– zu Wohnung …“, wenn der Außenbereich zu einer Wohnung gehört */
   const kurz=ui.el('button',KOPFK+'flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'+ui.KLEIN,_fsBnBlockKurz(b,w));kurz.type='button';kurz.setAttribute('data-fs-bn-kurz',w.id);
   const umschalten=()=>{ui.auf[key]=!auf;ui.neu();};
   klapp.onclick=umschalten;kurz.onclick=umschalten;
@@ -22614,26 +22947,29 @@ function _fsBnTeilAussen(ui,body,w){
   inn.appendChild(ui.reihe(zv[1],zb[1]));
   inn.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'von'),zv[0],ui.el('span',ui.KLEIN,'bis'),zb[0]));
   const UEBER='font-size:var(--fs14,14px);font-weight:700;color:var(--fs-hfa,'+FS_FARBE+');margin-bottom:6px;',TEIL='margin:10px 0 4px;border-top:2px solid var(--border);padding-top:8px;';
-  /* Selbst gemessen – außen */
-  const mess=ui.el('div',TEIL);mess.setAttribute('data-fs-bn-aussen-mess',w.id);
-  mess.appendChild(ui.el('div',UEBER,'Selbst gemessen – außen'));
-  const tf=ui.eingabe(r,'t','Temperatur °C','bnAussenT',kurzNeu),rf=ui.eingabe(r,'rf','Luftfeuchte %','bnAussenRf',kurzNeu);
-  [tf,rf].forEach(f=>{f.style.flex='0 1 150px';f.style.width='150px';f.setAttribute('inputmode','decimal');});
-  mess.appendChild(ui.reihe(tf,rf));
-  {const ku=_fsBnKlimaUhr(ui,r,'bnAussenZeit');mess.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'gemessen um'),ku[0],ku[1]));} /* F146: steht im PDF vor den Werten */
-  mess.appendChild(ui.klein('Freiwillig – wenn du hier draußen misst. Die Werte kommen auch aus dem testo. Ohne Messung gilt der Wetterbericht aus dem Kasten „Ortstermin“.'));
-  if(r.klimaTesto){
-    mess.appendChild(ui.klein('Aus der testo-Messung'+(r.klimaTesto.zeit?' '+_fsZeitText(r.klimaTesto.zeit):'')+'.','data-fs-bn-klima-testo'));
-    mess.appendChild(ui.reihe(ui.knopf('✕ testo-Messung lösen','data-fs-bn-klima-loesen','color:var(--text2);font-weight:600;',()=>{
-      if(!_fsFrage('testo-Messung von „'+_fsBnBlockName(w)+'“ lösen? Die Werte bleiben stehen, die Messung lässt sich danach neu zuordnen.',b))return;
-      delete r.klimaTesto;scheduleSave();ui.neu();
-    })));
+  /* Selbst gemessen – außen · F147: ein Kasten, der zu ist – wie in der Besichtigung im „Ortstermin“. Mit Werten steht zugeklappt die Kurzfassung dahinter. */
+  const mk=ui.kasten('📏 Selbst gemessen – außen','bnam:'+w.id,_fsBnKlimaPdf(r)||'noch nichts eingetragen');
+  mk.k.style.margin='10px 0 0';mk.k.setAttribute('data-fs-bn-aussen-mess',w.id);
+  inn.appendChild(mk.k);
+  const mess=mk.inn;
+  if(mess){
+    const tf=ui.eingabe(r,'t','Temperatur °C','bnAussenT',kurzNeu),rf=ui.eingabe(r,'rf','Luftfeuchte %','bnAussenRf',kurzNeu);
+    [tf,rf].forEach(f=>{f.style.flex='0 1 150px';f.style.width='150px';f.setAttribute('inputmode','decimal');});
+    mess.appendChild(ui.reihe(tf,rf));
+    {const ku=_fsBnKlimaUhr(ui,r,'bnAussenZeit');mess.appendChild(ui.reihe(ui.el('span',ui.KLEIN,'gemessen um'),ku[0],ku[1]));} /* F146: steht im PDF vor den Werten */
+    mess.appendChild(ui.klein('Freiwillig – wenn du hier draußen misst. Die Werte kommen auch aus dem testo. Ohne Messung gilt der Wetterbericht aus dem Kasten „Ortstermin“.'));
+    if(r.klimaTesto){
+      mess.appendChild(ui.klein('Aus der testo-Messung'+(r.klimaTesto.zeit?' '+_fsZeitText(r.klimaTesto.zeit):'')+'.','data-fs-bn-klima-testo'));
+      mess.appendChild(ui.reihe(ui.knopf('✕ testo-Messung lösen','data-fs-bn-klima-loesen','color:var(--text2);font-weight:600;',()=>{
+        if(!_fsFrage('testo-Messung von „'+_fsBnBlockName(w)+'“ lösen? Die Werte bleiben stehen, die Messung lässt sich danach neu zuordnen.',b))return;
+        delete r.klimaTesto;scheduleSave();ui.neu();
+      })));
+    }
   }
-  inn.appendChild(mess);
   /* Stellen */
   const st=ui.el('div',TEIL);st.setAttribute('data-fs-bn-aussen-stellen',w.id);
   const sl=_fsBnRaumStellen(r);
-  st.appendChild(ui.el('div',UEBER,'Stellen'+(sl.length?' ('+sl.length+')':'')));
+  st.appendChild(ui.el('div',UEBER,'Besichtigte Stellen'+(sl.length?' ('+sl.length+')':'')));
   const nrs=new Map();_fsBnStellenAlle(b).forEach(x=>nrs.set(x.s,x.nr));
   sl.forEach(s=>_fsBnTeilStelle(ui,st,w,r,s,nrs.get(s)||0));
   st.appendChild(ui.knopf('＋ Stelle',['data-fs-bn-stelle-neu',r.id],ui.HAUPT+'display:block;width:100%;min-height:var(--fsh44,44px);font-size:var(--fs16,16px);margin-top:8px;',()=>{
@@ -22643,6 +22979,7 @@ function _fsBnTeilAussen(ui,body,w){
   }));
   if(!sl.length)st.appendChild(ui.klein('Je Stelle: wo, was man sieht, ein Foto. Die Nummern laufen über Wohnungen und Außen durch.','data-fs-bn-aussen-hinweis'));
   inn.appendChild(st);
+  _fsBnTeilSkizzen(ui,inn,w,r); /* F147: „＋ Skizze“ auch im Außenbereich – Wand außen von vorn oder Dachfläche von oben */
   _fsBnTeilErreichbar(ui,inn,w);
   inn.appendChild(ui.knopf('🗑 Außenbereich löschen',['data-fs-bn-block-weg',w.id],'margin-top:12px;color:var(--text2);font-weight:600;',()=>_fsBnBlockLoeschen(ui,w))); /* F145: aufgeräumt wird in _fsBnBlockLoeschen, vor dem Neuzeichnen */
 }
@@ -22697,7 +23034,7 @@ function _fsBnPdfWahlNorm(b){
 }
 function _fsBnSkizzeLeer(r,sk){
   const hat=v=>Array.isArray(v)&&v.length>0;
-  return !(hat(sk&&sk.striche)||hat(sk&&sk.stempel)||hat(sk&&sk.pins)||_fsBnSkizzeStellen(r,sk).length>0);
+  return !(hat(sk&&sk.striche)||hat(sk&&sk.stempel)||hat(sk&&sk.pins)||!!(sk&&sk.umriss)||_fsBnSkizzeStellen(r,sk).length>0); /* F147: ein Umriss auf der Dachfläche zählt – wie in der Besichtigung */
 }
 function _fsBnSkizzenImPdf(b){
   const out=[];
@@ -22723,18 +23060,45 @@ function _fsBnMessreihen(b){
   });
   return out;
 }
-/* Fotos fürs PDF: nur Fotos mit ✓, in der Reihenfolge der Stellen; danach die ohne Stelle. Die Nummer steht am Foto und an der Stelle. */
+/* Fotos fürs PDF: nur Fotos mit ✓, in der Reihenfolge der Stellen; danach die ohne Stelle. Die Nummer steht am Foto und an der Stelle.
+   F147: Raum für Raum – nach den Fotos seiner Stellen die an seinen Wänden (W1 … W4), dann die vom Raum {f, e:null, w, r, wand}. Ein Foto steht
+   nur einmal da; hängt es auch an einer Stelle, zählt die Stelle. Ohne Fotos an Wand und Raum ist die Liste dieselbe wie vorher. */
 function _fsBnFotoListe(b){
   const out=[],schon=new Set(),zaehlt=f=>!!f&&f.inReport===true&&[f.editedDriveId,f.driveId,f.localUrl,f.localKey].some(Boolean);
-  _fsBnStellenAlle(b).forEach(e=>_fsBsFotosVon(b,e.s).forEach(f=>{if(zaehlt(f)&&!schon.has(f)){schon.add(f);out.push({f:f,e:e,w:e.w});}}));
+  const alle=_fsBnStellenAlle(b),anStelle=new Set();
+  alle.forEach(e=>_fsBsFotosVon(b,e.s).forEach(f=>{if(zaehlt(f))anStelle.add(f);}));
+  _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(r=>{
+    alle.forEach(e=>{if(e.r===r)_fsBsFotosVon(b,e.s).forEach(f=>{if(zaehlt(f)&&!schon.has(f)){schon.add(f);out.push({f:f,e:e,w:e.w});}});});
+    _fsBnRaumFotos(b,r).forEach(x=>{if(zaehlt(x.f)&&!schon.has(x.f)&&!anStelle.has(x.f)){schon.add(x.f);out.push({f:x.f,e:null,w:w,r:r,wand:x.wand});}});
+  }));
   ((b&&Array.isArray(b.fotos))?b.fotos:[]).forEach(f=>{if(zaehlt(f)&&!schon.has(f)){schon.add(f);out.push({f:f,e:null,w:null});}});
   out.forEach((x,i)=>{x.nr=i+1;});
   return out;
 }
 function _fsBnFotoText(x){
   const cap=_fsBsKurz(x&&x.f&&x.f.caption);
+  if(!x.e&&x.r)return 'Foto '+x.nr+' – '+_fsBnRaumFotoOrt(x.r,x.wand)+(cap?' – '+cap:''); /* F147: „Foto 4 – Wohnzimmer, W1“ bzw. „Foto 5 – Wohnzimmer“ */
   if(!x.e)return 'Foto '+x.nr+' – ohne Zuordnung'+(cap?': '+cap:'');
   return 'Foto '+x.nr+' – Stelle '+x.e.nr+': '+[_fsBsKurz(x.e.r&&x.e.r.name),_fsBnStelleWo(x.e.s)].filter(Boolean).join(', ')+(cap?' – '+cap:'');
+}
+/* F147: wozu ein Foto gehört – für die Zeile unter dem Foto im Kasten „Alle Fotos“ und in der Großansicht (die App setzt 📍 davor). Wortlaut des
+   PDFs: „Stelle 2: Wohnzimmer, W1“; an einer Wand „Wohnzimmer, W1“, am Raum „Wohnzimmer“. Es zählt jedes Foto, auch ohne grünen Haken. Hängt ein
+   Foto an mehreren Stellen, stehen alle da; hängt es an einer Stelle, zählt die Stelle – Wand und Raum stehen dann nicht dabei (wie im PDF).
+   Nichts = es hängt nirgends (dann schreibt die App „nicht zugeordnet“). */
+function _fsBnFotoZuordnung(b,f){
+  const teile=[],dazu=t=>{t=_fsBsKurz(t);if(t&&teile.indexOf(t)<0)teile.push(t);};
+  _fsBnStellenAlle(b).forEach(e=>{
+    if(!_fsBsFotoHaengtAn(f,e.s))return;
+    const wo=[_fsBsKurz(e.r&&e.r.name),_fsBnStelleWo(e.s)].filter(Boolean).join(', ');
+    dazu('Stelle '+e.nr+(wo?': '+wo:''));
+  });
+  if(teile.length)return teile.join(' · ');
+  _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(r=>{
+    const wl=(r&&Array.isArray(r.waende))?r.waende:[];
+    ['W1','W2','W3','W4'].forEach(k=>{const wd=wl.find(x=>x&&x.k===k);if(wd&&_fsBsFotoHaengtAn(f,wd))dazu(_fsBnRaumFotoOrt(r,k));});
+    if(_fsBsFotoHaengtAn(f,r))dazu(_fsBnRaumFotoOrt(r,''));
+  }));
+  return teile.join(' · ');
 }
 /* Eine Stelle im PDF. ⛔ „noetig“ steht hier nicht und darf hier nie stehen. */
 function _fsBnAufbauStelle(b,e,fotos){
@@ -22747,10 +23111,10 @@ function _fsBnAufbauStelle(b,e,fotos){
 /* Ein Block im PDF. ⛔ „erreichbar“ steht hier nicht und darf hier nie stehen. */
 function _fsBnAufbauBlock(b,w,fotos,wahl,alle,reihen){
   const voll=z=>z.filter(x=>x&&_fsBsKurz(x[1])),aussen=_fsBnIstAussen(w);
-  const block={w:w,titel:_fsBnBlockName(w),aussen:aussen,kopf:[],raeume:[],umgebung:[],check:[],angaben:[],sign:null,fotos:fotos.filter(x=>x.w===w).map(x=>({f:x.f,nr:x.nr,text:_fsBnFotoText(x)}))};
+  const block={w:w,titel:_fsBnBlockTitel(b,w),aussen:aussen, /* F147: der Außenbereich mit „– zu Wohnung …“, wenn er zu einer Wohnung gehört */kopf:[],raeume:[],umgebung:[],check:[],angaben:[],sign:null,fotos:fotos.filter(x=>x.w===w).map(x=>({f:x.f,nr:x.nr,text:_fsBnFotoText(x)}))};
   if(aussen){
     const art=_fsBsKurz(w.aussenArt);
-    block.kopf=voll([['Art',(art&&art!==block.titel)?art:''],['Uhrzeit',_fsBsZeitPdf(w)],['Selbst gemessen – außen',_fsBnKlimaPdf(_fsBnRaeume(w)[0])]]); /* F146: mit der Uhrzeit der Messung, wenn eine dasteht */
+    block.kopf=voll([['Art',(art&&art!==_fsBnBlockName(w))?art:''],['Uhrzeit',_fsBsZeitPdf(w)],['Selbst gemessen – außen',_fsBnKlimaPdf(_fsBnRaeume(w)[0])]]); /* F146: mit der Uhrzeit der Messung, wenn eine dasteht */
   }else{
     block.kopf=voll([['Haus / Eingang',_fsBnHausText(w)],['Besichtigung bei',_fsBsBeiPdf(w)],_fsBsAnwesendPaar(w),['Uhrzeit',_fsBsZeitPdf(w)]]); /* F146: wer bei „Besichtigung bei“ steht und dabei war, steht nur einmal da */
     block.umgebung=_fsBnUmgebungZeilen(w);
@@ -22785,8 +23149,7 @@ function _fsBnAufbau(b,task){
   }
   const selbst=(typeof _fsBsAussenMessText==='function')?_fsBsKurz(_fsBsAussenMessText(b)):'';
   if(selbst)termin.texte.push(selbst);
-  const anlass=_fsBsAnlassKurz(k.anlass);
-  return {titel:FS_BN_TITEL+(anlass?' – '+anlass:''),
+  return {titel:_fsBnTitelPdf(b),
     unter:['Feststellungen vor Ort',objekt?'Objekt: '+objekt:'',[_fsBsKurz(b&&b.datum)?'Datum: '+_fsBsKurz(b.datum):'',_fsBsKurz(k.auftrag)?'Auftrag: '+_fsBsKurz(k.auftrag):''].filter(Boolean).join(' · ')].filter(Boolean),
     auftrag:auftrag,termin:termin,vorgeschichte:_fsBsText(k.vorgeschichte).trim(),
     bloecke:_fsBnBloecke(b).map(w=>_fsBnAufbauBlock(b,w,fotos,wahl,alle,reihen)),
@@ -22815,7 +23178,7 @@ function _fsBnHinweise(b){
   ws.forEach(w=>{
     const name=_fsBnBlockName(w)||'Block',von=_fsBsUhrText(w.von),bis=_fsBsUhrText(w.bis),aussen=_fsBnIstAussen(w);
     if(!aussen&&!_fsBsAnwesendText(w))sag('anwesend',name+': niemand als anwesend eingetragen.');
-    if(!von||!bis)sag('uhrzeit',name+': '+((!von&&!bis)?'die Uhrzeit fehlt.':!von?'der Beginn fehlt.':'das Ende fehlt.'));
+    if((!von||!bis)&&!(aussen&&!von&&!bis))sag('uhrzeit',name+': '+((!von&&!bis)?'die Uhrzeit fehlt.':!von?'der Beginn fehlt.':'das Ende fehlt.')); /* F147: für einen Außenbereich kommt „die Uhrzeit fehlt“ nicht mehr */
     if(!alle.some(e=>e.w===w))sag('leer',name+': keine Stelle aufgenommen.');
     if(!aussen)_fsBnRaeume(w).forEach(r=>{if(_fsBnRaumStellen(r).length&&(!_fsBsKurz(r.t)||!_fsBsKurz(r.rf)))sag('klima',name+', '+(_fsBsKurz(r.name)||'Raum')+': Stellen aufgenommen, aber das Raumklima fehlt.');});
     if(!aussen){
@@ -22837,7 +23200,7 @@ function _fsBnHinweise(b){
   _fsBnBloecke(b).forEach(w=>_fsBnRaeume(w).forEach(r=>_fsBnSkizzen(r).forEach(sk=>{if(sk&&_fsBnSkizzeLeer(r,sk))sag('skizze','Skizze „'+_fsBnSkizzeTitel(r,sk)+'“ ist leer und steht nicht im PDF.');})));
   const fazit=_fsBsText(b&&b.bs&&b.bs.bnFazit).trim();
   if(!fazit)sag('fazit','Die Zusammenfassung der Feststellungen ist leer.');else worte('Zusammenfassung',fazit);
-  const lose=fotos.filter(x=>!x.e).length;
+  const lose=fotos.filter(x=>!x.e&&!x.r).length; /* F147: ein Foto an einer Wand oder am Raum ist zugeordnet */
   if(lose)sag('lose',lose===1?'1 Foto fürs PDF gehört zu keiner Stelle.':lose+' Fotos fürs PDF gehören zu keiner Stelle.');
   if(!_fsBsSignGueltig(b&&b.unterschriftSv))sag('sign','Deine Unterschrift fehlt noch (ganz unten im Formular).'); /* F142: die der Mieter ist freiwillig – dazu kein Hinweis */
   return out;
@@ -22905,6 +23268,13 @@ async function _fsBnPdfDoc(bericht,task){
     if(!z||!z.length)return;
     doc.autoTable({startY:y,theme:'grid',margin:{left:RAND,right:RAND},bodyStyles:ZELLE,columnStyles:{0:{fontStyle:'bold',cellWidth:50,fillColor:[245,245,245]},1:{cellWidth:NUTZ-50}},body:z});
     y=doc.lastAutoTable.finalY+3;
+  };
+  /* F147: Höhe einer Paar-Tabelle, geschätzt wie sie gesetzt wird – damit eine Überschrift und ihre Tabelle zusammen auf eine Seite kommen */
+  const paarHoehe=z=>{
+    if(!z||!z.length)return 0;
+    let hh=3;
+    try{doc.setFontSize(8.5);doc.setFont('helvetica','normal');z.forEach(x=>{const n=Math.max(1,[].concat(doc.splitTextToSize(String(x[1]),NUTZ-50-2.4)).length);hh+=Math.max(5.6,n*3.5+2.4);});}catch(e){hh=3+z.length*5.6;}
+    return hh;
   };
   const kopfTabelle=(kopf,z)=>{
     if(!z||!z.length)return;
@@ -22981,9 +23351,17 @@ async function _fsBnPdfDoc(bericht,task){
   }
   if(bau.vorgeschichte){kapitel('Vorgeschichte laut Auftraggeber (nicht selbst festgestellt)');text(bau.vorgeschichte);y+=2;}
   for(const block of bau.bloecke){
+    { /* F148: dieselbe Regel wie beim Raum – die Überschrift des Blocks bleibt bei ihrer Tabelle; eine Tabelle, die höher ist als eine halbe Seite, darf umbrechen */
+      const th=paarHoehe(block.kopf);
+      if(th&&th<=130)raumFuer(9+th);
+    }
     kapitel(block.titel);paarTabelle(block.kopf);
     for(const rm of block.raeume){
-      if(rm.titel)unter(rm.titel);
+      if(rm.titel){ /* F147: die Überschrift des Raums bleibt bei ihrer Tabelle (Raumklima · Wände · Bedingungen) – passt beides nicht mehr, beginnt der Raum auf der nächsten Seite. Ohne Tabelle bleibt sie beim Anfang der ersten Stelle. Eine Tabelle, die höher ist als eine halbe Seite, darf wie bisher umbrechen. */
+        const th=paarHoehe(rm.zeilen),dazu=th?(th<=130?th:0):(rm.stellen.length?16:0);
+        if(dazu)raumFuer(6.5+dazu);
+        unter(rm.titel);
+      }
       paarTabelle(rm.zeilen);
       rm.stellen.forEach(stelle);
       for(const rh of rm.reihen){unter(rh.titel);kopfTabelle(rh.kopf,rh.zeilen);}
