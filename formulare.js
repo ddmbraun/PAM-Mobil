@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F148';
+const PAM_FORMULARE_VERSION='F149';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -17849,7 +17849,8 @@ async function _fsApAnsehen(bericht,task){
    und im Luftbild. Nur Feststellungen – keine Ursache, keine Empfehlung, keine Rechenwerte im PDF.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='besicht' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll, Langzeitmessung und Aufstellprotokoll).
-   kopf{auftrag, auftraggeber, objektAdresse, anlass, gemeldet ('wie gemeldet'|'abweichend'), gemeldetText, durch, rolle, wetter, aussenT, aussenRf,
+   kopf{auftrag, auftraggeber, objektAdresse, anlass, pruefauftrag (F149: was geprüft oder gemacht werden soll – freiwillig, das Feld gibt es nur,
+   wenn es einmal ausgefüllt wurde), gemeldet ('wie gemeldet'|'abweichend'), gemeldetText, durch, rolle, wetter, aussenT, aussenRf,
    letzterRegen, wetterQuelle …, wetterUhr (F129: Uhrzeit vor Ort für den Wetterdienst), wetterDatum (F130: eigener Tag fürs Wetter, leer = Datum des Protokolls), vorgeschichte, vorgeschichteKarte (F129: der Text, der beim
    Anlegen aus der Karte kam)} · bs{wohnungen[], stellen[], …} · fotos[] · unterschriftSv, unterschriftOrt, unterschriftDatum.
    Wohnung {id, art 'wohnung'|'aussen', geschoss, lage, nr, nameFrei, bei, beiIst, beiNiemand, anwesend[{name, rolle}], von, bis, bemerkung, fotoRefs[]}.
@@ -17931,6 +17932,7 @@ function _fsBsVervollstaendigen(b){
   if(FS_BS_GEMELDET.indexOf(b.kopf.gemeldet)<0)b.kopf.gemeldet='';
   if('protName' in b)b.protName=_fsBsKurz(b.protName).slice(0,60); /* F147: Name des Protokolls und „Auftrag vom“ – nur wenn es das Feld schon gibt */
   if('auftragVom' in b.kopf)b.kopf.auftragVom=_fsBsKurz(b.kopf.auftragVom).slice(0,20);
+  if('pruefauftrag' in b.kopf)b.kopf.pruefauftrag=_fsBsText(b.kopf.pruefauftrag); /* F149: nur wenn es das Feld schon gibt – ältere Protokolle bleiben Feld für Feld gleich */
   const s=b.bs;
   s.wohnungen=liste(s.wohnungen);s.stellen=liste(s.stellen);
   s.wohnungen.forEach(w=>{
@@ -18141,7 +18143,7 @@ function _fsBsAufbau(b,task){
   const k=(b&&b.kopf)||{},nrn=_fsBsNummern(b),fotos=_fsBsFotoListe(b),paare=z=>z.filter(x=>x&&_fsBsKurz(x[1]));
   const objekt=_fsBsKurz(k.objektAdresse)||_fsBsKurz(task&&task.adresse);
   const gemeldet=k.gemeldet==='wie gemeldet'?'vorgefunden wie gemeldet':k.gemeldet==='abweichend'?'abweichend vom Gemeldeten'+(_fsBsKurz(k.gemeldetText)?': '+_fsBsKurz(k.gemeldetText):''):'';
-  const auftrag=paare([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Gemeldet',gemeldet],['Besichtigt',_fsBsBesichtigtText(b)],['Untersuchung',(typeof _fsBsUntersuchung==='function')?_fsBsUntersuchung(b):'']]); /* F147: „Auftrag vom“ und „Untersuchung“ wie in der Begehung */
+  const auftrag=paare([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Prüfauftrag',k.pruefauftrag],['Gemeldet',gemeldet],['Besichtigt',_fsBsBesichtigtText(b)],['Untersuchung',(typeof _fsBsUntersuchung==='function')?_fsBsUntersuchung(b):'']]); /* F147: „Auftrag vom“ und „Untersuchung“ wie in der Begehung */
   const durch=_fsBsKurz(k.durch)+(_fsBsKurz(k.durch)&&_fsBsKurz(k.rolle)?' – '+_fsBsKurz(k.rolle):'');
   const wetter=(typeof _fsWetterKurz==='function')?_fsBsKurz(_fsWetterKurz(k)):'';
   const termin={zeilen:paare([['Datum',b&&b.datum],['Durchgeführt von',durch],[_fsBsKurz(k.wetterAbruf)?'Wetter laut Wetterdienst':'Wetter',wetter]]),tabelle:null,hinweis:'',nach:[]};
@@ -18383,7 +18385,7 @@ async function _fsBsPdfStart(bericht,task){
 }
 function _fsBsHilfe(bericht){
   const absatz=[
-    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Unter „Name“ gibst du dem Protokoll einen eigenen Namen für die Liste – er steht nie im PDF. Dann je Wohnung „＋ Wohnung anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann. In der Wohnung legst du mit „＋ Stelle“ an, was du siehst.'],
+    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Unter „Name“ gibst du dem Protokoll einen eigenen Namen für die Liste – er steht nie im PDF. Bei „Prüfauftrag“ kannst du eintragen, was geprüft oder gemacht werden soll; bleibt die Zeile leer, steht sie nicht im PDF. Dann je Wohnung „＋ Wohnung anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann. In der Wohnung legst du mit „＋ Stelle“ an, was du siehst.'],
     ['Eine Stelle','Raum und Bauteil antippen, kurz schreiben, was du siehst, dazu Zustand, Größe und Fotos. Die Nummern laufen über alle Wohnungen durch und gelten überall – im Text und am Foto.'],
     ['Nur Feststellungen','Schreib, was du siehst und misst – keine Ursache, keine Empfehlung. Was der Auftraggeber erzählt, gehört in „Vorgeschichte laut Auftraggeber“ – dort steht beim Anlegen schon der Text aus der Karte als Vorschlag: bitte durchlesen, er steht im PDF.'],
     ['Fotos','Fotos hängst du an die Stelle oder an die Wohnung. Ins PDF kommen nur Fotos mit grünem Haken – bei „Alle Fotos“ antippen.'],
@@ -18418,6 +18420,7 @@ function _fsBsTeilAuftrag(ui,body){
   inn.appendChild(ui.zeile('Objekt',ui.eingabe(k,'objektAdresse','Straße, Ort','objekt',()=>ui.kopfNeu())));
   inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
   titelNeu();inn.appendChild(titelZeile);
+  inn.appendChild(ui.zeile('Prüfauftrag',ui.textfeld(k,'pruefauftrag','Was soll geprüft oder gemacht werden? (freiwillig)','pruefauftrag',2))); /* F149 */
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte','data-fs-bs-auskarte','',()=>{
     const n=_fsBsAusKarteVoll(b,ui.karte(),true);
     if(n)scheduleSave();
@@ -20968,7 +20971,7 @@ function _openBegehung(existingIdx){
 }
 function _fsBnHilfe(bericht){
   const absatz=[
-    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Der Name der Karte steht nur oben unter dem Fenstertitel. Dann je Wohnung oder Keller „＋ Wohnung oder Keller anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann.'],
+    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Der Name der Karte steht nur oben unter dem Fenstertitel. Bei „Prüfauftrag“ kannst du eintragen, was geprüft oder gemacht werden soll; bleibt die Zeile leer, steht sie nicht im PDF. Dann je Wohnung oder Keller „＋ Wohnung oder Keller anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann.'],
     ['Mehrere Wohnungen, Wohnung und Keller','Alles gehört in dieses eine Protokoll: die Wohnung mit der feuchten Stelle, die Wohnung darüber, der Keller darunter – je ein Block.'],
     ['Haus, Uhrzeit, Name','Hat das Objekt mehrere Hausnummern, wählst du beim Anlegen der Wohnung das Haus. Im Block trägt „📍 Ich bin jetzt hier“ den Beginn ein und „🏁 Fertig“ das Ende. In der Liste der Karte nennt sich das Protokoll von selbst nach der ersten Wohnung und bei wem du warst; passt das nicht, gib ihm im ersten Kasten einen eigenen Namen.'],
     ['Messgeräte','Im Kasten „Messgeräte“ tippst du an, was du dabeihast. Das Gerät merkt sich die Wahl für das nächste Protokoll.'],
@@ -21020,6 +21023,7 @@ function _fsBnTeilAuftrag(ui,body){
   const titelNeu=()=>{titelZeile.textContent='Titel im PDF: „'+_fsBnTitelPdf(b)+'“ – ohne Namen.';};
   inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
   titelNeu();inn.appendChild(titelZeile);
+  inn.appendChild(ui.zeile('Prüfauftrag',ui.textfeld(k,'pruefauftrag','Was soll geprüft oder gemacht werden? (freiwillig)','pruefauftrag',2))); /* F149: wie in der Besichtigung */
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte','data-fs-bn-auskarte','',()=>{
     const n=_fsBnAusKarte(b,ui.karte(),true);
     if(n)scheduleSave();
@@ -23139,7 +23143,7 @@ function _fsBnAufbau(b,task){
   const k=(b&&b.kopf)||{},voll=z=>z.filter(x=>x&&_fsBsKurz(x[1])),wahl=_fsBnPdfWahl(b),fotos=_fsBnFotoListe(b),alle=_fsBnStellenAlle(b),reihen=wahl.reihen?_fsBnMessreihen(b):[];
   const objekt=_fsBsKurz(k.objektAdresse)||_fsBsKurz(task&&task.adresse);
   const anders=_fsBsKurz(k.gemeldetText),gemeldet={'wie gemeldet':'vorgefunden wie gemeldet','abweichend':'abweichend vom Gemeldeten'+(anders?': '+anders:'')}[k.gemeldet]||'';
-  const auftrag=voll([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Gemeldet',gemeldet],['Begangen',_fsBnBereich(b)],['Untersuchung',_fsBnUntersuchung(b)]]);
+  const auftrag=voll([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Prüfauftrag',k.pruefauftrag],['Gemeldet',gemeldet],['Begangen',_fsBnBereich(b)],['Untersuchung',_fsBnUntersuchung(b)]]);
   const wer=_fsBsKurz(k.durch)?[_fsBsKurz(k.durch),_fsBsKurz(k.rolle)].filter(Boolean).join(' – '):'';
   const wetter=_fsBsKurz((typeof _fsBsWetterKurzText==='function')?_fsBsWetterKurzText(b):((typeof _fsWetterKurz==='function')?_fsWetterKurz(k):'')),dienst=!!_fsBsKurz(k.wetterAbruf); /* F146: mit der Tabelle ohne „letzter Regen“ – der Regen steht in der Tabelle */
   const termin={zeilen:voll([['Datum',b&&b.datum],['Durchgeführt von',wer],[dienst?'Wetter laut Wetterdienst':'Wetter',wetter]]),tabelle:_fsBnWetterTageTabelle(b),hinweis:'',texte:[]};
