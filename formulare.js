@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F149';
+const PAM_FORMULARE_VERSION='F150';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -17849,7 +17849,8 @@ async function _fsApAnsehen(bericht,task){
    und im Luftbild. Nur Feststellungen – keine Ursache, keine Empfehlung, keine Rechenwerte im PDF.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='besicht' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege des
    Wartungsprotokolls (wie REP-Auftrag, Prüfprotokoll, Langzeitmessung und Aufstellprotokoll).
-   kopf{auftrag, auftraggeber, objektAdresse, anlass, pruefauftrag (F149: was geprüft oder gemacht werden soll – freiwillig, das Feld gibt es nur,
+   kopf{auftrag, auftraggeber, objektAdresse, anlass (F150: heißt im Formular und im PDF „Schadensmeldung“), anlassKarte (F150: der Text, der beim
+   Anlegen aus der Karte kam – nur dann), pruefauftrag („Aufgabenstellung“: was geprüft oder gemacht werden soll – freiwillig, das Feld gibt es nur,
    wenn es einmal ausgefüllt wurde), gemeldet ('wie gemeldet'|'abweichend'), gemeldetText, durch, rolle, wetter, aussenT, aussenRf,
    letzterRegen, wetterQuelle …, wetterUhr (F129: Uhrzeit vor Ort für den Wetterdienst), wetterDatum (F130: eigener Tag fürs Wetter, leer = Datum des Protokolls), vorgeschichte, vorgeschichteKarte (F129: der Text, der beim
    Anlegen aus der Karte kam)} · bs{wohnungen[], stellen[], …} · fotos[] · unterschriftSv, unterschriftOrt, unterschriftDatum.
@@ -17892,30 +17893,61 @@ function _fsBsNeuerBericht(t){
   _fsBsVervollstaendigen(b);
   _fsBsAusKarteVoll(b,t,true); /* F147: der Auftrag mit Beschriftung, dazu „Auftrag vom“ – wie in der Begehung */
   const a=_fsBsAnlassAusKarte(t);
-  if(a){b.kopf.anlass=a;b.kopf.anlassVorschlag=a;}
+  if(a){b.kopf.anlass=a;b.kopf.anlassVorschlag=a;if(_fsBsKartenTeile(t).meldung)b.kopf.anlassKarte=a;}
   const vg=_fsBsVorgeschichteAusKarte(t); /* F129: nur beim Anlegen – ein bestehendes Protokoll wird nie von selbst geändert */
   if(vg){b.kopf.vorgeschichte=vg;b.kopf.vorgeschichteKarte=vg;}
+  _fsBsAufgabeAusKarte(b,t); /* F150 */
   b.kopf.durch=(typeof _fsBgMerkName==='function')?_fsBsKurz(_fsBgMerkName()):'';
   b.kopf.rolle=_fsBsRolle();
   return b;
 }
-/* F129: Anlass NUR aus dem Feld „Schadensbild“ der Karte, sonst aus dem Betreff der Anfrage-Mail („Neue Anfrage „…“ wurde Ihnen zugewiesen“).
-   Beides leer → der Anlass bleibt leer. „Beschreibung & Anweisungen“ gehört nicht hierher (steht als Vorschlag in der Vorgeschichte). Eigene Fassung
-   dieses Formulars – der Helfer der älteren Formulare bleibt, wie er ist. */
+/* F150: Die „Schadensmeldung“ (kopf.anlass) ist der erste Absatz aus dem Feld „Schadensmeldung / Beschreibung“ der Karte, ungekürzt – der Rest steht in
+   der Vorgeschichte, nichts steht doppelt. Ist das Feld der Karte leer, gilt wie seit F129 das „Schadensbild“ der Karte, sonst der Betreff der
+   Anfrage-Mail („Neue Anfrage „…“ wurde Ihnen zugewiesen“). Eigene Fassung dieses Formulars – der Helfer der älteren Formulare bleibt, wie er ist. */
 function _fsBsAnlassAusKarte(t){
+  const meldung=_fsBsKartenTeile(t).meldung;if(meldung)return meldung;
   let s=_fsBsKurz(_fsBsText(t&&t.schadensbild).replace(/<[^>]*>/g,' '));
   if(!s&&typeof _fsVbAnlassAusMail==='function')s=_fsBsKurz(_fsVbAnlassAusMail(t));
   return s.length>300?s.slice(0,297)+'...':s;
 }
-/* F129: „Beschreibung & Anweisungen“ der Karte als reiner Text für die Vorgeschichte: ohne Formatierung, ohne den Anhang „[E-Mail-Import …“, ohne
-   den Zeitstempel, den PAM Mobil beim Schnell-Auftrag davor schreibt. Zeilenumbrüche bleiben. Nur ein VORSCHLAG zum Durchlesen und Ändern. */
-function _fsBsVorgeschichteAusKarte(t){
+/* „Schadensmeldung / Beschreibung“ der Karte als reiner Text: ohne Formatierung, ohne den Anhang „[E-Mail-Import …“, ohne den Zeitstempel, den PAM
+   Mobil beim Schnell-Auftrag davor schreibt, ohne die Absender-Zeile „Von: …“, mit der PAM Desktop eine Karte aus einer E-Mail anlegt, und ohne die
+   Zwischenzeile „[Notiz aus geparkter E-Mail …]:“ (der Text darunter bleibt). Zeilenumbrüche bleiben. Nur ein VORSCHLAG zum Durchlesen und Ändern. */
+function _fsBsKartenText(t){
   let s=_fsBsText(t&&t.desc).split('[E-Mail-Import')[0];
   s=s.replace(/<\s*br\s*\/?>/gi,'\n').replace(/<\/\s*(div|p|li|tr|h[1-6])\s*>/gi,'\n').replace(/<[^>]*>/g,'');
   s=s.replace(/&nbsp;/gi,' ').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&amp;/gi,'&');
   s=s.replace(/\r\n?/g,'\n').split('\n').map(z=>z.replace(/[ \t\u00a0]+/g,' ').trim().replace(/^📅 \d{2}\.\d{2}\.\d{4} · \d{2}:\d{2} Uhr\s*/u,'')).join('\n');
+  s=s.split('\n').filter(z=>!/^\[Notiz aus geparkter E-Mail[^\]]*\]:?$/.test(z)).join('\n').trim().replace(/^Von: [^\n]*(?:\n|$)/,'');
   return s.replace(/\n{3,}/g,'\n\n').trim();
 }
+/* F150: Der Text der Karte in zwei Teilen: {meldung: erster Absatz, rest}. Ein Absatz endet mit dem Zeilenumbruch – außer der Satz läuft sichtbar
+   weiter (die Zeile endet mit Komma, Strichpunkt oder Doppelpunkt, oder die nächste beginnt klein). */
+function _fsBsKartenTeile(t){
+  const z=_fsBsKartenText(t).split('\n');let i=1;
+  while(i<z.length&&z[i]&&(/[,;:]$/.test(z[i-1])||/^[a-zäöüß]/.test(z[i])))i++;
+  return {meldung:_fsBsKurz(z.slice(0,i).join(' ')),rest:z.slice(i).join('\n').trim()};
+}
+/* Was aus der Karte in die Vorgeschichte gehört: alles nach dem ersten Absatz. Mit „anlass“ (Knopf im vorhandenen Protokoll): steht der erste Absatz
+   dort nicht als Schadensmeldung, kommt der ganze Text – so geht nichts verloren. */
+function _fsBsVorgeschichteAusKarte(t,anlass){
+  const teile=_fsBsKartenTeile(t);
+  return (anlass===undefined||_fsBsKurz(anlass)===teile.meldung)?teile.rest:_fsBsKartenText(t);
+}
+/* F150: „Aufgabenstellung“ der Karte ins Protokoll – nur, wenn die Zeile dort leer ist. Gibt true zurück, wenn sie gesetzt wurde. */
+function _fsBsAufgabeAusKarte(b,t){
+  const a=_fsBsText(t&&t.aufgabenstellung).replace(/\r\n?/g,'\n').trim();
+  if(!a||!b||!b.kopf||_fsBsKurz(b.kopf.pruefauftrag))return false;
+  b.kopf.pruefauftrag=a;return true;
+}
+/* Die Meldung nach „↻ aus der Karte“: n = Auftrag/Auftraggeber/Objekt geholt, a = Aufgabenstellung geholt */
+function _fsBsGeholtText(n,a,b,t){
+  const karte=_fsBsKurz(t&&t.aufgabenstellung),bleibt=!a&&!!karte&&karte!==_fsBsKurz(b&&b.kopf&&b.kopf.pruefauftrag);
+  const was=(n&&a)?'Auftrag, Auftrag vom, Auftraggeber, Objekt und Aufgabenstellung':n?'Auftrag, Auftrag vom, Auftraggeber und Objekt':a?'Aufgabenstellung':'';
+  return (was?was+' aus der Karte übernommen':bleibt?'Sonst hat die Karte nichts anderes':'Die Karte hat nichts anderes als das Formular')+(bleibt?' – deine Aufgabenstellung hier bleibt stehen':'');
+}
+/* F150: steht bei „Schadensmeldung“ noch unverändert der Text aus der Karte? */
+function _fsBsMeldungWieKarte(b){const k=(b&&b.kopf)||{},v=_fsBsKurz(k.anlass);return !!v&&v===_fsBsKurz(k.anlassKarte);}
 /* F129: steht in der Vorgeschichte noch unverändert der Text aus der Karte? (Leerzeichen und Zeilenumbrüche zählen nicht) */
 function _fsBsVorgeschichteWieKarte(b){const k=(b&&b.kopf)||{},v=_fsBsKurz(k.vorgeschichte);return !!v&&v===_fsBsKurz(k.vorgeschichteKarte);}
 function _fsBsWohnungLeer(art){return {id:_fsBsId('w'),art:art==='aussen'?'aussen':'wohnung',geschoss:'',lage:'',nr:'',nameFrei:'',bei:'',beiIst:'',beiNiemand:false,anwesend:[],von:'',bis:'',bemerkung:'',fotoRefs:[]};}
@@ -18143,7 +18175,7 @@ function _fsBsAufbau(b,task){
   const k=(b&&b.kopf)||{},nrn=_fsBsNummern(b),fotos=_fsBsFotoListe(b),paare=z=>z.filter(x=>x&&_fsBsKurz(x[1]));
   const objekt=_fsBsKurz(k.objektAdresse)||_fsBsKurz(task&&task.adresse);
   const gemeldet=k.gemeldet==='wie gemeldet'?'vorgefunden wie gemeldet':k.gemeldet==='abweichend'?'abweichend vom Gemeldeten'+(_fsBsKurz(k.gemeldetText)?': '+_fsBsKurz(k.gemeldetText):''):'';
-  const auftrag=paare([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Prüfauftrag',k.pruefauftrag],['Gemeldet',gemeldet],['Besichtigt',_fsBsBesichtigtText(b)],['Untersuchung',(typeof _fsBsUntersuchung==='function')?_fsBsUntersuchung(b):'']]); /* F147: „Auftrag vom“ und „Untersuchung“ wie in der Begehung */
+  const auftrag=paare([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Schadensmeldung',k.anlass],['Aufgabenstellung',k.pruefauftrag],['Gemeldet',gemeldet],['Besichtigt',_fsBsBesichtigtText(b)],['Untersuchung',(typeof _fsBsUntersuchung==='function')?_fsBsUntersuchung(b):'']]); /* F147: „Auftrag vom“ und „Untersuchung“ wie in der Begehung */
   const durch=_fsBsKurz(k.durch)+(_fsBsKurz(k.durch)&&_fsBsKurz(k.rolle)?' – '+_fsBsKurz(k.rolle):'');
   const wetter=(typeof _fsWetterKurz==='function')?_fsBsKurz(_fsWetterKurz(k)):'';
   const termin={zeilen:paare([['Datum',b&&b.datum],['Durchgeführt von',durch],[_fsBsKurz(k.wetterAbruf)?'Wetter laut Wetterdienst':'Wetter',wetter]]),tabelle:null,hinweis:'',nach:[]};
@@ -18385,9 +18417,9 @@ async function _fsBsPdfStart(bericht,task){
 }
 function _fsBsHilfe(bericht){
   const absatz=[
-    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Unter „Name“ gibst du dem Protokoll einen eigenen Namen für die Liste – er steht nie im PDF. Bei „Prüfauftrag“ kannst du eintragen, was geprüft oder gemacht werden soll; bleibt die Zeile leer, steht sie nicht im PDF. Dann je Wohnung „＋ Wohnung anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann. In der Wohnung legst du mit „＋ Stelle“ an, was du siehst.'],
+    ['So gehst du vor','Oben stehen Auftrag, Objekt und Schadensmeldung aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Unter „Name“ gibst du dem Protokoll einen eigenen Namen für die Liste – er steht nie im PDF. Bei „Aufgabenstellung“ steht, was geprüft oder gemacht werden soll – aus der Karte, wenn du es dort eingetragen hast, sonst trägst du es hier ein; bleibt die Zeile leer, steht sie nicht im PDF. Dann je Wohnung „＋ Wohnung anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann. In der Wohnung legst du mit „＋ Stelle“ an, was du siehst.'],
     ['Eine Stelle','Raum und Bauteil antippen, kurz schreiben, was du siehst, dazu Zustand, Größe und Fotos. Die Nummern laufen über alle Wohnungen durch und gelten überall – im Text und am Foto.'],
-    ['Nur Feststellungen','Schreib, was du siehst und misst – keine Ursache, keine Empfehlung. Was der Auftraggeber erzählt, gehört in „Vorgeschichte laut Auftraggeber“ – dort steht beim Anlegen schon der Text aus der Karte als Vorschlag: bitte durchlesen, er steht im PDF.'],
+    ['Nur Feststellungen','Schreib, was du siehst und misst – keine Ursache, keine Empfehlung. Was der Auftraggeber erzählt, gehört in „Vorgeschichte laut Auftraggeber“. Beim Anlegen kommt der Text aus der Karte als Vorschlag: der erste Absatz steht bei „Schadensmeldung“, der Rest in der Vorgeschichte. Bitte durchlesen, beides steht im PDF.'],
     ['Fotos','Fotos hängst du an die Stelle oder an die Wohnung. Ins PDF kommen nur Fotos mit grünem Haken – bei „Alle Fotos“ antippen.'],
     ['Auf und zu','Tipp auf eine Überschrift klappt den Kasten auf oder zu. „⏶ alles zu“ räumt auf. Es ist immer nur eine Stelle offen; ihre Zeile mit der Nummer bleibt beim Rollen oben stehen, und der Knopf darunter nennt sie: „✓ Stelle ① fertig“.'],
     ['Bei wem, wer war dabei','Bei „Besichtigung bei“ wählst du die Person; der Haken „war dabei“ sagt, ob sie anwesend war. Im PDF steht sie dann nur einmal, mit dem Zusatz „(anwesend)“ – alle anderen stehen unter „Weitere Anwesende“.'],
@@ -18418,13 +18450,13 @@ function _fsBsTeilAuftrag(ui,body){
   inn.appendChild(ui.zeile('Auftrag vom',ui.eingabe(k,'auftragVom','TT.MM.JJJJ','auftragVom')));
   inn.appendChild(ui.zeile('Auftraggeber',ui.eingabe(k,'auftraggeber','Auftraggeber','auftraggeber')));
   inn.appendChild(ui.zeile('Objekt',ui.eingabe(k,'objektAdresse','Straße, Ort','objekt',()=>ui.kopfNeu())));
-  inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
+  inn.appendChild(ui.zeile('Schadensmeldung',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
   titelNeu();inn.appendChild(titelZeile);
-  inn.appendChild(ui.zeile('Prüfauftrag',ui.textfeld(k,'pruefauftrag','Was soll geprüft oder gemacht werden? (freiwillig)','pruefauftrag',2))); /* F149 */
+  inn.appendChild(ui.zeile('Aufgabenstellung',ui.textfeld(k,'pruefauftrag','Was soll geprüft oder gemacht werden? (freiwillig)','pruefauftrag',2))); /* F149 */
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte','data-fs-bs-auskarte','',()=>{
-    const n=_fsBsAusKarteVoll(b,ui.karte(),true);
-    if(n)scheduleSave();
-    toast(n?'Auftrag, Auftrag vom, Auftraggeber und Objekt aus der Karte übernommen':'Die Karte hat nichts anderes als das Formular','info',3500);
+    const n=_fsBsAusKarteVoll(b,ui.karte(),true),a=_fsBsAufgabeAusKarte(b,ui.karte());
+    if(n||a)scheduleSave();
+    toast(_fsBsGeholtText(n,a,b,ui.karte()),'info',3500);
     ui.neu();
   })));
   inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;','Gemeldet …'));
@@ -18458,8 +18490,9 @@ function _fsBsTeilTermin(ui,body){
   if(typeof _fsBsTeilTerminMess==='function')_fsBsTeilTerminMess(ui,inn);
 }
 /* ── Kasten „Vorgeschichte laut Auftraggeber“ ──
-   F129: Beim Anlegen steht hier als Vorschlag der Text aus dem Feld „Beschreibung & Anweisungen“ der Karte. Solange er unverändert ist, sagt das der
-   Vermerk darunter (und die Liste vor dem PDF). „↻ aus der Karte holen“ holt ihn erneut – steht schon anderer Text da, erst nach Rückfrage. */
+   F129: Beim Anlegen steht hier als Vorschlag der Text aus dem Feld „Schadensmeldung / Beschreibung“ der Karte (F150: ohne den ersten Absatz, der steht
+   bei „Schadensmeldung“). Solange er unverändert ist, sagt das der Vermerk darunter (und die Liste vor dem PDF). „↻ aus der Karte holen“ holt ihn
+   erneut – steht schon anderer Text da, erst nach Rückfrage. */
 function _fsBsTeilVorgeschichte(ui,body){
   const b=ui.bericht,k=b.kopf;
   const ka=ui.kasten('Vorgeschichte laut Auftraggeber','vor',_fsBsKurz(k.vorgeschichte));
@@ -18471,8 +18504,8 @@ function _fsBsTeilVorgeschichte(ui,body){
   inn.appendChild(f);
   vermerkNeu();inn.appendChild(vermerk);
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte holen','data-fs-bs-vorgeschichte-holen','',()=>{
-    const neu=_fsBsVorgeschichteAusKarte(ui.karte()),alt=_fsBsText(k.vorgeschichte).trim();
-    if(!neu){toast('In der Karte steht unter „Beschreibung & Anweisungen“ kein Text','info',4000);return;}
+    const neu=_fsBsVorgeschichteAusKarte(ui.karte(),k.anlass),alt=_fsBsText(k.vorgeschichte).trim();
+    if(!neu){toast(_fsBsKartenText(ui.karte())?'Mehr steht in der Karte nicht – der Text steht schon oben bei „Schadensmeldung“':'In der Karte steht unter „Schadensmeldung / Beschreibung“ kein Text','info',4000);return;}
     if(_fsBsKurz(alt)===_fsBsKurz(neu)){if(k.vorgeschichteKarte!==neu){k.vorgeschichteKarte=neu;scheduleSave();ui.neu();}toast('Der Text aus der Karte steht schon da','info',3500);return;}
     if(alt&&!_fsFrage('Den Text hier durch den Text aus der Karte ersetzen? Was jetzt da steht, geht verloren.',b))return;
     k.vorgeschichte=neu;k.vorgeschichteKarte=neu;scheduleSave();ui.neu();
@@ -19591,7 +19624,7 @@ function _fsBsAndereWohnungFrage(ui,w,text){
     inhalt.appendChild(ui.reihe(
       ui.knopf('Ja – neuer Block','data-fs-bs-andere-ja',ui.HAUPT+'flex:1 1 170px;min-height:var(--fsh44,44px);',()=>{zu();_fsBsWohnungFenster(ui,null,{geschoss:_fsBsGeschossVorschlag(w,text)});}),
       ui.knopf('Nein – gleiche Wohnung','data-fs-bs-andere-nein','flex:1 1 170px;min-height:var(--fsh44,44px);',()=>zu())));
-    inhalt.appendChild(ui.klein('Bei „Ja“ legst du die andere Wohnung als eigenen Block an. Auftrag, Objekt, Anlass, Vorgeschichte, Datum und Wetter bleiben.'));
+    inhalt.appendChild(ui.klein('Bei „Ja“ legst du die andere Wohnung als eigenen Block an. Auftrag, Objekt, Schadensmeldung, Vorgeschichte, Datum und Wetter bleiben.'));
   },{name:'andere'});
 }
 /* ── F126: Skizze und Luftbild ──
@@ -20554,6 +20587,7 @@ function _fsBsSaetzeFenster(ui,feld){
 function _fsBsHinweise(b){
   const out=[],nrn=_fsBsNummern(b),dazu=(art,text)=>{out.push({art:art,text:text});};
   const st=s=>'Stelle '+nrn.get(s)+(_fsBsStelleKopf(b,s)?' ('+_fsBsStelleKopf(b,s)+')':'');
+  if(typeof _fsBsMeldungWieKarte==='function'&&_fsBsMeldungWieKarte(b))dazu('anlass','Schadensmeldung: der Text stammt unverändert aus der Karte – bitte durchlesen, er steht im PDF, auch im Titel.'); /* F150 */
   if(typeof _fsBsVorgeschichteWieKarte==='function'&&_fsBsVorgeschichteWieKarte(b))dazu('vorgeschichte','Vorgeschichte: der Text stammt unverändert aus der Karte – bitte durchlesen, er steht im PDF.');
   const wetterTag=(typeof _fsBsWetterTagHinweis==='function')?_fsBsWetterTagHinweis(b):''; /* F130: der Tag fürs Wetter ist ein anderer als das Datum des Protokolls */
   if(wetterTag)dazu('wettertag','Wetter: '+wetterTag);
@@ -20765,7 +20799,7 @@ function _fsBnGeraeteMerk(liste){
     return _fsBnGeraeteListe(JSON.parse(localStorage.getItem(FS_BN_GERAET_LS)||'[]'));
   }catch(e){return [];}
 }
-/* Neues Protokoll: Auftrag, Objekt, Anlass und Vorgeschichte kommen wie bei der Besichtigung aus der Karte */
+/* Neues Protokoll: Auftrag, Objekt, Schadensmeldung, Aufgabenstellung und Vorgeschichte kommen wie bei der Besichtigung aus der Karte */
 function _fsBnNeuerBericht(t){
   const b=_fsBsNeuerBericht(t);
   b.id='bn_'+Date.now();b.art=FS_BN_ART;
@@ -20971,7 +21005,7 @@ function _openBegehung(existingIdx){
 }
 function _fsBnHilfe(bericht){
   const absatz=[
-    ['So gehst du vor','Oben stehen Auftrag, Objekt und Anlass aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Der Name der Karte steht nur oben unter dem Fenstertitel. Bei „Prüfauftrag“ kannst du eintragen, was geprüft oder gemacht werden soll; bleibt die Zeile leer, steht sie nicht im PDF. Dann je Wohnung oder Keller „＋ Wohnung oder Keller anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann.'],
+    ['So gehst du vor','Oben stehen Auftrag, Objekt und Schadensmeldung aus der Karte; im Feld „Auftrag“ die Kostenstelle und die Rep-Nummer, soweit die Karte sie hat. Der Name der Karte steht nur oben unter dem Fenstertitel. Bei „Aufgabenstellung“ steht, was geprüft oder gemacht werden soll – aus der Karte, wenn du es dort eingetragen hast, sonst trägst du es hier ein; bleibt die Zeile leer, steht sie nicht im PDF. Dann je Wohnung oder Keller „＋ Wohnung oder Keller anlegen“ – mit wem du dort warst, wer dabei war und von wann bis wann.'],
     ['Mehrere Wohnungen, Wohnung und Keller','Alles gehört in dieses eine Protokoll: die Wohnung mit der feuchten Stelle, die Wohnung darüber, der Keller darunter – je ein Block.'],
     ['Haus, Uhrzeit, Name','Hat das Objekt mehrere Hausnummern, wählst du beim Anlegen der Wohnung das Haus. Im Block trägt „📍 Ich bin jetzt hier“ den Beginn ein und „🏁 Fertig“ das Ende. In der Liste der Karte nennt sich das Protokoll von selbst nach der ersten Wohnung und bei wem du warst; passt das nicht, gib ihm im ersten Kasten einen eigenen Namen.'],
     ['Messgeräte','Im Kasten „Messgeräte“ tippst du an, was du dabeihast. Das Gerät merkt sich die Wahl für das nächste Protokoll.'],
@@ -21018,16 +21052,16 @@ function _fsBnTeilAuftrag(ui,body){
   inn.appendChild(ui.zeile('Auftrag vom',ui.eingabe(k,'auftragVom','TT.MM.JJJJ','auftragVom')));
   inn.appendChild(ui.zeile('Auftraggeber',ui.eingabe(k,'auftraggeber','Auftraggeber','auftraggeber')));
   inn.appendChild(ui.zeile('Objekt',ui.eingabe(k,'objektAdresse','Straße, Ort','objekt',()=>ui.kopfNeu())));
-  /* F147: die Zeile „Titel im PDF“ wie in der Besichtigung – sie folgt dem Anlass sofort */
+  /* F147: die Zeile „Titel im PDF“ wie in der Besichtigung – sie folgt der Schadensmeldung sofort */
   const titelZeile=ui.klein('','data-fs-bn-titelzeile');
   const titelNeu=()=>{titelZeile.textContent='Titel im PDF: „'+_fsBnTitelPdf(b)+'“ – ohne Namen.';};
-  inn.appendChild(ui.zeile('Anlass',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
+  inn.appendChild(ui.zeile('Schadensmeldung',ui.textfeld(k,'anlass','Worum geht es? (kurz, ohne Namen)','anlass',2,titelNeu)));
   titelNeu();inn.appendChild(titelZeile);
-  inn.appendChild(ui.zeile('Prüfauftrag',ui.textfeld(k,'pruefauftrag','Was soll geprüft oder gemacht werden? (freiwillig)','pruefauftrag',2))); /* F149: wie in der Besichtigung */
+  inn.appendChild(ui.zeile('Aufgabenstellung',ui.textfeld(k,'pruefauftrag','Was soll geprüft oder gemacht werden? (freiwillig)','pruefauftrag',2))); /* F149: wie in der Besichtigung */
   inn.appendChild(ui.reihe(ui.knopf('↻ aus der Karte','data-fs-bn-auskarte','',()=>{
-    const n=_fsBnAusKarte(b,ui.karte(),true);
-    if(n)scheduleSave();
-    toast(n?'Auftrag, Auftrag vom, Auftraggeber und Objekt aus der Karte übernommen':'Die Karte hat nichts anderes als das Formular','info',3500);
+    const n=_fsBnAusKarte(b,ui.karte(),true),a=_fsBsAufgabeAusKarte(b,ui.karte());
+    if(n||a)scheduleSave();
+    toast(_fsBsGeholtText(n,a,b,ui.karte()),'info',3500);
     ui.neu();
   })));
   inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:10px 0 6px;','Gemeldet …'));
@@ -23143,7 +23177,7 @@ function _fsBnAufbau(b,task){
   const k=(b&&b.kopf)||{},voll=z=>z.filter(x=>x&&_fsBsKurz(x[1])),wahl=_fsBnPdfWahl(b),fotos=_fsBnFotoListe(b),alle=_fsBnStellenAlle(b),reihen=wahl.reihen?_fsBnMessreihen(b):[];
   const objekt=_fsBsKurz(k.objektAdresse)||_fsBsKurz(task&&task.adresse);
   const anders=_fsBsKurz(k.gemeldetText),gemeldet={'wie gemeldet':'vorgefunden wie gemeldet','abweichend':'abweichend vom Gemeldeten'+(anders?': '+anders:'')}[k.gemeldet]||'';
-  const auftrag=voll([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Anlass',k.anlass],['Prüfauftrag',k.pruefauftrag],['Gemeldet',gemeldet],['Begangen',_fsBnBereich(b)],['Untersuchung',_fsBnUntersuchung(b)]]);
+  const auftrag=voll([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Schadensmeldung',k.anlass],['Aufgabenstellung',k.pruefauftrag],['Gemeldet',gemeldet],['Begangen',_fsBnBereich(b)],['Untersuchung',_fsBnUntersuchung(b)]]);
   const wer=_fsBsKurz(k.durch)?[_fsBsKurz(k.durch),_fsBsKurz(k.rolle)].filter(Boolean).join(' – '):'';
   const wetter=_fsBsKurz((typeof _fsBsWetterKurzText==='function')?_fsBsWetterKurzText(b):((typeof _fsWetterKurz==='function')?_fsWetterKurz(k):'')),dienst=!!_fsBsKurz(k.wetterAbruf); /* F146: mit der Tabelle ohne „letzter Regen“ – der Regen steht in der Tabelle */
   const termin={zeilen:voll([['Datum',b&&b.datum],['Durchgeführt von',wer],[dienst?'Wetter laut Wetterdienst':'Wetter',wetter]]),tabelle:_fsBnWetterTageTabelle(b),hinweis:'',texte:[]};
@@ -23173,6 +23207,7 @@ function _fsBnHinweise(b){
   const out=[],k=(b&&b.kopf)||{},sag=(art,text)=>{out.push({art:art,text:text});},ws=_fsBnBloecke(b),alle=_fsBnStellenAlle(b);
   const worte=(wo,text)=>{const l=(typeof _fsBsWoerterIn==='function')?_fsBsWoerterIn(text):[];if(l.length)sag('wort',wo+': '+_fsBsWortText(l)+'.');};
   if(!ws.length)sag('block','Es ist noch keine Wohnung, kein Keller und kein Außenbereich angelegt.');
+  if(typeof _fsBsMeldungWieKarte==='function'&&_fsBsMeldungWieKarte(b))sag('anlass','Schadensmeldung: der Text stammt unverändert aus der Karte – bitte durchlesen, er steht im PDF, auch im Titel.'); /* F150 */
   if(typeof _fsBsVorgeschichteWieKarte==='function'&&_fsBsVorgeschichteWieKarte(b))sag('vorgeschichte','Vorgeschichte: der Text stammt unverändert aus der Karte – bitte durchlesen, er steht im PDF.');
   const tagHinweis=(typeof _fsBsWetterTagHinweis==='function')?_fsBsWetterTagHinweis(b):'';
   if(tagHinweis)sag('wettertag','Wetter: '+tagHinweis);
