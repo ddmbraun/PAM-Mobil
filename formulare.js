@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F152';
+const PAM_FORMULARE_VERSION='F153';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -15879,8 +15879,10 @@ function _fsLzAbfaelle(A){
     if(!(G[i-k]-G[i]>=FS_LZ_ABFALL.gramm)||!zusammen(i-k,i)){i++;continue;}
     let s=i-k;while(s+1<i&&G[s+1]>=G[s]-0.05)s++; /* Beginn: der letzte Wert, bevor es fällt */
     let m=i;while(m+1<n&&zusammen(m,m+1)&&(G[m+1]<G[m]||(m+2<n&&zusammen(m+1,m+2)&&G[m+2]<G[m])))m++; /* Ende: der tiefste Wert danach */
-    let tm=s;for(let q=s;q<=Math.min(m+k,n-1)&&zusammen(s,q);q++)if(Z[q][1]<Z[tm][1])tm=q;
-    if(Z[s][1]-Z[tm][1]>=FS_LZ_ABFALL.grad-1e-9&&Z[m][2]<Z[s][2])L.push({ts:Z[s][0],bis:Z[m][0],tVor:Z[s][1],tNach:Z[tm][1],hVor:Z[s][2],hNach:Z[m][2]});
+    /* tNach und hNach: die tiefsten Messwerte vom Beginn bis ein Fenster nach dem tiefsten Wassergehalt. tief: die Zeit, zu der beide erreicht waren (die spätere).
+       ⛔ hNach ist nicht der Wert am tiefsten Wassergehalt (Z[m][2]) – der liegt oft höher, weil die relative Feuchte beim Abkühlen wieder steigt. Gezählt wird weiter mit Z[m][2]. */
+    let tm=s,hm=s;for(let q=s;q<=Math.min(m+k,n-1)&&zusammen(s,q);q++){if(Z[q][1]<Z[tm][1])tm=q;if(Z[q][2]<Z[hm][2])hm=q;}
+    if(Z[s][1]-Z[tm][1]>=FS_LZ_ABFALL.grad-1e-9&&Z[m][2]<Z[s][2])L.push({ts:Z[s][0],bis:Z[m][0],tief:Math.max(Z[tm][0],Z[hm][0]),tVor:Z[s][1],tNach:Z[tm][1],hVor:Z[s][2],hNach:Z[hm][2]});
     i=m+k;
   }
   return L;
@@ -15897,6 +15899,12 @@ function _fsLzVonBis(a,b){const x=_fsLzDatum(a,false),y=_fsLzDatum(b,false);retu
 const FS_LZ_TRAEGE='Das Gerät braucht bis zu 35 Minuten, bis es einen neuen Wert voll anzeigt. Bei einem kurzen, schnellen Abfall kann die Luft deshalb noch kälter gewesen sein, als die Kurve zeigt.';
 const FS_LZ_ABFALL_TITEL='Wann wurde die Luft schnell kälter und trockener?';
 const FS_LZ_ABFALL_GRUND='Das kommt zum Beispiel vor, wenn kalte, trockene Außenluft in den Raum kommt. Die Ursache misst das Gerät nicht.';
+/* Liste „Genaue Werte“: was die beiden Zahlen und die Uhrzeit sind. Der Satz zur Trägheit steht nur beim testo 174H BT. ⛔ Keine Spalte „Dauer“: das Gerät braucht selbst bis zu
+   35 Minuten, aus Beginn und tiefstem Wert lässt sich nicht ablesen, wie schnell die Luft wirklich kälter wurde. */
+const FS_LZ_LISTE_SPALTE='Tiefster Wert um';
+const FS_LZ_LISTE_TEXT='Die erste Zahl ist der letzte Messwert vor dem Abfall, die zweite der tiefste Messwert danach. „'+FS_LZ_LISTE_SPALTE+'“ nennt die Uhrzeit, zu der er erreicht war.';
+const FS_LZ_LISTE_TRAEGE=FS_LZ_TRAEGE.slice(0,FS_LZ_TRAEGE.indexOf('. ')+2)+'Wie schnell die Luft im Raum wirklich kälter wurde, lässt sich aus den beiden Uhrzeiten deshalb nicht ablesen.';
+const FS_LZ_LISTE_PDF='In der Liste steht zuerst der letzte Messwert vor dem Abfall, dann der tiefste Messwert danach und die Uhrzeit, zu der er erreicht war.';
 function _fsLzIst174(geraet){return /^testo 174H BT/.test(_fsLzTxt(geraet));}
 /* „14 Tage“, „1 Tag 12 Stunden“, unter zwei Stunden in Minuten, wenn es nicht genau eine Stunde ist; dativ: „in 14 Tagen“ */
 function _fsLzDauerText(A,dativ){
@@ -16123,19 +16131,19 @@ async function _fsLzPdfDoc(bericht,task,D,sperre){
   doc.setFontSize(9.5);y+=_fsLzPdfFett(doc,_fsLzAbfallFett(_fsLzAbfallSatz(A,L)),M,y+3.2,B,4.4)*4.4+3;
   y=_fsLzPdfTage(doc,A,L,M,B,y,neueSeite);
   {
-    doc.setFontSize(8);const zl=doc.splitTextToSize((L.length?'Jeder blaue Balken zeigt eine Uhrzeit, ab der die Luft im Raum innerhalb von '+_fsLzAbfallSpanne(A.takt)+' kälter und trockener wurde. '+FS_LZ_ABFALL_GRUND+' ':'')+_fsLzAbfallRegel(A.takt),B-7),h=zl.length*3.5+3.2;
+    doc.setFontSize(8);const zl=doc.splitTextToSize((L.length?'Jeder blaue Balken zeigt eine Uhrzeit, ab der die Luft im Raum innerhalb von '+_fsLzAbfallSpanne(A.takt)+' kälter und trockener wurde. '+FS_LZ_ABFALL_GRUND+' ':'')+_fsLzAbfallRegel(A.takt)+(L.length?' '+FS_LZ_LISTE_PDF:''),B-7),h=zl.length*3.5+3.2;
     platz(h+2);doc.setFillColor(240,244,250);doc.rect(M,y,B,h,'F');doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(M,y,1.2,h,'F');doc.setTextColor(60,61,75);doc.text(zl,M+4,y+4);schwarz();y+=h+3;
   }
   if(L.length){ /* die Liste in zwei Spalten nebeneinander, je Seite so viele Zeilen, wie hinpassen */
-    const zeile=e=>[_fsLzTagName(e.ts),_fsLzUhr(e.ts),_fsLzK(e.tVor)+' auf '+_fsLzK(e.tNach),_fsLzK(e.hVor,0)+' auf '+_fsLzK(e.hNach,0)],b=(B-6)/2,RH=5;
-    const tabelle=(x,teil,oben)=>doc.autoTable({startY:oben,theme:'grid',margin:{left:x,right:W-x-b},tableWidth:b,head:[['Tag','Beginn','Temperatur °C','Feuchte %']],body:teil.map(zeile),
-      headStyles:{fillColor:farbe,fontSize:8,fontStyle:'bold',cellPadding:0.9,minCellHeight:RH},bodyStyles:{fontSize:8,cellPadding:0.9,minCellHeight:RH,textColor:[0,0,0]},columnStyles:{0:{cellWidth:20},1:{cellWidth:16},2:{cellWidth:28},3:{cellWidth:b-64}}});
+    const zeile=e=>[_fsLzTagName(e.ts),_fsLzUhr(e.ts),_fsLzUhr(e.tief),_fsLzK(e.tVor)+' auf '+_fsLzK(e.tNach),_fsLzK(e.hVor,0)+' auf '+_fsLzK(e.hNach,0)],luft=4,b=(B-luft)/2,RH=5; /* Spaltenbreiten: die Überschriften passen in 8 pt gerade in eine Zeile */
+    const tabelle=(x,teil,oben)=>doc.autoTable({startY:oben,theme:'grid',margin:{left:x,right:W-x-b},tableWidth:b,head:[['Tag','Beginn',FS_LZ_LISTE_SPALTE,'Temperatur °C','Feuchte %']],body:teil.map(zeile),
+      headStyles:{fillColor:farbe,fontSize:8,fontStyle:'bold',cellPadding:0.9,minCellHeight:RH},bodyStyles:{fontSize:8,cellPadding:0.9,minCellHeight:RH,textColor:[0,0,0]},columnStyles:{0:{cellWidth:14.5},1:{cellWidth:11.8},2:{cellWidth:24.5},3:{cellWidth:21.8},4:{cellWidth:b-72.6}}});
     for(let i=0;i<L.length;){
       const rest=L.length-i;let n=Math.floor((285-y-RH)/RH)-1;
       if(n<Math.min(3,Math.ceil(rest/2))){y=neueSeite();n=Math.floor((285-y-RH)/RH)-1;}
       const links=Math.min(n,Math.ceil(rest/2)),oben=y;
       tabelle(M,L.slice(i,i+links),oben);y=doc.lastAutoTable.finalY+4;
-      const rechts=L.slice(i+links,i+2*links);if(rechts.length)tabelle(M+b+6,rechts,oben);
+      const rechts=L.slice(i+links,i+2*links);if(rechts.length)tabelle(M+b+luft,rechts,oben);
       i+=links+rechts.length;
     }
   }
@@ -16323,7 +16331,9 @@ const FS_LZ_KUNDE_CSS=[
   '@media print{body{background:#fff}.blatt{max-width:none;padding:0}.np{display:none!important}h2,.kachel,tr,figure,.kurve,.bal{break-inside:avoid}h2,.ct,summary{break-after:avoid}details:not([open]){display:none}summary::after{display:none}details,details[open]{border:0}details>div{padding:8px 0 0}#verlauf{margin-top:16px}body:not(:has(#einzel details[open])) #einz{display:none}h2{margin:16px 0 8px}h1{margin-top:12px}.kurve svg{height:185px}.kacheln{grid-template-columns:1.25fr 1.25fr 1fr 1fr}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.link,.tagkn{color:inherit;text-decoration:none}}',
   '#druckaus{display:none}',
   '@media print{.dsperre main,.dsperre dialog{display:none!important}.dsperre #druckaus{display:block;font-size:1.125rem;padding:40px 0}}',
-  '.mehrfotos{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px}.mehrfotos:empty,.brief:empty{display:none}.tage td .klein,.tab td .klein{white-space:nowrap}'
+  '.mehrfotos{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px}.mehrfotos:empty,.brief:empty{display:none}.tage td .klein,.tab td .klein{white-space:nowrap}',
+  /* Liste „Genaue Werte“: breit eine eigene Spalte (.tw), schmal dieselbe Uhrzeit klein unter dem Beginn (.tu) – fünf Spalten passen am Handy nicht */
+  '.tab .tu{display:none;font-size:.8125rem;font-weight:400;color:var(--text2)}@media(max-width:640px){.tab .tw{display:none}.tab .tu{display:block}}'
 ].join('\n');
 /* F152: alles, was in der Kundendatei steht, als ein Datenpaket (reine Rechnung). Sie-Form. Nur Messwerte und daraus Berechnetes – keine Bewertung, keine Ursache.
    firma = _pamFirma() {zeile1…zeile3} · fotos = [{dataUrl}] · task = Karte (Anschrift, Verweis aufs Aufstellprotokoll) */
@@ -16366,7 +16376,7 @@ function _fsLzKundeDaten(bericht,D,firma,fotos,task){
   const raum=_fsLzTxt(k.messort).split(',')[0].trim(),druck=bericht.kundeDrucken===true;
   return {T0,takt:A.takt,start:A.start,ende:Math.max(A.ende,A.start+A.takt),zeilen:Z.map(r=>[r[0]-T0,r[1],r[2],r[3],_fsLzR1(r[4])]),skT:skala(kt,5),skH:skala(kh,10),
     tage:tage.map(t=>({name:t.name,lang:t.name+_fsLzOrt(t.ta+3600).j,zusatz:t.d?_fsLzTagZeile(t.d).slice(t.d.name.length).trim():'',ta:t.ta,tb:t.tb,frei:t.frei,w:t.d?[t.d.tMin,t.d.tMax,t.d.tMittel,t.d.hMin,t.d.hMax,t.d.hMittel]:[null,null,null,null,null,null]})),
-    abfaelle:L,satz:_fsLzHtml(_fsLzAbfallFett(_fsLzAbfallSatz(A,L))).split('**').map((s,i)=>i%2?'<b>'+s+'</b>':s).join(''),spanne:_fsLzAbfallSpanne(A.takt),grund:FS_LZ_ABFALL_GRUND,regel:_fsLzAbfallRegel(A.takt),
+    abfaelle:L,satz:_fsLzHtml(_fsLzAbfallFett(_fsLzAbfallSatz(A,L))).split('**').map((s,i)=>i%2?'<b>'+s+'</b>':s).join(''),spanne:_fsLzAbfallSpanne(A.takt),grund:FS_LZ_ABFALL_GRUND,regel:_fsLzAbfallRegel(A.takt),listeSpalte:FS_LZ_LISTE_SPALTE,listeText:FS_LZ_LISTE_TEXT,listeTraege:ist174?FS_LZ_LISTE_TRAEGE:'',
     wann,mitTag,kurz:{auf:k.auftrag||'',abf:blick[3][1],wann:mitTag?'einzelne Werte und Tagesdurchschnitt':'einzelne Werte',feu:_fsLzK(groesst.anteil,0)+' % der Zeit '+groesst.name,genau:ist174?'±0,5 °C und ±3 % Feuchte':''},
     firma:[f.zeile1,f.zeile2,f.zeile3].map(_fsLzTxt).filter(Boolean),objekt:[objekt].concat(kz.wohnung.map(z=>z[1]),raum||[]).join(' · '),
     zeitraum:'Die Datei funktioniert ohne Internet.'+(druck?' Sie lässt sich ausdrucken.':''),dauer:['Messdauer: '+dauer,'von '+von+' bis '+bis],grenzen:_fsLzGrenzenText(A),
@@ -16481,7 +16491,7 @@ function _fsLzKundeSkript(X){
   if(X.wz)el("wz").style.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="430" height="300"><text x="215" y="150" transform="rotate(-28 215 150)" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="700" fill="#1f5f8b">'+sicher(X.wz)+"</text></svg>")+'")';
   el("grenzen").innerHTML="<b>Grenzen der Messung:</b> "+sicher(X.grenzen);
   el("kacheln").innerHTML=X.kacheln.map(function(c){return '<div class="kachel"><div class="n">'+sicher(c.n)+'</div><div class="w">'+sicher(c.w)+"</div>"+c.z.map(function(z){return z.ts?'<button class="link" data-ts="'+z.ts+'">'+sicher(z.t)+"</button>":z.auf?'<button class="link np" data-auf="'+z.auf+'">'+sicher(z.t)+"</button>":'<div class="klein">'+sicher(z.t)+"</div>";}).join("")+"</div>";}).join("");
-  el("satz").innerHTML=X.satz;el("regel").textContent=X.regel;el("grund").textContent=X.grund;el("spanne").textContent=X.spanne;el("ort").textContent=X.ort;
+  el("satz").innerHTML=X.satz;el("regel").textContent=X.regel;el("grund").textContent=X.grund;el("l-oben").textContent=X.listeText;el("l-unten").textContent=X.listeTraege;el("l-unten").hidden=!X.listeTraege;el("spanne").textContent=X.spanne;el("ort").textContent=X.ort;
   el("bem").textContent=X.bemerkung;el("bem").hidden=!X.bemerkung;
   ["striche","marke","genauwerte","grund"].forEach(function(i){el(i).hidden=!AB.length;});
   function bild(i){return '<figure><img alt="Standort des Datenloggers" data-foto="'+i+'" src="'+X.fotos[i]+'"><figcaption>'+(X.fotos.length>1?"Foto "+(i+1)+": Standort des Datenloggers":"Foto vom Standort des Datenloggers")+'<span class="np"> (antippen: groß)</span></figcaption></figure>';}
@@ -16499,7 +16509,7 @@ function _fsLzKundeSkript(X){
       +m.map(function(a,j){var li=p(a.ts)>84||(m[j+1]&&p(a.ts)>13&&p(m[j+1].ts)-p(a.ts)<13);return '<button class="'+(li?"li":"")+'" style="left:'+p(a.ts)+'%" data-ts="'+a.ts+'" aria-label="Ab '+uhr(a.ts)+' Uhr ansehen"><i></i><b>'+uhr(a.ts)+"</b></button>";}).join("")
       +"</div></td><td>"+(m.length?"<b>"+m.length+"-mal</b>":"keinmal")+"</td></tr>";
   }).join("")+"</tbody>";
-  el("liste").innerHTML="<tr><th>Tag</th><th>Beginn</th><th>Temperatur</th><th>Feuchte</th></tr>"+AB.map(function(a){return "<tr><td>"+tag(a.ts)+'</td><td><button class="link" data-ts="'+a.ts+'">'+uhr(a.ts)+"</button></td><td>"+zahl(a.tVor)+" auf "+zahl(a.tNach)+"\u00a0°C</td><td>"+zahl(a.hVor,0)+" auf "+zahl(a.hNach,0)+"\u00a0%</td></tr>";}).join("");
+  el("liste").innerHTML='<tr><th>Tag</th><th>Beginn<span class="tu">'+sicher(X.listeSpalte.charAt(0).toLowerCase()+X.listeSpalte.slice(1))+'</span></th><th class="tw">'+sicher(X.listeSpalte)+"</th><th>Temperatur</th><th>Feuchte</th></tr>"+AB.map(function(a){return "<tr><td>"+tag(a.ts)+'</td><td><button class="link" data-ts="'+a.ts+'">'+uhr(a.ts)+'</button><span class="tu">'+uhr(a.tief)+'</span></td><td class="tw">'+uhr(a.tief)+"</td><td>"+zahl(a.tVor)+" auf "+zahl(a.tNach)+"\u00a0°C</td><td>"+zahl(a.hVor,0)+" auf "+zahl(a.hNach,0)+"\u00a0%</td></tr>";}).join("");
   function klappe(t,kurz,i,id,auf){return "<details"+(id?' id="'+id+'"':"")+(auf?" open":"")+"><summary><span>"+t+"</span><em>"+sicher(kurz)+"</em></summary><div>"+i+"</div></details>";}
   function zwei(z){return '<table class="tab">'+z.map(function(r){return "<tr><td><b>"+sicher(r[0])+"</b></td><td>"+sicher(r[1])+"</td></tr>";}).join("")+"</table>";}
   el("mehr").innerHTML=klappe("Alle Tage mit Werten",TAGE.length+(TAGE.length===1?" Tag":" Tage"),'<table class="tab"><tr><th>Tag</th><th class="r">Temp. tiefster</th><th class="r">höchster</th><th class="r">Mittel °C</th><th class="r">Feuchte tiefster</th><th class="r">höchster</th><th class="r">Mittel %</th></tr>'+TAGE.map(function(t,i){return '<tr><td><button class="link" data-tag="'+i+'">'+t.name+"</button>"+(t.zusatz?'<span class="klein">'+t.zusatz+"</span>":"")+"</td>"+t.w.map(function(v){return '<td class="r">'+zahl(v)+"</td>";}).join("")+"</tr>";}).join("")+"</table>")
@@ -16534,7 +16544,7 @@ function _fsLzKundeInnen(bericht,D,firma,fotos,task){
     '<h2 id="einz">Einzelheiten</h2>','<div class="np" style="text-align:right"><button class="link" id="alle" style="display:inline-block">Alles aufklappen</button></div>',
     '<div id="einzel"><details id="d-abf"><summary><span>Wann wurde die Luft schnell kälter und trockener?</span><em id="k-abf"></em></summary><div>',
     '<p id="striche">Jeder <span class="mk">blaue Strich</span> zeigt eine Uhrzeit, ab der die Luft im Raum innerhalb von <span id="spanne"></span> kälter und trockener wurde.</p><p id="satz"></p><table class="tage" id="tage"></table><p style="margin-top:12px" id="grund"></p>',
-    '<details id="genauwerte"><summary><span>Genaue Werte: von wie viel auf wie viel</span></summary><div><table class="tab" id="liste"></table></div></details>','<details><summary><span>So wurde gezählt</span></summary><div><p id="regel" style="margin:0"></p></div></details></div></details>',
+    '<details id="genauwerte"><summary><span>Genaue Werte: von wie viel auf wie viel</span></summary><div><p class="klein" id="l-oben" style="margin:0 0 8px"></p><table class="tab" id="liste"></table><p class="klein" id="l-unten" style="margin:8px 0 0"></p></div></details>','<details><summary><span>So wurde gezählt</span></summary><div><p id="regel" style="margin:0"></p></div></details></div></details>',
     '<details id="d-wann"><summary><span id="t-wann"></span><em id="k-wann"></em></summary><div>','<table class="tab wann" id="wann"></table><p class="klein" id="h-wann" style="margin-top:8px">Links steht der höchste oder tiefste einzelne Messwert, rechts der Tag mit dem höchsten oder tiefsten Durchschnitt. Das können verschiedene Tage sein. Beim Durchschnitt zählen nur volle Messtage.</p></div></details>',
     '<div id="mehr"></div></div>','<div id="wz" aria-hidden="true"></div></main>',
     '<div id="druckaus">'+(druck?'':'<p><b>Drucken ist für diese Datei nicht freigegeben.</b></p>'+(fz.length?'<p>Bei Fragen wenden Sie sich bitte an:<br>'+fz.map(H).join('<br>')+'</p>':''))+'</div>','<dialog id="gross"></dialog>',
