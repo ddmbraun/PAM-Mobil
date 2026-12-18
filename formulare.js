@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F150';
+const PAM_FORMULARE_VERSION='F152';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -14519,12 +14519,12 @@ async function _fsPbPdf(bericht,task){
 /* ══ F110: LANGZEITMESSUNG (Datenlogger testo 174H BT) – eigenes Formular „📈 Langzeitmessung“ ═════════════════════════════════════
    Bestellt am 30.11./01.12.2026 (Auftrag PAM-Langzeitmessung_Auftrag_2026-11-30.md, Abschnitte 4 bis 9 und 12; Vorschau Version 2; alle Fragen einzeln
    beantwortet, dann „baue Langzeitmessung“). Der Logger wird in der testo Smart App ausgelesen, die Messreihe als JSON (.tjf) nach Drive in den
-   Ordner „testo-Logger“ geteilt und hier eingelesen. Nur Feststellungen – keine Ampel, keine Grenzwert-Farben, keine Bewertung.
+   Ordner „testo-Logger“ geteilt und hier eingelesen. Nur Messwerte und daraus Berechnetes – keine Ampel, keine Grenzwert-Farben, keine Bewertung.
    Daten: bericht.vorlage==='wartungsprotokoll' UND bericht.art==='langzeit' – Liste, Öffnen, PDF und Löschen laufen in beiden Apps über die Wege
    des Wartungsprotokolls (wie REP-Auftrag und Prüfprotokoll). kopf{auftrag, objektAdresse, messort, auftraggeber, haus, hausAdrNein (F112), wohnung (F123)} · logger{datei, driveId, kopieId, geraet,
    teileNr, serie, firmware, name, beschreibung, takt, rohStart, rohN, start, ende, n, wegN, luecken, kenn, anstiege, eingelesen, pruefung (F123: Vergleich mit dem Aufstellprotokoll)} ·
    apBezug{id, datum, serie, gestopptDatum, gestopptUhr} (F123: aus welchem Aufstellprotokoll geholt wurde – nur wenn es eins gibt) · tage[] (höchstens
-   3 Tage „JJJJ-MM-TT“ fürs PDF) · bemerkung (Feststellungen) · pdfSperre · kundeKennwort · kundeDriveId/kundeName · sektionen/fotos wie überall.
+   3 Tage „JJJJ-MM-TT“; stehen in älteren Protokollen, das PDF zeigt sie nicht) · bemerkung (Abschnitt „Messort und Bemerkungen“) · pdfSperre · kundeDrucken/wasserzeichen (F152, beide normal aus) · kundeKennwort · kundeDriveId/kundeName · sektionen/fotos wie überall.
    ⛔ Die Messwerte selbst stehen NICHT im Protokoll (die Karten-Datei würde zu groß): sie liegen nur im Speicher (_fsLzDaten) und werden aus der
      Drive-Datei geholt – zuerst aus der Kopie im Ordner der Karte, sonst aus dem Original. Im Protokoll steht nur die kurze Zusammenfassung.
    ⛔ Regeln der Auswertung: Einträge mit „description“ (TotalMean/-Minimum/-Maximum) zählen nicht · Zeiten sind UTC, gezeigt wird die Ortszeit
@@ -14542,8 +14542,8 @@ const FS_LZ_TYP='LoggingMainProgramApplication';
 const FS_LZ_ANGLEICH=3600;   // Sekunden nach dem ersten Wert, die nicht ausgewertet werden
 const FS_LZ_SPRUNG=10;       // Prozentpunkte von einem Messwert zum nächsten
 const FS_LZ_ZURUECK=5;       // „wieder unten“: höchstens so viele Punkte über dem Wert vor dem Anstieg
-const FS_LZ_TAGE_MAX=3;      // Tage mit Kurven im PDF
-const FS_LZ_KW_MIN=8;        // Mindestlänge des Kennworts der Kundendatei
+const FS_LZ_TAGE_MAX=3;      // höchstens so viele gemerkte Tage im Protokoll (tage[])
+const FS_LZ_KW_MIN=6;        // Mindestlänge des Kennworts der Kundendatei
 const FS_LZ_RUNDEN=600000;   // PBKDF2-Runden der Kundendatei
 const FS_LZ_ZEIT={daten:20000,foto:20000,ablage:45000,krypto:30000}; // F114: Zeitgrenze je wartendem Schritt (Millisekunden) – danach kommt eine Meldung statt einer stillen Sanduhr
 const FS_LZ_FARBE={temp:'#eb6834',feuchte:'#2a78d6',tau:'#1baf7a',abs:'#6250d6'};
@@ -14818,7 +14818,7 @@ function _fsLzVorschlag(beschreibung){
   if(teile.length>1&&/\d/.test(erstes)&&/^[A-Za-zÄÖÜäöü0-9][A-Za-zÄÖÜäöü0-9\/_.-]{2,}$/.test(erstes))return {auftrag:erstes};
   return null;
 }
-/* ── F110: Kurven und Säulen. EIN Bild = Liste einfacher Teile; daraus wird SVG (Formular, Kundendatei) oder werden Striche im PDF – dieselbe Rechnung.
+/* ── F110: Kurven und Säulen. EIN Bild = Liste einfacher Teile; daraus wird SVG für Formular und Kundendatei. Das PDF zeichnet seine zwei Kurven selbst (_fsLzPdfVerlauf).
    Teile: ['l',x1,y1,x2,y2,farbe,breite] Linie · ['p',[[x,y],…],farbe,breite] Linienzug · ['t',x,y,text,anker(s|m|e),groesse,fett,farbe,hof] Text ·
           ['k',x,y,r,farbe] Punkt mit weißem Rand · ['r',x,y,w,h,farbe] gefüllte Fläche.   Zwei Größen stehen nie mit zwei Achsen in EINEM Bild. ── */
 const FS_LZ_BILD={gitter:'#e3e4e8',achse:'#6b6d80',text:'#4f5064',stark:'#1c1d24'};
@@ -14905,35 +14905,6 @@ function _fsLzSvg(B){
   return o.join('');
 }
 function _fsLzRgb(hex){const m=/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex||''));return m?[parseInt(m[1],16),parseInt(m[2],16),parseInt(m[3],16)]:[0,0,0];}
-/* Dasselbe Bild als Striche ins PDF: linke obere Ecke x0/y0 (mm), breite in mm. Gibt die Höhe in mm zurück. */
-function _fsLzPdfBild(doc,B,x0,y0,breite){
-  if(!doc||!B||!Array.isArray(B.teile))return 0;
-  const s=breite/B.W,mmX=v=>x0+v*s,mmY=v=>y0+v*s;
-  const rund=an=>{if(typeof doc.setLineCap==='function')doc.setLineCap(an?'round':'butt');if(typeof doc.setLineJoin==='function')doc.setLineJoin(an?'round':'miter');};
-  B.teile.forEach(p=>{
-    if(p[0]==='l'){const c=_fsLzRgb(p[5]);doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(Math.max(0.1,p[6]*s));doc.line(mmX(p[1]),mmY(p[2]),mmX(p[3]),mmY(p[4]));}
-    else if(p[0]==='p'){
-      const c=_fsLzRgb(p[2]),q=p[1];doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(Math.max(0.15,p[3]*s));rund(true);
-      if(q.length===1)doc.line(mmX(q[0][0]),mmY(q[0][1]),mmX(q[0][0])+0.2,mmY(q[0][1]));
-      else if(typeof doc.lines==='function'){const schritte=[];for(let i=1;i<q.length;i++)schritte.push([(q[i][0]-q[i-1][0])*s,(q[i][1]-q[i-1][1])*s]);doc.lines(schritte,mmX(q[0][0]),mmY(q[0][1]),[1,1],'S',false);}
-      else for(let i=1;i<q.length;i++)doc.line(mmX(q[i-1][0]),mmY(q[i-1][1]),mmX(q[i][0]),mmY(q[i][1]));
-      rund(false);
-    }
-    else if(p[0]==='t'){
-      const c=_fsLzRgb(p[7]),txt=String(p[3]),aus=p[4]==='e'?'right':p[4]==='m'?'center':'left';
-      doc.setFont('helvetica',p[6]?'bold':'normal');doc.setFontSize(p[5]*s*2.8346);
-      if(p[8]&&typeof doc.getTextWidth==='function'){ /* statt des weißen Hofs: ein weißes Feld hinter dem Text */
-        const tw=doc.getTextWidth(txt),th=p[5]*s,lx=aus==='right'?mmX(p[1])-tw:(aus==='center'?mmX(p[1])-tw/2:mmX(p[1]));
-        doc.setFillColor(255,255,255);doc.rect(lx-0.4,mmY(p[2])-th*0.82,tw+0.8,th*1.05,'F');
-      }
-      doc.setTextColor(c[0],c[1],c[2]);doc.text(txt,mmX(p[1]),mmY(p[2]),{align:aus});
-    }
-    else if(p[0]==='k'){const c=_fsLzRgb(p[4]);if(typeof doc.circle==='function'){doc.setFillColor(255,255,255);doc.circle(mmX(p[1]),mmY(p[2]),(p[3]+1.6)*s,'F');doc.setFillColor(c[0],c[1],c[2]);doc.circle(mmX(p[1]),mmY(p[2]),p[3]*s,'F');}}
-    else if(p[0]==='r'){const c=_fsLzRgb(p[5]);doc.setFillColor(c[0],c[1],c[2]);doc.rect(mmX(p[1]),mmY(p[2]),p[3]*s,p[4]*s,'F');}
-  });
-  doc.setLineWidth(0.2);doc.setDrawColor(0,0,0);doc.setTextColor(0,0,0);doc.setFont('helvetica','normal');
-  return B.H*s;
-}
 /* Die vier festen Bilder einer Auswertung (ganze Messung und ein Tag) – dieselben Skalen überall */
 function _fsLzReihenTemp(){return [{i:1,farbe:FS_LZ_FARBE.temp,kurz:'Luft',minmax:true},{i:3,farbe:FS_LZ_FARBE.tau,kurz:'Taupunkt'}];}
 function _fsLzReihenFeuchte(){return [{i:2,farbe:FS_LZ_FARBE.feuchte,kurz:'Feuchte',minmax:true}];}
@@ -14970,6 +14941,7 @@ function _fsLzVervollstaendigen(b){
   if(!b.logger||typeof b.logger!=='object'||(!b.logger.driveId&&!b.logger.kopieId))b.logger=null;
   b.tage=(Array.isArray(b.tage)?b.tage:[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x))).filter((x,i,l)=>l.indexOf(x)===i).slice(0,FS_LZ_TAGE_MAX);
   if(b.pdfSperre!==false)b.pdfSperre=true; /* Grundstellung: nur drucken (Entscheidung 01.12.2026) – der Schalter steht beim Erstellen */
+  b.kundeDrucken=b.kundeDrucken===true;b.wasserzeichen=b.wasserzeichen===true; /* F152: beide normal aus */
   if(!Array.isArray(b.sektionen))b.sektionen=[];
   if(!Array.isArray(b.fotos))b.fotos=[];
   if(!b.titel)b.titel=FS_LZ_TITEL;
@@ -15226,7 +15198,7 @@ function _fsLzAbholHinweis(ap){
   if(T(a.angaben))zeilen.push('Angaben des Bewohners: „'+T(a.angaben)+'“');
   if(T(a.sonst))zeilen.push('Sonst gesehen: '+T(a.sonst));
   if(!zeilen.length)return null;
-  return {titel:'Bei der Abholung notiert (Aufstellprotokoll'+(T(a.datum)?', '+T(a.datum):'')+'):',zeilen,schluss:'Nur hier im Formular, als Erinnerung für deine Feststellungen. Ins PDF kommt das nicht von selbst.'};
+  return {titel:'Bei der Abholung notiert (Aufstellprotokoll'+(T(a.datum)?', '+T(a.datum):'')+'):',zeilen,schluss:'Nur hier im Formular, als Erinnerung für „Messort und Bemerkungen“. Ins PDF kommt das nicht von selbst.'};
 }
 /* Die Bereiche der Langzeitmessung zum Zuklappen (F113) – gemerkt je Gerät, nicht am Protokoll */
 const FS_LZ_BEREICHE=['ort','datei','geraet','ergebnis','tag','fest','ausgabe'];
@@ -15243,16 +15215,6 @@ function _fsLzStatusText(b){
   if(!lg.n||lg.start===null||lg.ende===null)return 'Die Messung ist kürzer als eine Stunde – nichts auszuwerten';
   return _fsLzDatum(lg.start,false)+'–'+_fsLzDatum(lg.ende,true)+' · '+lg.n+' Werte · '+_fsLzTaktText(lg.takt);
 }
-/* Tage fürs PDF: an- oder abwählen. Gibt 'an', 'aus' oder 'voll' (schon 3 gewählt) zurück. */
-function _fsLzTagWahl(b,iso){
-  if(!b||!/^\d{4}-\d{2}-\d{2}$/.test(String(iso)))return '';
-  if(!Array.isArray(b.tage))b.tage=[];
-  const i=b.tage.indexOf(iso);
-  if(i>=0){b.tage.splice(i,1);return 'aus';}
-  if(b.tage.length>=FS_LZ_TAGE_MAX)return 'voll';
-  b.tage.push(iso);b.tage.sort();return 'an';
-}
-
 /* ── F110: Drive – eigener Ordner „testo-Logger“ (nicht der Eingang der Einzelmessungen) ── */
 function _fsLzKartenOrdner(t){
   if(typeof _extractFolderIdMob!=='function')return '';
@@ -15459,9 +15421,9 @@ function _openLangzeitmessung(existingIdx){
     if(k==='datei')return (datenFehler||listeFehler)?'⚠ Fehler beim Holen aus Drive':(lg?'✓ '+(lg.datei||'eingelesen')+(_fsLzPruefKurz(lg.pruefung)?' · '+_fsLzPruefKurz(lg.pruefung):''):'noch keine Datei');
     if(k==='geraet')return lg?[lg.geraet,lg.serie?'Serien-Nr. '+lg.serie:''].filter(Boolean).join(' · '):'';
     if(k==='ergebnis')return lg?(lg.n?lg.n+' Werte':'nichts auszuwerten'):'';
-    if(k==='tag')return bericht.tage.length+' von '+FS_LZ_TAGE_MAX+' Tagen im PDF';
+    if(k==='tag'){const x=D();return x&&x.aus&&!x.aus.leer?x.aus.tage.length+(x.aus.tage.length===1?' Messtag':' Messtage'):'';}
     if(k==='fest')return String(bericht.bemerkung||'').trim()?'ausgefüllt':'noch leer';
-    if(k==='ausgabe')return [bericht.pdfSperre?'nur zum Drucken':'Kopieren erlaubt',String(bericht.kundeKennwort||'').length>=FS_LZ_KW_MIN?'Kennwort gesetzt':'Kennwort noch nicht gesetzt'].join(' · ');
+    if(k==='ausgabe')return [bericht.pdfSperre?'nur zum Drucken':'Kopieren erlaubt',bericht.kundeDrucken===true?'Kundendatei druckbar':'',bericht.wasserzeichen===true?'Wasserzeichen':'',String(bericht.kundeKennwort||'').length>=FS_LZ_KW_MIN?'Kennwort gesetzt':'Kennwort noch nicht gesetzt'].filter(Boolean).join(' · ');
     return '';
   };
   const zeile=(label,inhalt)=>{
@@ -15507,7 +15469,7 @@ function _openLangzeitmessung(existingIdx){
   }
   async function dateiNehmen(d){
     if(datenLaedt)return;
-    if(bericht.logger&&bericht.logger.driveId!==d.id&&!_fsFrage('Eine andere Logger-Datei einlesen?\n\nDie Auswertung und die gewählten Tage gehören zur bisherigen Datei und werden ersetzt. Messort, Foto und Feststellungen bleiben.',bericht))return;
+    if(bericht.logger&&bericht.logger.driveId!==d.id&&!_fsFrage('Eine andere Logger-Datei einlesen?\n\nDie Auswertung und die gewählten Tage gehören zur bisherigen Datei und werden ersetzt. Messort, Foto und Bemerkungen bleiben.',bericht))return;
     datenLaedt=true;datenFehler='';pruefOffen=null;neu();
     /* F123: erst lesen und mit dem Aufstellprotokoll vergleichen, dann übernehmen. Passt der Zeitraum gar nicht: fragen – bis dahin nichts übernommen, keine Kopie. */
     let g;try{g=await _fsLzDateiLesen(d);}catch(e){g={ok:false,fehler:String((e&&e.message)||e)};}
@@ -15792,14 +15754,14 @@ function _openLangzeitmessung(existingIdx){
         const satz=document.createElement('div');satz.setAttribute('data-fs-lz-anstiege','1');satz.style.cssText='background:var(--bg3);border-left:4px solid '+FS_FARBE+';padding:8px 12px;font-size:var(--fs14,14px);margin-bottom:8px;';
         satz.textContent='Anstiege der rel. Feuchte um mindestens '+FS_LZ_SPRUNG+' Prozentpunkte von einem Messwert zum nächsten: '+(A?A.anstiege.liste.length:lg.anstiege);
         s4.appendChild(satz);
-        s4.appendChild(klein('Tagesverlauf, Feuchte-Anstiege und die Dauer je Feuchtebereich stehen im PDF auf Seite 2.'));
+        s4.appendChild(klein('Im PDF stehen Mittel, höchster und tiefster Wert, die Kurven über den gesamten Messzeitraum und die Uhrzeiten, ab denen die Luft schnell kälter und trockener wurde. Absolute Feuchte, Taupunkt und Anstiege stehen nur hier und in der Kundendatei.'));
       }
       ablegen(s4);
     }
 
     /* ── ⑤ Einen Tag genauer ansehen ── */
     if(lg&&lg.n){
-      const s5=abschnitt('⑤ Einen Tag genauer ansehen (höchstens '+FS_LZ_TAGE_MAX+' Tage mit Kurven im PDF)','data-fs-lz-tag','tag',()=>kurz('tag'));
+      const s5=abschnitt('⑤ Einen Tag genauer ansehen (nur hier, nicht im PDF)','data-fs-lz-tag','tag',()=>kurz('tag'));
       if(!A)s5.appendChild(klein(datenLaedt?'⏳ Die Messwerte werden geholt …':'Die Kurven brauchen die Logger-Datei aus Drive.','data-fs-lz-ohnedaten'));
       else{
         if(tagNr<0||tagNr>=A.tage.length)tagNr=A.startTag;
@@ -15811,9 +15773,9 @@ function _openLangzeitmessung(existingIdx){
         nav.append(vor,tn,nach);s5.appendChild(nav);
         const chips=document.createElement('div');chips.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;';
         A.tage.forEach((x,i)=>{
-          const an=i===tagNr,imPdf=bericht.tage.indexOf(x.iso)>=0;
+          const an=i===tagNr;
           const c=document.createElement('button');c.type='button';c.setAttribute('data-fs-lz-tagknopf',x.iso);c.setAttribute('data-an',an?'1':'0');
-          c.textContent=(imPdf?'✓ ':'')+x.name+(x.erster&&x.teil?' (ab '+x.von+')':'')+(x.letzter&&x.teil&&!x.erster?' (bis '+x.bis+')':'');
+          c.textContent=x.name+(x.erster&&x.teil?' (ab '+x.von+')':'')+(x.letzter&&x.teil&&!x.erster?' (bis '+x.bis+')':'');
           c.style.cssText='font-family:inherit;cursor:pointer;border-radius:16px;min-height:36px;padding:4px 12px;font-size:var(--fs13,13px);'+(an?'border:2px solid '+FS_FARBE+';background:'+FS_FARBE+';color:#fff;font-weight:700;':'border:2px solid var(--border);background:var(--bg3);color:var(--text);');
           c.onclick=()=>{tagNr=i;neu();};
           chips.appendChild(c);
@@ -15825,21 +15787,13 @@ function _openLangzeitmessung(existingIdx){
         s5.append(leg2,bild(_fsLzSvg(_fsLzBildTag(A,d,'feuchte')),'data-fs-lz-kurve-feuchte'));
         const satz=document.createElement('div');satz.setAttribute('data-fs-lz-tagsatz','1');satz.style.cssText='background:var(--bg3);border-left:4px solid '+FS_FARBE+';padding:8px 12px;font-size:var(--fs14,14px);margin-bottom:8px;';satz.textContent=_fsLzTagSatz(d);
         s5.appendChild(satz);
-        const imPdf=bericht.tage.indexOf(d.iso)>=0;
-        const hk=knopf((imPdf?'☑':'☐')+' Diesen Tag ins PDF übernehmen · '+bericht.tage.length+' von '+FS_LZ_TAGE_MAX+' Tagen gewählt','data-fs-lz-tagpdf','width:100%;text-align:left;'+(imPdf?'border-color:'+FS_FARBE+';':''),()=>{
-          const r=_fsLzTagWahl(bericht,d.iso);
-          if(r==='voll'){toast('Höchstens '+FS_LZ_TAGE_MAX+' Tage – bitte erst einen anderen Tag abwählen','info',4000);return;}
-          scheduleSave();neu();
-        });
-        hk.setAttribute('data-an',imPdf?'1':'0');
-        s5.appendChild(hk);
       }
       ablegen(s5);
     }
 
-    /* ── ⑥ Feststellungen ── */
-    const s6=abschnitt('⑥ Feststellungen','data-fs-lz-feststellungen','fest',()=>kurz('fest'));
-    const ta=document.createElement('textarea');ta.rows=4;ta.value=bericht.bemerkung||'';ta.placeholder='Freier Text – nur Feststellungen. Keine Bewertung, keine Empfehlung.';ta.setAttribute('data-fs-lz','bemerkung');
+    /* ── ⑥ Messort und Bemerkungen (bis F151 „Feststellungen“; die Kennungen im Programm heißen weiter so) ── */
+    const s6=abschnitt('⑥ Messort und Bemerkungen','data-fs-lz-feststellungen','fest',()=>kurz('fest'));
+    const ta=document.createElement('textarea');ta.rows=4;ta.value=bericht.bemerkung||'';ta.placeholder='Freier Text zum Messort und zur Messung. Keine Bewertung, keine Empfehlung.';ta.setAttribute('data-fs-lz','bemerkung');
     ta.style.cssText=FELD+'resize:vertical;';
     ta.oninput=()=>{bericht.bemerkung=ta.value;scheduleSave();};
     s6.appendChild(ta);ablegen(s6);
@@ -15849,6 +15803,11 @@ function _openLangzeitmessung(existingIdx){
     const sp=knopf((bericht.pdfSperre?'☑':'☐')+' PDF nur zum Drucken: Kopieren ist gesperrt','data-fs-lz-sperre','width:100%;text-align:left;margin-bottom:8px;',()=>{bericht.pdfSperre=!bericht.pdfSperre;scheduleSave();neu();});
     sp.setAttribute('data-an',bericht.pdfSperre?'1':'0');
     s7.appendChild(sp);
+    /* F152: zwei Häkchen, beide normal aus */
+    const haken=(feld,text,attr)=>{const an=bericht[feld]===true,k=knopf((an?'☑':'☐')+' '+text,attr,'width:100%;text-align:left;margin-bottom:8px;',()=>{bericht[feld]=!an;scheduleSave();neu();});k.setAttribute('data-an',an?'1':'0');s7.appendChild(k);};
+    haken('kundeDrucken','Drucken erlauben (Kundendatei)','data-fs-lz-drucken');
+    haken('wasserzeichen','Wasserzeichen: Firma und Auftragsnummer (PDF und Kundendatei)','data-fs-lz-wasserzeichen');
+    s7.appendChild(klein('Die Häkchen gelten erst für neu erstellte Dateien. Nach dem Umstellen also die Kundendatei neu erstellen und neu schicken, beim Wasserzeichen auch das PDF.'));
     {
       const w=document.createElement('div');w.style.cssText='display:flex;gap:8px;align-items:center;';
       const kw=document.createElement('input');kw.type=kwZeigen?'text':'password';kw.value=bericht.kundeKennwort||'';kw.placeholder='mindestens '+FS_LZ_KW_MIN+' Zeichen – du tippst es selbst';kw.autocomplete='new-password';kw.setAttribute('data-fs-lz','kundeKennwort');
@@ -15856,7 +15815,7 @@ function _openLangzeitmessung(existingIdx){
       kw.oninput=()=>{bericht.kundeKennwort=kw.value;scheduleSave();};
       w.append(kw,knopf(kwZeigen?'verbergen':'zeigen','data-fs-lz-kwzeigen','flex:0 0 auto;font-weight:400;',()=>{kwZeigen=!kwZeigen;neu();}));
       s7.appendChild(zeile('Kennwort Kundendatei',w));
-      s7.appendChild(klein('Das Kennwort steht nur hier am Protokoll der Karte, damit du es wiederfindest – nicht in der Kundendatei und nicht im PDF. Die Datei geht per Mail an den Kunden, das Kennwort sagst du am Telefon.'));
+      s7.appendChild(klein('Das Kennwort steht nur hier am Protokoll der Karte, damit du es wiederfindest – nicht in der Kundendatei und nicht im PDF. Die Datei geht per Mail an den Kunden, das Kennwort sagst du am Telefon. Am besten Buchstaben und Zahlen gemischt, nicht die Auftragsnummer.'));
       s7.appendChild(zeile('Briefkopf Kundendatei',fest('GmbH (aus ⚙ Einstellungen → Briefkopf)')));
     }
     s7.appendChild(knopf('💾 Speichern','data-fs-lz-speichern','width:100%;',()=>{scheduleSave();toast('✓ Gespeichert','success',2500);}));
@@ -15899,185 +15858,328 @@ function _openLangzeitmessung(existingIdx){
   ov.append(hdr,statusEl,body,footer);
   document.body.appendChild(ov);
 }
-/* ── F110: Das PDF für die Akte. Nur Feststellungen. „Nur zum Drucken“ (Schalter beim Erstellen): das PDF öffnet ohne Kennwort, Kopieren, Ändern und
+/* ── F110: Das PDF für die Akte. Nur Messwerte und daraus Berechnetes. „Nur zum Drucken“ (Schalter beim Erstellen): das PDF öffnet ohne Kennwort, Kopieren, Ändern und
    Kommentieren sind gesperrt. Das Sperr-Kennwort wird je PDF gewürfelt und nirgends gespeichert – ändern heißt: in PAM neu erstellen. ── */
-const FS_LZ_ERKL={
-  groessen:'Relative Luftfeuchte – wie viel Prozent der Wassermenge in der Luft sind, die die Luft bei dieser Temperatur höchstens aufnehmen kann. Absolute Luftfeuchte – wie viel Gramm Wasser tatsächlich in einem Kubikmeter Luft sind; dieser Wert bleibt fast gleich, wenn die Luft nur wärmer oder kälter wird. Taupunkt – ist eine Fläche (Wand, Fenster) kälter als dieser Wert, schlägt sich dort Wasser nieder.',
-  kurven:takt=>'Jeder Punkt der Linie ist ein Messwert, '+_fsLzTaktText(takt)+' einer. Spitzen nach oben zeigen, wann die Luft für kurze Zeit feuchter war. Die markierten Punkte sind der höchste und der niedrigste Wert.',
-  saeulen:'Für jede Uhrzeit ist der Mittelwert aus allen Messtagen gezeigt. Eine hohe Säule heißt: Um diese Uhrzeit war die Luft im Schnitt feuchter.',
-  anstiege:takt=>'Gezählt ist, wie oft die Feuchte von einem Messwert zum nächsten ('+_fsLzTaktKurz(takt)+' später) um '+FS_LZ_SPRUNG+' Prozentpunkte oder mehr höher lag. „Wieder unten“ heißt: höchstens '+FS_LZ_ZURUECK+' Prozentpunkte über dem Wert vor dem Anstieg.',
-  balken:'Die Balken zeigen, wie viele Stunden die relative Feuchte in welchem Bereich lag. Zusammen ergeben sie die ganze Messdauer.',
-  tag:'Die Kurven zeigen einen einzelnen Tag von 0 bis 24 Uhr. Die Skalen sind dieselben wie auf Seite 1, so lassen sich Tage miteinander vergleichen.',
-  fuss:datei=>'Zeiten in Ortszeit (MEZ, im Sommer MESZ). Absolute Feuchte und Taupunkt sind aus Temperatur und relativer Feuchte berechnet (Magnus-Formel), nicht vom Gerät gemessen. Gerätegenauigkeit laut testo: ±0,5 °C, ±3 % r. F. (2–98 % r. F.).'+(datei?' Quelle: '+datei:'')
-};
 function _fsLzZufall(){
   const a=new Uint8Array(24);
   if(typeof crypto!=='undefined'&&crypto&&typeof crypto.getRandomValues==='function')crypto.getRandomValues(a);else for(let i=0;i<a.length;i++)a[i]=Math.floor(Math.random()*256);
   return Array.from(a).map(x=>('0'+x.toString(16)).slice(-2)).join('');
 }
-/* Die Zeilen der Tabelle „Messung“ – dieselben im PDF und in der Kundendatei */
-function _fsLzMessungZeilen(bericht,D){
-  const lg=bericht.logger||{},A=D.aus,roh=D.roh,z=[];
-  z.push(['Gerät',[lg.geraet+(lg.teileNr?' ('+lg.teileNr+')':''),lg.serie?'Serien-Nr. '+lg.serie:'',lg.firmware?'Firmware '+lg.firmware:''].filter(Boolean).join(', ')]);
-  if(lg.name)z.push(['Name in der App',lg.name]);
-  if(lg.beschreibung)z.push(['Beschreibung in der App',lg.beschreibung]);
-  z.push(['Zeitraum',_fsLzZeitraumText(A)+' ('+_fsLzZeitraumDauer(A.ende-A.start)+')']);
-  z.push(['Nicht ausgewertet',_fsLzWegText(A)]);
-  z.push(['Messtakt',_fsLzTaktText(A.takt)+' · '+A.n+' Werte je Größe']);
-  if(A.alarm)z.push(['Alarmgrenzen am Gerät',_fsLzAlarmText(A)]);
-  const hw=[_fsLzLueckenText(roh)].concat(roh.warnungen||[]).filter(Boolean);
+function _fsLzTagZeile(d){return d.name+((d.erster&&d.teil)?' ab '+d.von:'')+((d.letzter&&d.teil)?' bis '+d.bis:'');}
+/* ── Schnelle Abfälle: Temperatur und Feuchte fallen zusammen in kurzer Zeit. Gezählt wird, wenn die Luft innerhalb von 15 Minuten mindestens
+   1,2 g Wasser je m³ verliert und dabei Temperatur (mindestens 0,5 °C) und relative Feuchte fallen. Bei einem Messtakt über 15 Minuten zählt der Abstand zweier Werte.
+   Die Schwelle ist keine Norm. ⛔ Keine Bewertung: die Ursache misst das Gerät nicht, das PDF nennt sie nicht als Tatsache. Über eine Lücke hinweg wird nichts gezählt. ── */
+const FS_LZ_ABFALL={gramm:1.2,fenster:900,grad:0.5};
+function _fsLzAbfallFenster(takt){takt=+takt>0?+takt:900;return takt>=FS_LZ_ABFALL.fenster?takt:Math.floor(FS_LZ_ABFALL.fenster/takt)*takt;}
+function _fsLzAbfaelle(A){
+  if(!A||A.leer||!Array.isArray(A.zeilen))return [];
+  const Z=A.zeilen,n=Z.length,takt=A.takt,k=Math.max(1,Math.round(_fsLzAbfallFenster(takt)/takt)),G=Z.map(r=>_fsLzAbs(r[1],r[2])),L=[]; /* G = g/m³ ungerundet */
+  const zusammen=(a,b)=>{for(let q=a+1;q<=b;q++)if(Z[q][0]-Z[q-1][0]>takt*1.5)return false;return true;};
+  for(let i=k;i<n;){
+    if(!(G[i-k]-G[i]>=FS_LZ_ABFALL.gramm)||!zusammen(i-k,i)){i++;continue;}
+    let s=i-k;while(s+1<i&&G[s+1]>=G[s]-0.05)s++; /* Beginn: der letzte Wert, bevor es fällt */
+    let m=i;while(m+1<n&&zusammen(m,m+1)&&(G[m+1]<G[m]||(m+2<n&&zusammen(m+1,m+2)&&G[m+2]<G[m])))m++; /* Ende: der tiefste Wert danach */
+    let tm=s;for(let q=s;q<=Math.min(m+k,n-1)&&zusammen(s,q);q++)if(Z[q][1]<Z[tm][1])tm=q;
+    if(Z[s][1]-Z[tm][1]>=FS_LZ_ABFALL.grad-1e-9&&Z[m][2]<Z[s][2])L.push({ts:Z[s][0],bis:Z[m][0],tVor:Z[s][1],tNach:Z[tm][1],hVor:Z[s][2],hNach:Z[m][2]});
+    i=m+k;
+  }
+  return L;
+}
+/* „4 Tage 16 Stunden“ – ganze Stunden */
+function _fsLzTageStunden(sek){
+  const h=Math.round(Math.max(0,+sek||0)/3600),t=Math.floor(h/24),r=h%24;
+  return [t?t+(t===1?' Tag':' Tage'):'',(r||!t)?r+(r===1?' Stunde':' Stunden'):''].filter(Boolean).join(' ');
+}
+/* „03. bis 09.12.“ bzw. über einen Monatswechsel „28.11. bis 04.12.“ */
+function _fsLzVonBis(a,b){const x=_fsLzDatum(a,false),y=_fsLzDatum(b,false);return x===y?x:(x.slice(3)===y.slice(3)?x.slice(0,3):x)+' bis '+y;}
+/* F152: Texte, die im PDF und in der Kundendatei gleich sind. Genauigkeit und Reaktionszeit stehen in der Bedienungsanleitung testo 174 BT (Technische Daten, S. 15)
+   und werden nur bei diesem Gerät genannt (Name aus _fsLzGeraetName). */
+const FS_LZ_TRAEGE='Das Gerät braucht bis zu 35 Minuten, bis es einen neuen Wert voll anzeigt. Bei einem kurzen, schnellen Abfall kann die Luft deshalb noch kälter gewesen sein, als die Kurve zeigt.';
+const FS_LZ_ABFALL_TITEL='Wann wurde die Luft schnell kälter und trockener?';
+const FS_LZ_ABFALL_GRUND='Das kommt zum Beispiel vor, wenn kalte, trockene Außenluft in den Raum kommt. Die Ursache misst das Gerät nicht.';
+function _fsLzIst174(geraet){return /^testo 174H BT/.test(_fsLzTxt(geraet));}
+/* „14 Tage“, „1 Tag 12 Stunden“, unter zwei Stunden in Minuten, wenn es nicht genau eine Stunde ist; dativ: „in 14 Tagen“ */
+function _fsLzDauerText(A,dativ){
+  const sek=Math.max(A.ende-A.start,A.takt),min=Math.max(1,Math.round(sek/60)),s=sek<7200&&sek%3600?min+(min===1?' Minute':' Minuten'):_fsLzTageStunden(sek);
+  return dativ?s.replace('Tage','Tagen'):s;
+}
+function _fsLzAbfallSpanne(takt){return _fsLzTaktKurz(_fsLzAbfallFenster(takt)).replace(/^1 Stunde$/,'einer Stunde');}
+function _fsLzAbfallRegel(takt){
+  return 'Gezählt wird, wenn die Luft innerhalb von '+_fsLzAbfallSpanne(takt)+' mindestens '+_fsLzK(FS_LZ_ABFALL.gramm)+' g Wasser je m³ verliert (berechnet) und dabei die Temperatur um mindestens '+_fsLzK(FS_LZ_ABFALL.grad)
+    +' °C und auch die relative Feuchte fällt. Das ist keine Norm, sondern eine feste Zählregel für diese Auswertung. Nacht ist die Zeit von 22 bis 6 Uhr.';
+}
+function _fsLzGrenzenText(A){return 'ein Raum, eine Stelle, '+_fsLzDauerText(A)+'. Außenluft und Wandoberfläche wurden nicht mitgemessen.';}
+/* Anzahlen und Zeiten im Satz zu den Abfällen mit **fett** kennzeichnen */
+function _fsLzAbfallFett(s){return String(s).replace(/(\d+-mal|\d+ Tage? \d+ Stunden?|\d+ Tage?(?= \()|\d+ Stunden?(?= \())/g,'**$1**');}
+/* Wasserzeichen: Firma aus ⚙ Einstellungen · Auftragsnummer (ohne den Zusatz „· Rep N“) */
+function _fsLzWzText(bericht,firma){return [_fsLzTxt((firma||{}).zeile1),_fsLzTxt(((bericht&&bericht.kopf)||{}).auftrag).split(' · ')[0]].filter(Boolean).join(' · ');}
+/* Schräg und sehr hell über jede Seite; durchscheinend, damit der Text darunter lesbar bleibt. Die Mitte der Zeile wird selbst gerechnet (jsPDF dreht sonst um den falschen Punkt). */
+function _fsLzPdfWasserzeichen(doc,txt){
+  if(!txt)return;
+  const grad=28,w=grad*Math.PI/180;
+  if(typeof doc.saveGraphicsState==='function')doc.saveGraphicsState();
+  try{doc.setGState(new doc.GState({opacity:0.09}));}catch(e){if(typeof doc.restoreGraphicsState==='function')doc.restoreGraphicsState();return;} /* ohne Durchscheinen lieber gar keins */
+  doc.setFont('helvetica','bold');let gr=24;doc.setFontSize(gr);const b0=doc.getTextWidth(txt);if(b0>170){gr=Math.max(10,gr*170/b0);doc.setFontSize(gr);}
+  const b=doc.getTextWidth(txt);doc.setTextColor(31,95,139);
+  [62,148,234].forEach(y=>doc.text(txt,105-b/2*Math.cos(w),y+b/2*Math.sin(w),{angle:grad}));
+  if(typeof doc.restoreGraphicsState==='function')doc.restoreGraphicsState();
+  doc.setFont('helvetica','normal');
+}
+/* Der Satz über der Tagesübersicht (steht unter der Frage „Wann wurde die Luft schnell kälter und trockener?“): Anzahl, je Hälfte der Messung, längste Zeit ohne Abfall (Beginn und Ende der Messung zählen mit) */
+function _fsLzAbfallSatz(A,L){
+  if(!A||A.leer)return '';
+  if(!L.length)return 'Im gesamten Messzeitraum gab es keinen schnellen Abfall von Temperatur und Feuchte.';
+  const tage=A.tage.length,h=Math.floor(tage/2);
+  let s=L.length+'-mal war das der Fall';
+  const mal=n=>n?n+'-mal':'keinmal';
+  if(tage>=4){
+    const grenze=A.tage[h].ta,a=L.filter(x=>x.ts<grenze).length;
+    s+=': '+mal(a)+' vom '+_fsLzVonBis(A.start,A.tage[h-1].ta)+', '+mal(L.length-a)+' vom '+_fsLzVonBis(grenze,A.ende);
+  }
+  s=s.replace(/\.$/,'')+'.';
+  const marken=[A.start].concat(L.map(x=>x.bis)),naechste=L.map(x=>x.ts).concat(A.ende);let best=0;
+  marken.forEach((v,i)=>{if(naechste[i]-v>naechste[best]-marken[best])best=i;});
+  return s+' Längste Zeit ohne: '+_fsLzTageStunden(naechste[best]-marken[best])+' ('+_fsLzTagName(marken[best])+' bis '+_fsLzTagName(naechste[best])+').';
+}
+/* Die vier Kästchen „Übersicht“: [Überschrift, Wert, Zeile 1, Zeile 2] */
+function _fsLzBlick(A,L,seite){
+  const wann=ts=>_fsLzDatum(ts,false)+' '+_fsLzUhr(ts),kt=A.kenn.t,kh=A.kenn.h;
+  const anteil=100*A.zeilen.filter(r=>r[2]>60).length/A.n,nie=Math.ceil(kh.max/5)*5;
+  const proz=anteil>0&&anteil<0.5?'unter 1 %':(anteil<100&&anteil>=99.5?'über 99 %':_fsLzK(anteil,0)+' %');
+  return [
+    ['Temperatur im Mittel',_fsLzK(kt.mittel)+' °C','höchster: '+_fsLzK(kt.max)+' °C · '+wann(kt.maxZeit),'tiefster: '+_fsLzK(kt.min)+' °C · '+wann(kt.minZeit)],
+    ['Feuchte im Mittel',_fsLzK(kh.mittel,0)+' %','höchster: '+_fsLzK(kh.max,0)+' % · '+wann(kh.maxZeit),'tiefster: '+_fsLzK(kh.min,0)+' % · '+wann(kh.minZeit)],
+    ['Feuchte über 60 %',proz,'der Messzeit,',nie<100?'nie über '+nie+' %':'höchstens '+_fsLzK(kh.max,0)+' %'],
+    ['Schnell kälter und trockener',L.length?L.length+'-mal':'keinmal','in '+_fsLzDauerText(A,true),'siehe Seite '+(seite||2)]];
+}
+/* Die Zeilen „Messung“ im PDF; Lücken und Hinweise zur Datei nur, wenn es welche gibt */
+function _fsLzPdfMessung(bericht,D){
+  const lg=bericht.logger||{},A=D.aus,jahr=ts=>_fsLzOrt(ts).j,tag=(ts,mitJahr)=>FS_LZ_WT[_fsLzOrt(ts).wt]+' '+_fsLzDatum(ts,mitJahr)+' '+_fsLzUhr(ts)+' Uhr';
+  const z=[['Gerät',[lg.geraet,lg.serie?'Serien-Nr. '+lg.serie:''].filter(Boolean).join(', ')||'–'],
+    ['Zeitraum',tag(A.start,jahr(A.start)!==jahr(A.ende))+' bis '+tag(A.ende,true)+', '+_fsLzTaktText(A.takt)+', '+String(A.n).replace(/\B(?=(\d{3})+$)/g,'.')+' Werte']];
+  const hw=[_fsLzLueckenText(D.roh)].concat(D.roh.warnungen||[]).filter(Boolean);
   if(hw.length)z.push(['Hinweise zur Datei',hw.join(' · ')]);
   return z;
 }
-function _fsLzTagZeile(d){return d.name+((d.erster&&d.teil)?' ab '+d.von:'')+((d.letzter&&d.teil)?' bis '+d.bis:'');}
-/* Die gewählten Tage in der Reihenfolge der Messung – nur Tage, die es in der Datei gibt */
-function _fsLzGewaehlteTage(bericht,A){
-  const wahl=(bericht&&Array.isArray(bericht.tage))?bericht.tage:[];
-  return (A&&Array.isArray(A.tage))?A.tage.filter(d=>wahl.indexOf(d.iso)>=0).slice(0,FS_LZ_TAGE_MAX):[];
+function _fsLzPdfHinweise(A,roh,geraet){
+  const a=_fsLzVersatz(A.start),b=_fsLzVersatz(A.ende);
+  return (A.wegN?'Die erste Stunde nach dem Start ist nicht ausgewertet ('+A.wegN+(A.wegN===1?' Wert':' Werte')+'), der Fühler muss sich erst an die Raumluft anpassen. ':'')
+    +(_fsLzIst174(geraet)?'Genauigkeit laut Hersteller: ±0,5 °C und ±3 % relative Feuchte. '+FS_LZ_TRAEGE+' Die Genauigkeit gilt erst nach dieser Zeit. ':'')
+    +'Die Wassermenge in der Luft (g je m³) ist aus Temperatur und relativer Feuchte berechnet (Magnus-Formel). '
+    +(roh&&roh.luecken&&roh.luecken.length?'In den Lücken der Messreihe wurde nichts gezählt. ':'')
+    +(a!==b?'Alle Uhrzeiten in Ortszeit (MEZ, im Sommer MESZ).':(a===3600?'Alle Uhrzeiten in Winterzeit (MEZ).':'Alle Uhrzeiten in Sommerzeit (MESZ).'));
 }
-/* Baut das Dokument. sperre=true: nur drucken. Gibt {doc} zurück (die Ablage macht _fsLzPdf) – das Dokument steht in einer Hülle, damit
-   das Warten auf diese Funktion nie am Dokument selbst hängt. */
+/* Eine Kurve über die ganze Messung, Tag für Tag unterteilt, mit einer Marke je schnellem Abfall. x0/y0 = linke obere Ecke (mm), h = Höhe des Kurvenfelds. Gibt die ganze Höhe zurück. */
+function _fsLzPdfVerlauf(doc,A,L,o){
+  const L0=o.x+15,R0=o.x+o.b,ta=A.tage[0].ta,tb=A.tage[A.tage.length-1].tb,top=o.y+8,unten=top+o.h,X=ts=>L0+(ts-ta)/(tb-ta)*(R0-L0);
+  const w=A.zeilen.map(r=>r[o.spalte]),st=o.schritt,k=A.kenn[o.spalte===1?'t':'h'],lo=Math.floor(k.min/st)*st,hi=Math.max(lo+st,Math.ceil(k.max/st)*st),yPos=v=>unten-(v-lo)/(hi-lo)*o.h;
+  const c=_fsLzRgb(o.farbe),blau=[31,95,139],marke=(x,y)=>{doc.setFillColor(blau[0],blau[1],blau[2]);doc.triangle(x-1,y,x+1,y,x,y+1.8,'F');};
+  doc.setFontSize(8.5);doc.setFont('helvetica','bold');doc.setTextColor(40,40,50);doc.text(o.titel,o.x,o.y+3);
+  if(L.length&&o.legende){const x=o.x+doc.getTextWidth(o.titel)+4;marke(x,o.y+1.1);doc.setFont('helvetica','normal');doc.setTextColor(79,80,100);doc.text('= Luft wurde schnell kälter und trockener, siehe Seite '+(o.seite||2),x+2,o.y+3);}
+  doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(79,80,100);doc.setLineWidth(0.15);
+  const teil=Math.max(1,Math.ceil((hi-lo)/st/5)); /* höchstens fünf beschriftete Stufen */
+  for(let v=lo,nr=0;v<=hi+1e-9;v+=st,nr++){const g=v===lo?120:224;if(nr%teil)continue;doc.setDrawColor(g,g,g);doc.line(L0,yPos(v),R0,yPos(v));doc.text(v+' '+o.einheit,L0-1.5,yPos(v)+1,{align:'right'});}
+  doc.setDrawColor(120,120,120);
+  const iso0=A.tage[0].iso,n=Math.max(1,Math.round((tb-ta)/86400)),jeder=Math.max(1,Math.ceil(9/((R0-L0)/n)));
+  for(let i=0;i<=n;i++){
+    const t0=_fsLzTagStart(iso0,i),t1=_fsLzTagStart(iso0,i+1);
+    if(i%jeder===0||i===n)doc.line(X(t0),unten,X(t0),unten+1);
+    if(o.tage&&i<n&&i%jeder===0)doc.text(_fsLzDatum(t0+3600,false),(X(t0)+X(t1))/2,unten+4,{align:'center'});
+  }
+  L.forEach(e=>{const x=X(e.ts);doc.setDrawColor(150,178,200);for(let y=top;y<unten;y+=1.6)doc.line(x,y,x,Math.min(unten,y+0.9));marke(x,top-2.2);});
+  let zug=[];
+  const fertig=()=>{if(!zug.length)return;doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(0.35);if(typeof doc.setLineJoin==='function')doc.setLineJoin('round');
+    if(zug.length===1)doc.line(zug[0][0],zug[0][1],zug[0][0]+0.2,zug[0][1]);else doc.lines(zug.slice(1).map((p,i)=>[p[0]-zug[i][0],p[1]-zug[i][1]]),zug[0][0],zug[0][1],[1,1],'S',false);
+    if(typeof doc.setLineJoin==='function')doc.setLineJoin('miter');zug=[];};
+  A.zeilen.forEach((r,i)=>{if(i>0&&r[0]-A.zeilen[i-1][0]>A.takt*1.5)fertig();zug.push([X(r[0]),yPos(w[i])]);}); /* über eine Lücke wird nicht verbunden */
+  fertig();
+  doc.setLineWidth(0.2);doc.setDrawColor(0,0,0);doc.setTextColor(0,0,0);
+  return 8+o.h+(o.tage?6:2);
+}
+/* Alle Kalendertage der Messung, auch solche ganz ohne Werte: {ta, tb, name, d (Tag aus A.tage oder null), frei: [[von, bis], …] = nicht gemessen} */
+function _fsLzKalender(A){
+  const aus=[],zu=new Map(A.tage.map(d=>[d.iso,d])),iso0=A.tage[0].iso,ende=A.tage[A.tage.length-1].ta;
+  const frei=[[A.tage[0].ta,A.start]];
+  A.zeilen.forEach((r,i)=>{if(i>0&&r[0]-A.zeilen[i-1][0]>A.takt*1.5)frei.push([A.zeilen[i-1][0],r[0]]);});
+  if(A.tage[A.tage.length-1].tb-A.ende>A.takt)frei.push([A.ende,A.tage[A.tage.length-1].tb]);
+  for(let i=0;i<4000;i++){
+    const ta=_fsLzTagStart(iso0,i),tb=_fsLzTagStart(iso0,i+1);if(ta>ende)break;
+    aus.push({ta,tb,name:_fsLzTagName(ta+3600),d:zu.get(_fsLzTagIso(ta+3600))||null,frei:frei.map(f=>[Math.max(f[0],ta),Math.min(f[1],tb)]).filter(f=>f[1]-f[0]>=60)});
+  }
+  return aus;
+}
+/* Tagesübersicht 0 bis 24 Uhr: je Tag eine Zeile, jeder Abfall ein Balken mit Uhrzeit, rechts „Wie oft“. Nacht grau, „nicht gemessen“ schraffiert. Bei vielen Tagen geht es auf der nächsten Seite weiter. */
+function _fsLzPdfTage(doc,A,L,M,B,y,neueSeite){
+  const X0=M+18,XE=M+B-21,RH=5.5,std=ts=>{const o=_fsLzOrt(ts);return o.h+o.mi/60;},X=h=>X0+h*(XE-X0)/24,tage=_fsLzKalender(A);
+  let i=0;
+  while(i<tage.length){
+    const platz=Math.floor((285-y-6)/RH);
+    if(platz<Math.min(4,tage.length-i)){y=neueSeite();continue;}
+    const teil=tage.slice(i,i+platz),Y0=y+5,H=teil.length*RH;
+    doc.setFillColor(240,242,245);doc.rect(X(0),Y0,X(6)-X(0),H,'F');doc.rect(X(22),Y0,X(24)-X(22),H,'F');
+    doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(95,97,112);doc.setDrawColor(223,227,232);doc.setLineWidth(0.15);
+    for(let h=0;h<=24;h+=3){doc.line(X(h),Y0,X(h),Y0+H);doc.text(h===24?'24 Uhr':String(h),X(h),Y0-1.5,{align:'center'});}
+    doc.text('Wie oft',M+B-1,Y0-1.5,{align:'right'});
+    teil.forEach((t,q)=>{
+      const o=Y0+q*RH,g=o+RH/2+1.1,ev=L.filter(e=>e.ts>=t.ta&&e.ts<t.tb);
+      doc.setDrawColor(223,227,232);doc.setLineWidth(0.15);doc.line(M,o+RH,M+B,o+RH);
+      doc.setFontSize(8);doc.setFont('helvetica','bold');doc.setTextColor(0,0,0);doc.text(t.name,M,g);
+      t.frei.forEach(f=>{
+        const a=X(f[0]<=t.ta?0:std(f[0])),b=X(f[1]>=t.tb?24:std(f[1])),u=o+RH-0.4,v=o+0.4,h=u-v;
+        doc.setFillColor(255,255,255);doc.rect(a,v,b-a,h,'F');doc.setDrawColor(205,210,216);doc.setLineWidth(0.25);
+        for(let x=a-h;x<b;x+=1.7){const p=Math.max(a,x),r=Math.min(b,x+h);if(r>p)doc.line(p,u-(p-x),r,u-(r-x));}
+        doc.setFontSize(7);doc.setFont('helvetica','italic');doc.setTextColor(95,97,112);const tw=doc.getTextWidth('nicht gemessen');
+        if(b-a>tw+2){doc.setFillColor(255,255,255);doc.rect((a+b)/2-tw/2-0.7,v+0.6,tw+1.4,h-1.2,'F');doc.text('nicht gemessen',(a+b)/2,g-0.1,{align:'center'});}
+      });
+      let frei=X0; /* bis hierher ist links schon beschriftet */
+      ev.forEach((e,j)=>{
+        const a=X(std(e.ts)),b=Math.min(XE,a+Math.max(1.4,(e.bis-e.ts)/3600*(XE-X0)/24)),n=ev[j+1]?X(std(ev[j+1].ts)):XE,txt=_fsLzUhr(e.ts);
+        doc.setFillColor(31,95,139);doc.rect(a,o+1,b-a,RH-2,'F');
+        doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);const tw=doc.getTextWidth(txt);
+        const links=a-1-tw>=frei,rechts=b+1+tw<=n-0.5;
+        if(rechts&&!(links&&b-a>3)){doc.text(txt,b+1,g);frei=b+1+tw;} /* bei langen Balken lieber links: die Uhrzeit ist der Beginn */
+        else if(links){doc.text(txt,a-1,g,{align:'right'});frei=b;} /* passt weder rechts noch links, steht die Uhrzeit nur in der Liste darunter */
+        else frei=b;
+      });
+      doc.setFontSize(8);doc.setFont('helvetica',ev.length?'bold':'normal');doc.setTextColor(0,0,0);doc.text(ev.length?ev.length+'-mal':'keinmal',M+B-1,g,{align:'right'});doc.setFont('helvetica','normal');
+    });
+    i+=teil.length;y=Y0+H+3;
+    if(i<tage.length)y=neueSeite();
+  }
+  doc.setLineWidth(0.2);doc.setDrawColor(0,0,0);doc.setTextColor(0,0,0);
+  return y;
+}
+/* Text mit **fetten** Stellen, bricht an der Breite um; gibt die Anzahl der Zeilen zurück */
+function _fsLzPdfFett(doc,txt,x,y,breite,schritt){
+  const b=s=>Array.from(s).reduce((a,c)=>a+doc.getTextWidth(c),0); /* Wort für Wort gesetzt, Breite Zeichen für Zeichen: bei ganzen Wörtern rechnet jsPDF enger, als es druckt */
+  let cx=x,n=1;
+  String(txt).split('**').forEach((teil,i)=>{
+    doc.setFont('helvetica',i%2?'bold':'normal');
+    (teil.match(/\s+|\S+/g)||[]).forEach(w=>{
+      if(w.trim()){if(cx>x&&cx+b(w)>x+breite){cx=x;n++;}doc.text(w,cx,y+(n-1)*schritt);}
+      cx+=b(w);
+    });
+  });
+  doc.setFont('helvetica','normal');
+  return n;
+}
+/* Baut das Dokument: Seite 1 = Kopf, Messung, Übersicht, gesamter Messzeitraum · Seite 2 = „Wann wurde die Luft schnell kälter …“, Messort und Bemerkungen, Foto. Lange Messungen oder Texte laufen weiter.
+   sperre=true: nur drucken. Gibt {doc} zurück (die Ablage macht _fsLzPdf) – das Dokument steht in einer Hülle, damit das Warten auf diese Funktion nie am Dokument selbst hängt. */
 async function _fsLzPdfDoc(bericht,task,D,sperre){
   const {jsPDF}=window.jspdf;
   const opt={orientation:'portrait',unit:'mm',format:'a4'};
   if(sperre)opt.encryption={userPassword:'',ownerPassword:_fsLzZufall(),userPermissions:['print']};
   const doc=new jsPDF(opt);if(typeof _fsPdfSicher==='function'){_fsPdfSicher(doc);} /* Zeichen, die die PDF-Schrift nicht kennt. Mit Klammern geschrieben: ältere Prüfungen zählen die sechs Stellen der anderen Formular-PDFs wörtlich; diese siebte prüft test_f110 selbst. */
-  const W=210,M=14,B=W-2*M,farbe=[31,95,139],A=D.aus,lg=bericht.logger||{},k=bericht.kopf||{},t=task||{};
+  const W=210,M=14,B=W-2*M,farbe=[31,95,139],A=D.aus,k=bericht.kopf||{},t=task||{},L=_fsLzAbfaelle(A);
   let y=M;
-  const platz=h=>{if(y+h>285){doc.addPage();y=M+2;}};
-  const kap=txt=>{platz(16);doc.setFillColor(226,236,245);doc.rect(M,y,B,7,'F');doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(txt,M+2,y+5);y+=9;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);};
-  const bildtitel=txt=>{doc.setFontSize(8.5);doc.setFont('helvetica','bold');doc.setTextColor(40,40,50);doc.text(txt,M,y+3);y+=5;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);};
-  const satz=txt=>{if(!txt)return;doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);const zl=doc.splitTextToSize(txt,B);platz(zl.length*4.2+2);doc.text(zl,M,y+3.2);y+=zl.length*4.2+2;};
-  const kasten=txt=>{doc.setFontSize(8);doc.setFont('helvetica','normal');const zl=doc.splitTextToSize('So liest du das: '+txt,B-7),h=zl.length*3.4+3.4;platz(h+2);doc.setFillColor(243,246,250);doc.rect(M,y,B,h,'F');doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(M,y,1.2,h,'F');doc.setTextColor(79,80,100);doc.text(zl,M+4,y+4);doc.setTextColor(0,0,0);y+=h+2.5;};
-  const zwei=zeilen=>{doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:7.5,minCellHeight:4.8,cellPadding:1},columnStyles:{0:{fontStyle:'bold',cellWidth:44,fillColor:[245,245,245]},1:{cellWidth:B-44}},body:zeilen});y=doc.lastAutoTable.finalY+3;};
-  const legende=()=>{
-    const eintrag=(x,hex,txt)=>{const c=_fsLzRgb(hex);doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(0.8);doc.line(x,y+2,x+5,y+2);doc.setFontSize(8);doc.setTextColor(79,80,100);doc.text(txt,x+6.5,y+3);return x+6.5+((typeof doc.getTextWidth==='function')?doc.getTextWidth(txt):30)+6;};
-    const x2=eintrag(M,FS_LZ_FARBE.temp,'Lufttemperatur');eintrag(x2,FS_LZ_FARBE.tau,'Taupunkt (berechnet)');
-    doc.setLineWidth(0.2);doc.setDrawColor(0,0,0);doc.setTextColor(0,0,0);y+=4.5;
-  };
-  const kurve=(b,titel,mitLegende)=>{if(!b)return;const h=b.H*B/b.W;platz(h+(mitLegende?12:7));bildtitel(titel);if(mitLegende)legende();_fsLzPdfBild(doc,b,M,y,B);y+=h+2;};
+  const schwarz=()=>{doc.setTextColor(0,0,0);doc.setDrawColor(0,0,0);doc.setLineWidth(0.2);doc.setFont('helvetica','normal');};
+  const neueSeite=()=>{doc.addPage();return M+2;};
+  const platz=h=>{if(y+h>285)y=neueSeite();};
+  const kap=txt=>{platz(16);doc.setFillColor(226,236,245);doc.rect(M,y,B,7,'F');doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(txt,M+2,y+5);y+=9;schwarz();};
+  const zwei=zeilen=>{doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:8.5,minCellHeight:5.2,cellPadding:1.1,textColor:[0,0,0]},columnStyles:{0:{fontStyle:'bold',cellWidth:44,fillColor:[245,245,245]},1:{cellWidth:B-44}},body:zeilen});y=doc.lastAutoTable.finalY+3;};
 
-  /* ── Seite 1: Kopf, Messung, Ergebnis, Verlauf über die ganze Messung ── */
-  doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(0,0,W,22,'F');doc.setTextColor(255,255,255);
-  doc.setFontSize(17);doc.setFont('helvetica','bold');doc.text('Langzeitmessung Raumklima',M,10.5);
-  doc.setFontSize(9);doc.setFont('helvetica','normal');
-  doc.text([k.objektAdresse||t.adresse||'',bericht.datum?'Protokoll vom '+bericht.datum:''].filter(Boolean).join(' · '),M,17);
-  y=26;doc.setTextColor(0,0,0);
+  /* ── Seite 1: Firmen-Briefkopf aus den Einstellungen (fehlt er, beginnt das Blatt mit dem Titel) ── */
+  {
+    const firma=(typeof _fsApFirma==='function')?_fsApFirma():{},z=['zeile1','zeile2','zeile3'].map(n=>_fsLzTxt(firma[n]));
+    if(z[0]){doc.setFontSize(11);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(z[0],M,y+3);y+=4.8;}
+    doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.setTextColor(79,80,100);
+    [z[1],z[2]].filter(Boolean).forEach(s=>{doc.text(s,M,y+3);y+=4;});
+    if(z.some(Boolean)){doc.setDrawColor(farbe[0],farbe[1],farbe[2]);doc.setLineWidth(0.5);doc.line(M,y+1.5,W-M,y+1.5);y+=5.5;}
+    doc.setFontSize(15);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text('Langzeitmessung Raumklima',M,y+5);y+=7.5;
+    doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(79,80,100);
+    const zl=doc.splitTextToSize([k.objektAdresse||t.adresse||'',bericht.datum?'Protokoll vom '+bericht.datum:''].filter(Boolean).join(' · '),B);
+    doc.text(zl,M,y+2.8);y+=zl.length*4+2;schwarz();
+  }
   const kz=_fsLzKopfZeilenNeu(bericht,t); /* F123: „Wohnung“ und „Aufstellung und Abholung“ – je nur, wenn etwas dasteht */
-  zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,t.adresse)||'–']].concat(kz.wohnung,[['Messort',k.messort||'–']],kz.verweis));
-  kap('Messung');zwei(_fsLzMessungZeilen(bericht,D));
-  kap('Ergebnis');
+  zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,t.adresse)||'–']].concat(kz.wohnung,kz.verweis)); /* F152: der Messort steht bei den Bemerkungen */
+  kap('Messung');zwei(_fsLzPdfMessung(bericht,D));
+  const seite=y+37+97>285?3:2; /* lange Anschriften: passen die Kurven nicht mehr auf Seite 1, stehen die Abfälle auf Seite 3 */
+  kap('Übersicht');
   {
-    const ez=_fsLzErgebnisZeilen(A),punkte=ez.map(x=>_fsLzRgb(x.farbe));
-    doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},head:[['Größe','Niedrigster Wert','Höchster Wert','Mittelwert']],
-      body:ez.map(x=>[x.name+(x.berechnet?' (berechnet)':''),x.min+'   '+x.minZeit,x.max+'   '+x.maxZeit,x.mittel]),
-      headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold',cellPadding:1.1},bodyStyles:{fontSize:8,minCellHeight:5.2,cellPadding:1.1},
-      columnStyles:{0:{cellWidth:58,cellPadding:{left:6,top:1.1,right:1.1,bottom:1.1}},1:{cellWidth:48},2:{cellWidth:48},3:{cellWidth:B-154,fontStyle:'bold'}},
-      didDrawCell:d=>{if(d&&d.section==='body'&&d.column&&d.column.index===0&&d.row&&punkte[d.row.index]&&typeof doc.circle==='function'){const c=punkte[d.row.index];doc.setFillColor(c[0],c[1],c[2]);doc.circle(d.cell.x+3,d.cell.y+d.cell.height/2,1.2,'F');}}});
-    y=doc.lastAutoTable.finalY+3;
-  }
-  kasten(FS_LZ_ERKL.groessen);
-  kap('Verlauf über die ganze Messung');
-  kurve(_fsLzBildGesamt(A,'temp',128),'Lufttemperatur und Taupunkt in °C',true);
-  kurve(_fsLzBildGesamt(A,'feuchte',128),'Relative Luftfeuchte in %',false);
-  kasten(FS_LZ_ERKL.kurven(A.takt));
-
-  /* ── Seite 2: Tagesverlauf, Feuchte-Anstiege, Dauer je Feuchtebereich ── */
-  doc.addPage();y=M+2;
-  kap('Tagesverlauf');
-  kurve(_fsLzBildTagesverlauf(A,112),'Relative Luftfeuchte im Mittel je Uhrzeit, in %',false);
-  satz(_fsLzTagesverlaufSatz(A));
-  {
-    const v=A.tagesverlauf,gz=(name,g)=>g?[name,_fsLzK(g.t)+' °C',_fsLzK(g.h)+' %',_fsLzK(g.a)+' g/m³']:[name,'–','–','–'];
-    doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},head:[['','Lufttemperatur','Relative Feuchte','Absolute Feuchte']],body:[gz('Nachts (22 bis 6 Uhr)',v.nacht),gz('Tagsüber (6 bis 22 Uhr)',v.tag)],
-      headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold',cellPadding:1.1},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.1},columnStyles:{0:{cellWidth:56,fontStyle:'bold',fillColor:[245,245,245]}}});
-    y=doc.lastAutoTable.finalY+3;
-  }
-  kasten(FS_LZ_ERKL.saeulen);
-  kap('Feuchte-Anstiege');
-  satz(_fsLzAnstiegSatz(A));
-  kurve(_fsLzBildAnstiege(A,100),'Anzahl der Anstiege je Uhrzeit',false);
-  platz(36);bildtitel('Die 5 stärksten Anstiege');
-  doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},head:[['Zeitpunkt','Feuchte vorher','Feuchte danach','Wieder unten nach']],
-    body:A.anstiege.top.length?A.anstiege.top.map(a=>[_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts),_fsLzK(a.vor)+' %',_fsLzK(a.nach)+' %',_fsLzZurueckText(a)]):[['keine','','','']],
-    headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold',cellPadding:1.1},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.1}});
-  y=doc.lastAutoTable.finalY+3;
-  kasten(FS_LZ_ERKL.anstiege(A.takt));
-  kap('Wie lange welche Feuchte');
-  {
-    const mx=Math.max.apply(null,A.klassen.map(x=>x.sek))||1,c=_fsLzRgb(FS_LZ_FARBE.feuchte);
-    platz(A.klassen.length*5+2);
-    A.klassen.forEach(x=>{
-      doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);doc.text(x.name,M,y+3.3);
-      doc.setFillColor(c[0],c[1],c[2]);doc.rect(M+40,y+0.5,Math.max(0.5,x.sek/mx*92),3.5,'F');
-      doc.text(_fsLzStunden(x.sek)+' ('+_fsLzK(x.anteil,0)+' %)',W-M,y+3.3,{align:'right'});
-      y+=5;
+    const breit=[52,52,30,42],luft=2,hoch=20;let x=M;platz(hoch+8);
+    _fsLzBlick(A,L,seite).forEach((b,i)=>{
+      doc.setDrawColor(207,216,226);doc.setLineWidth(0.25);doc.rect(x,y,breit[i],hoch);
+      doc.setFontSize(8);doc.setTextColor(79,80,100);doc.text(b[0],x+2.2,y+4);
+      doc.setFontSize(15);doc.setFont('helvetica','bold');doc.setTextColor(0,0,0);doc.text(b[1],x+2.2,y+10.5);
+      doc.setFontSize(7.5);doc.setFont('helvetica','normal');doc.setTextColor(79,80,100);[b[2],b[3]].forEach((s,q)=>_fsLzPdfFett(doc,s.replace(/^((?:höch|tief)ster: )(.+?)( · )/,'$1**$2**$3'),x+2.2,y+14.6+q*3.4,breit[i],3.4));
+      x+=breit[i]+luft;
     });
-    y+=2;
+    y+=hoch+2;
+    const txt=_fsLzGrenzenText(A);
+    doc.setFontSize(8);doc.setFont('helvetica','bold');doc.setTextColor(60,61,75);doc.text('Grenzen der Messung:',M,y+3);const x2=M+doc.getTextWidth('Grenzen der Messung:')+1.2;
+    doc.setFont('helvetica','normal');doc.text(txt,x2,y+3);y+=6;schwarz();
   }
-  satz(_fsLzAb80Satz(A));
-  kasten(FS_LZ_ERKL.balken);
-  {doc.setFontSize(7.5);doc.setTextColor(79,80,100);const zl=doc.splitTextToSize(FS_LZ_ERKL.fuss(lg.datei),B);platz(zl.length*3.3+3);doc.setDrawColor(200,200,205);doc.line(M,y,W-M,y);doc.text(zl,M,y+3.6);y+=zl.length*3.3+4;doc.setTextColor(0,0,0);doc.setDrawColor(0,0,0);}
-
-  /* ── Seite 3: Tagesansicht der gewählten Tage (höchstens 3) ── */
-  const tage=_fsLzGewaehlteTage(bericht,A);
-  if(tage.length){
-    doc.addPage();y=M+2;
-    tage.forEach((d,i)=>{
-      const bT=_fsLzBildTag(A,d,'temp',150),bF=_fsLzBildTag(A,d,'feuchte',150),hoch=(bT.H+bF.H)*B/bT.W+40;
-      if(i>0&&y+hoch>284){doc.addPage();y=M+2;}
-      kap('Tagesansicht: '+d.name+d.jahr);
-      kurve(bT,'Lufttemperatur und Taupunkt in °C',true);
-      kurve(bF,'Relative Luftfeuchte in %',false);
-      satz(_fsLzTagSatz(d));y+=2;
-    });
-    kasten(FS_LZ_ERKL.tag);
-  }
-
-  /* ── Seite 4: Tagesübersicht für alle Tage, Foto vom Standort, Feststellungen. Nach einer halb leeren Tagesansicht-Seite geht es dort weiter. ── */
-  if(!tage.length||y+12+(A.tage.length+1)*5.6>285){doc.addPage();y=M+2;}else y+=3;
-  kap('Tagesübersicht');
-  doc.autoTable({startY:y,theme:'grid',margin:{left:M,right:M},
-    head:[['Tag','Temp. min °C','Temp. max °C','Temp. Mittel °C','Feuchte min %','Feuchte max %','Feuchte Mittel %','Abs. Feuchte Mittel g/m³']],
-    body:A.tage.map(d=>[_fsLzTagZeile(d),_fsLzK(d.tMin),_fsLzK(d.tMax),_fsLzK(d.tMittel),_fsLzK(d.hMin),_fsLzK(d.hMax),_fsLzK(d.hMittel),_fsLzK(d.aMittel)]),
-    headStyles:{fillColor:farbe,fontSize:7,fontStyle:'bold',halign:'right',cellPadding:1.2},bodyStyles:{fontSize:8,minCellHeight:5,cellPadding:1.2,halign:'right'},
-    columnStyles:{0:{cellWidth:40,halign:'left'}},didParseCell:d=>{if(d&&d.section==='head'&&d.column&&d.column.index===0)d.cell.styles.halign='left';}});
-  y=doc.lastAutoTable.finalY+5;
-  let fotosFehlen=0; /* F114: wie viele Fotos nicht ins PDF kamen (Drive antwortet nicht oder Foto nicht lesbar) – sie stehen als „Bild fehlt“ im PDF */
   {
-    const fotos=(bericht.fotos||[]).filter(f=>f&&f.inReport===true&&(f.editedDriveId||f.driveId||f.localUrl||f.localKey));
-    if(fotos.length){
-      const fotoB=85,fotoH=62;
-      platz(fotoH+26); /* Überschrift und erstes Foto bleiben zusammen auf einer Seite */
-      kap('Foto vom Standort');
-      let col=0,nr=0,fotoAus=false;
-      for(const f of fotos){
-        let pf=null;
-        if(!fotoAus){ /* F114: antwortet Drive bei einem Foto nicht rechtzeitig, wird für die übrigen nicht noch einmal gewartet */
-          await _fsLzMeld('Foto '+(nr+1)+' von '+fotos.length+' holen …');
-          try{pf=await _fsLzMitZeit(_fsFotoFuerPdf(f),FS_LZ_ZEIT.foto,'Foto '+(nr+1)+' holen');}catch(e){pf=null;if(e&&e.zeit){fotoAus=true;console.warn('[Langzeit] Foto:',e);}}
-        }
-        if(!(pf&&pf.dataUrl))fotosFehlen++;
-        nr++;
-        if(col===0)platz(fotoH+9);
-        const x=M+col*(fotoB+6),bm=(pf&&typeof _fsPdfBildMass==='function')?_fsPdfBildMass(pf,fotoB,fotoH):{w:fotoB,h:fotoH,dx:0,dy:0};
-        if(pf&&pf.dataUrl){try{doc.addImage(pf.dataUrl,'JPEG',x+bm.dx,y+bm.dy,bm.w,bm.h);}catch(e){console.warn('[Langzeit] Foto:',e);}}
-        else if(typeof _fsPdfBildFehlt==='function')_fsPdfBildFehlt(doc,x,y,{w:fotoB,h:fotoH});
-        doc.setFontSize(7.5);doc.setTextColor(79,80,100);doc.text('Foto '+nr+(k.messort?' – '+k.messort:''),x,y+fotoH+3.5);doc.setTextColor(0,0,0);
-        col=(col+1)%2;if(col===0)y+=fotoH+8;
-      }
-      if(col===1)y+=fotoH+8;
-      await _fsLzMeld('PDF zeichnen …');
+    if(y+97>285)y=neueSeite(); /* die Kurven werden flacher, unter 32 mm kommen beide auf die nächste Seite */
+    kap('Gesamter Messzeitraum');
+    const h=Math.min(54,(285-y-24)/2);
+    y+=_fsLzPdfVerlauf(doc,A,L,{x:M,y,b:B,h,spalte:1,schritt:5,einheit:'°C',farbe:FS_LZ_FARBE.temp,titel:'Lufttemperatur',legende:true,seite,tage:false});
+    y+=_fsLzPdfVerlauf(doc,A,L,{x:M,y,b:B,h,spalte:2,schritt:10,einheit:'%',farbe:FS_LZ_FARBE.feuchte,titel:'Relative Luftfeuchte',tage:true});
+  }
+
+  /* ── Seite 2: schnelle Abfälle, Tagesübersicht ── */
+  y=neueSeite();
+  kap(FS_LZ_ABFALL_TITEL);
+  doc.setFontSize(9.5);y+=_fsLzPdfFett(doc,_fsLzAbfallFett(_fsLzAbfallSatz(A,L)),M,y+3.2,B,4.4)*4.4+3;
+  y=_fsLzPdfTage(doc,A,L,M,B,y,neueSeite);
+  {
+    doc.setFontSize(8);const zl=doc.splitTextToSize((L.length?'Jeder blaue Balken zeigt eine Uhrzeit, ab der die Luft im Raum innerhalb von '+_fsLzAbfallSpanne(A.takt)+' kälter und trockener wurde. '+FS_LZ_ABFALL_GRUND+' ':'')+_fsLzAbfallRegel(A.takt),B-7),h=zl.length*3.5+3.2;
+    platz(h+2);doc.setFillColor(240,244,250);doc.rect(M,y,B,h,'F');doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(M,y,1.2,h,'F');doc.setTextColor(60,61,75);doc.text(zl,M+4,y+4);schwarz();y+=h+3;
+  }
+  if(L.length){ /* die Liste in zwei Spalten nebeneinander, je Seite so viele Zeilen, wie hinpassen */
+    const zeile=e=>[_fsLzTagName(e.ts),_fsLzUhr(e.ts),_fsLzK(e.tVor)+' auf '+_fsLzK(e.tNach),_fsLzK(e.hVor,0)+' auf '+_fsLzK(e.hNach,0)],b=(B-6)/2,RH=5;
+    const tabelle=(x,teil,oben)=>doc.autoTable({startY:oben,theme:'grid',margin:{left:x,right:W-x-b},tableWidth:b,head:[['Tag','Beginn','Temperatur °C','Feuchte %']],body:teil.map(zeile),
+      headStyles:{fillColor:farbe,fontSize:8,fontStyle:'bold',cellPadding:0.9,minCellHeight:RH},bodyStyles:{fontSize:8,cellPadding:0.9,minCellHeight:RH,textColor:[0,0,0]},columnStyles:{0:{cellWidth:20},1:{cellWidth:16},2:{cellWidth:28},3:{cellWidth:b-64}}});
+    for(let i=0;i<L.length;){
+      const rest=L.length-i;let n=Math.floor((285-y-RH)/RH)-1;
+      if(n<Math.min(3,Math.ceil(rest/2))){y=neueSeite();n=Math.floor((285-y-RH)/RH)-1;}
+      const links=Math.min(n,Math.ceil(rest/2)),oben=y;
+      tabelle(M,L.slice(i,i+links),oben);y=doc.lastAutoTable.finalY+4;
+      const rechts=L.slice(i+links,i+2*links);if(rechts.length)tabelle(M+b+6,rechts,oben);
+      i+=links+rechts.length;
     }
   }
-  kap('Feststellungen');
-  {
-    doc.setFontSize(9);doc.setFont('helvetica','normal');
-    const zl=doc.splitTextToSize(String(bericht.bemerkung||'').trim()||'–',B);
-    if(typeof _fsPdfZeilenDruck==='function')y=_fsPdfZeilenDruck(doc,zl,M,y+3,{schritt:4.5,oben:M+4})+4;else{doc.text(zl,M,y+3);y+=zl.length*4.5+4;}
+
+  /* ── Messort, Bemerkungen und Hinweise links, das erste Foto vom Standort rechts; weitere Fotos darunter ── */
+  let fotosFehlen=0; /* F114: wie viele Fotos nicht ins PDF kamen (Drive antwortet nicht oder Foto nicht lesbar) – sie stehen als „Bild fehlt“ im PDF */
+  const fotos=(bericht.fotos||[]).filter(f=>f&&f.inReport===true&&(f.editedDriveId||f.driveId||f.localUrl||f.localKey)),bilder=[];
+  if(fotos.length){
+    let fotoAus=false,nr=0;
+    for(const f of fotos){
+      let pf=null;
+      if(!fotoAus){ /* F114: antwortet Drive bei einem Foto nicht rechtzeitig, wird für die übrigen nicht noch einmal gewartet */
+        await _fsLzMeld('Foto '+(nr+1)+' von '+fotos.length+' holen …');
+        try{pf=await _fsLzMitZeit(_fsFotoFuerPdf(f),FS_LZ_ZEIT.foto,'Foto '+(nr+1)+' holen');}catch(e){pf=null;if(e&&e.zeit){fotoAus=true;console.warn('[Langzeit] Foto:',e);}}
+      }
+      if(!(pf&&pf.dataUrl))fotosFehlen++;
+      nr++;bilder.push(pf);
+    }
+    await _fsLzMeld('PDF zeichnen …');
   }
-  const seiten=doc.internal.getNumberOfPages();
-  for(let p=1;p<=seiten;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(150,150,150);doc.text('Seite '+p+' von '+seiten,W/2,292,{align:'center'});doc.text('Langzeitmessung Raumklima'+(k.auftrag?' · '+k.auftrag:''),M,292);}
+  const bildZeigen=(nr,x,o,bw,bh)=>{ /* gibt die Unterkante samt Bildunterschrift zurück */
+    const pf=bilder[nr],da=!!(pf&&pf.dataUrl),bm=(da&&typeof _fsPdfBildMass==='function')?_fsPdfBildMass(pf,bw,bh):{w:bw,h:da?bh:Math.min(bh,40),dx:0,dy:0};
+    if(da){try{doc.addImage(pf.dataUrl,'JPEG',x,o,bm.w,bm.h);}catch(e){console.warn('[Langzeit] Foto:',e);}}
+    else if(typeof _fsPdfBildFehlt==='function')_fsPdfBildFehlt(doc,x,o,{w:bm.w,h:bm.h});
+    doc.setFontSize(7.5);doc.setTextColor(79,80,100);doc.text('Foto '+(nr+1)+' – Standort des Datenloggers',x,o+bm.h+3.5);schwarz();
+    return o+bm.h+6;
+  };
+  platz(bilder.length?65:34);
+  kap('Messort und Bemerkungen');
+  const fotoB=57,textB=bilder.length?B-fotoB-6:B,fotoBis=bilder.length?bildZeigen(0,W-M-fotoB,y,fotoB,Math.min(76,285-y-6)):0,fotoSeite=doc.internal.getNumberOfPages();
+  {
+    doc.setFontSize(9.5);const oz=_fsLzPdfFett(doc,'**Messort:** '+(_fsLzTxt(k.messort)||'–'),M,y+3.2,textB,4.4);y+=oz*4.4+1;
+    doc.setFontSize(9.5);const zl=doc.splitTextToSize(String(bericht.bemerkung||'').trim(),textB);
+    if(!String(bericht.bemerkung||'').trim())y+=1.5;else if(typeof _fsPdfZeilenDruck==='function')y=_fsPdfZeilenDruck(doc,zl,M,y+3.2,{schritt:4.4,oben:M+5})+1;else{doc.text(zl,M,y+3.2);y+=zl.length*4.4+4.2;}
+    doc.setFontSize(8);const hl=doc.splitTextToSize(_fsLzPdfHinweise(A,D.roh,(D.roh&&D.roh.geraet)||(bericht.logger||{}).geraet),textB-1);platz(hl.length*3.5+8);
+    doc.setDrawColor(213,217,222);doc.line(M,y,M+textB,y);doc.setFont('helvetica','bold');doc.setTextColor(60,61,75);doc.text('Hinweise zur Messung',M,y+4.2);doc.setFont('helvetica','normal');doc.text(hl,M,y+8);y+=hl.length*3.5+8;schwarz();
+  }
+  if(doc.internal.getNumberOfPages()===fotoSeite)y=Math.max(y,fotoBis);
+  for(let i=1;i<bilder.length;i+=2){
+    const fb=85,fh=62;platz(fh+8);
+    y=Math.max(bildZeigen(i,M,y,fb,fh),i+1<bilder.length?bildZeigen(i+1,M+fb+6,y,fb,fh):0)+2;
+  }
+  const seiten=doc.internal.getNumberOfPages(),wz=bericht.wasserzeichen===true?_fsLzWzText(bericht,(typeof _fsApFirma==='function')?_fsApFirma():{}):'';
+  for(let p=1;p<=seiten;p++){doc.setPage(p);_fsLzPdfWasserzeichen(doc,wz);doc.setFontSize(8);doc.setTextColor(120,120,120);doc.text('Seite '+p+' von '+seiten,W-M,292,{align:'right'});doc.text('Langzeitmessung Raumklima'+(k.auftrag?' · '+k.auftrag:''),M,292);}
   return {doc:doc,fotosFehlen:fotosFehlen};
 }
 /* PDF erstellen und im Dokumente-Ordner der Karte ablegen (wie die anderen Formulare). In der Vorschau: ohne Sperre, nichts wird abgelegt. */
@@ -16112,7 +16214,7 @@ async function _fsLzPdf(bericht,task){
     return blob;
   }catch(e){console.error('[Langzeit] PDF:',e);_fsLzSag('PDF-Fehler: '+_fsLzGrund(e)+(_fsLzAnzeige.schritt?' (bei: '+_fsLzAnzeige.schritt+')':''),'error',9000);return null;}
 }
-/* ── F110: Kundendatei – EINE HTML-Datei für den Kunden, mit Kennwort verschlüsselt (wie das Muster vom 30.11.2026).
+/* ── F110: Kundendatei – EINE HTML-Datei für den Kunden, mit Kennwort verschlüsselt (F152: nach Muster 12 vom 17.12.2026).
    Inhalt: AES-256-GCM · Schlüssel: PBKDF2-SHA256 mit 600.000 Runden, 16 Byte Salz, 12 Byte IV · das Prüfstück hängt am Ende der Daten (Web Crypto).
    Verschlüsselt wird hier im Browser; die Datei entschlüsselt sich beim Kunden mit demselben Kennwort und funktioniert ohne Internet.
    ⛔ Das Kennwort wird von Hand getippt; es steht nur im Protokoll an der Karte – nicht in der Datei, nicht im PDF, nicht in diesem Code.
@@ -16144,116 +16246,299 @@ async function _fsLzEntschluesseln(pack,kennwort){
   return new TextDecoder().decode(klar);
 }
 const FS_LZ_KUNDE_CSS=[
-  ':root{color-scheme:light;--bg:#e9ecf2;--rand:#7d8198;--text:#1c1d24;--text2:#4f5064;--text3:#6b6d80;--pam:#1f5f8b;--hdr:#cfdcea;--kfl:#d6e7f7;--gitter:#e3e4e8;}',
-  '*{box-sizing:border-box;}',
-  'body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.45 system-ui,"Segoe UI",Arial,sans-serif;}',
-  '.wrap{max-width:920px;margin:0 auto;padding:20px 16px 60px;}',
-  '.kundenkopf{max-width:794px;margin:0 auto 20px;}',
-  '.kundenkopf h1{font-size:1.625rem;color:var(--pam);margin:14px 0 6px;}',
-  '.briefkopf{border-bottom:2px solid var(--pam);padding-bottom:8px;font-size:.8125rem;color:var(--text2);}',
-  '.briefkopf b{display:block;font-size:1.0625rem;color:var(--text);margin-bottom:2px;}',
-  '.papier{background:#fff;width:100%;max-width:794px;margin:0 auto 22px;box-shadow:0 3px 12px rgba(0,0,0,.25);padding:38px 44px 30px;font-size:.875rem;}',
-  '.papier h3{margin:0;font-size:1.3125rem;color:var(--pam);}',
-  '.papier h4{margin:18px 0 4px;font-size:.9375rem;border-bottom:2px solid var(--pam);padding-bottom:3px;}',
-  '.pkopf{display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid var(--pam);padding-bottom:8px;margin-bottom:10px;}',
-  '.pfuss{font-size:.75rem;color:var(--text2);margin-top:12px;border-top:1px solid var(--gitter);padding-top:6px;}',
-  '.klein{font-size:.78rem;color:var(--text3);font-weight:400;}',
-  '.tab{width:100%;border-collapse:collapse;font-size:.875rem;margin:6px 0 10px;}',
-  '.tab th{text-align:left;background:var(--hdr);padding:6px 8px;font-size:.8125rem;}',
-  '.tab td{padding:6px 8px;border-bottom:1px solid var(--gitter);vertical-align:top;}',
-  '.tab.zwei td:first-child{width:190px;color:var(--text2);}',
-  '.tab.tage td,.tab.tage th{text-align:right;}',
-  '.tab.tage td:first-child,.tab.tage th:first-child{text-align:left;}',
-  '.pkt{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;}',
-  '.erkl{background:#f3f6fa;border-left:4px solid var(--pam);padding:8px 12px;font-size:.8125rem;line-height:1.5;margin:6px 0 10px;color:var(--text2);}',
-  '.erkl b{color:var(--text);}',
-  '.satz{font-size:.9rem;margin:6px 0;}',
-  '.chart{position:relative;margin:4px 0 6px;}',
-  '.chart-titel{font-size:.875rem;font-weight:600;margin:10px 0 2px;}',
-  '.legende{display:flex;gap:16px;font-size:.8125rem;color:var(--text2);margin-bottom:2px;}',
-  '.legende i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px;}',
-  '.tip{position:fixed;pointer-events:none;background:#1c1d24;color:#fff;font-size:.8125rem;padding:7px 10px;border-radius:6px;display:none;z-index:9;line-height:1.5;white-space:nowrap;}',
-  '.klassen{display:grid;grid-template-columns:150px 1fr 140px;gap:6px 10px;align-items:center;margin:8px 0;font-size:.875rem;}',
-  '.kl-balken span{display:block;height:18px;background:#2a78d6;border-radius:0 4px 4px 0;}',
-  '.kl-wert{text-align:right;font-variant-numeric:tabular-nums;}',
-  '.tagnav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 4px;}',
-  '.knopf{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--pam);color:var(--pam);background:#fff;border-radius:6px;padding:8px 14px;}',
-  '.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;}',
-  '.chip{font:inherit;font-size:.8125rem;border:1px solid var(--rand);background:#fff;border-radius:16px;padding:4px 10px;cursor:pointer;}',
-  '.chip.aktiv{background:var(--pam);color:#fff;border-color:var(--pam);font-weight:700;}',
-  '.tagzeile{cursor:pointer;}',
-  '.tagzeile:hover td{background:#f3f6fa;}',
-  '.tagzeile.aktiv td{background:var(--kfl);font-weight:600;}',
-  '.foto{max-width:100%;max-height:420px;display:block;margin:6px 0;border:1px solid var(--gitter);}',
-  '.text{white-space:pre-wrap;font-size:.9rem;margin:6px 0;}',
-  '@media (max-width:700px){.papier{padding:20px 14px;}.klassen{grid-template-columns:110px 1fr 110px;}.tab.zwei td:first-child{width:120px;}}',
-  '@media print{body{background:#fff;}.wrap{padding:0;}.papier{box-shadow:none;margin:0;padding:10mm 0;break-after:page;}.no-print,.tip{display:none !important;}}'
+  ':root{color-scheme:light;--pam:#1f5f8b;--hell:#e3edf4;--text:#1c1d24;--text2:#4f5064;--linie:#d9dce4;--temp:#eb6834;--feu:#2a78d6}',
+  '*{box-sizing:border-box}',
+  'body{margin:0;background:#e9ecf2;color:var(--text);font:1rem/1.5 system-ui,"Segoe UI",Arial,sans-serif}',
+  'button{font:inherit;color:inherit}',
+  '.blatt{max-width:940px;margin:0 auto;background:#fff;padding:32px 40px 44px}',
+  '.brief{border-bottom:2px solid var(--pam);padding-bottom:8px;font-size:.875rem;color:var(--text2)}',
+  '.brief b{display:block;font-size:1.125rem;color:var(--pam)}',
+  'h1{font-size:1.6rem;line-height:1.2;color:var(--pam);margin:20px 0 2px}',
+  '.unter{color:var(--text2);margin:0 0 4px}',
+  'h2{font-size:1.0625rem;color:var(--pam);background:var(--hell);margin:30px 0 12px;padding:7px 12px}',
+  'p{margin:0 0 10px}',
+  '.klein{font-size:.875rem;color:var(--text2)}',
+  '.kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}',
+  '.kachel{border:1px solid #c9d8e4;padding:10px 12px}',
+  '.kachel .n{font-size:.875rem;color:var(--text2)}',
+  '.kachel .w{font-size:1.6rem;font-weight:700;line-height:1.25}',
+  '.link{background:none;border:0;padding:3px 0;min-height:28px;display:block;text-align:left;cursor:pointer;color:var(--pam);text-decoration:underline;text-underline-offset:3px;font-size:.875rem}',
+  '.leiste{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}',
+  '.kn{border:1px solid var(--pam);color:var(--pam);background:#fff;border-radius:6px;padding:8px 14px;min-height:44px;font-weight:600;cursor:pointer}',
+  '.kn:hover{background:var(--hell)}',
+  '.kn[aria-pressed=true]{background:var(--pam);color:#fff}',
+  'select{font:inherit;font-weight:600;flex:1 1 200px;min-height:44px;border:1px solid var(--pam);border-radius:6px;background:#fff;color:var(--text);padding:8px 10px;text-align:center;text-align-last:center;cursor:pointer}',
+  '.kn[hidden]{display:none}h3{font-size:1rem;margin:20px 0 8px}h3:first-child{margin-top:0}',
+  '.kn:disabled{opacity:.4;cursor:default}',
+  ':focus-visible{outline:3px solid #9ec5f4;outline-offset:2px}',
+  '.ablesen{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;border:1px solid var(--linie);border-left:4px solid var(--pam);padding:8px 12px;min-height:62px;font-variant-numeric:tabular-nums}',
+  '.ablesen .z{font-weight:700;flex:0 0 190px}',
+  '.ablesen i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}',
+  '.ablesen .kn{margin-left:auto}',
+  '.ct{font-weight:600;font-size:.9375rem;margin:12px 0 0}',
+  '.ct span{font-weight:400;color:var(--text2);font-size:.875rem}',
+  '.kurve{touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}',
+  'svg{display:block;width:100%}',
+  'svg text{font:12px system-ui,"Segoe UI",Arial,sans-serif;fill:#4f5064}',
+  '.tage{width:100%;border-collapse:collapse}',
+  '.tage th{font-weight:400;font-size:.8125rem;color:var(--text2);text-align:center;padding:2px 4px}.tage th:nth-child(2){padding:2px 0}',
+  '.tage td{border-top:1px solid var(--linie);padding:0 4px;text-align:center;font-variant-numeric:tabular-nums;font-size:.9375rem;white-space:nowrap}',
+  '.tage td:first-child{padding-left:0;width:104px}',
+  '.tage td.zb{width:auto;padding:0}.tage th:last-child{width:84px}',
+  '.tagkn{background:none;border:0;padding:6px 4px;min-height:36px;width:100%;text-align:left;font-weight:600;cursor:pointer;color:var(--pam);text-decoration:underline;text-underline-offset:3px}',
+  '.tage tr.an td{background:var(--hell)}',
+  '.zs{position:relative;height:36px;background:linear-gradient(90deg,#eef2f5 25%,transparent 25% 91.667%,#eef2f5 91.667%)}',
+  '.zs .frei{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,#fff 0 5px,#d3d7de 5px 6px);font-size:.75rem;color:var(--text2);display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:italic}',
+  '.zs .frei span{background:#fff;padding:0 5px}',
+  '.zs button{position:absolute;top:0;height:36px;border:0;background:none;padding:0;cursor:pointer;display:flex;align-items:center;font-size:.8125rem;color:var(--text);min-width:26px}',
+  '.mk{border-left:6px solid var(--pam);padding-left:6px;font-weight:600}.std .na{top:0;font-style:italic}.std{margin-top:1.3em}.std>.na{top:-1.3em}',
+  '.zs button i{width:6px;height:18px;background:var(--pam);margin-right:4px;flex:none}',
+  '.zs button.li{flex-direction:row-reverse;transform:translateX(-100%) translateX(6px)}',
+  '.zs button.li i{margin:0 0 0 4px}',
+  '.zs button:hover{font-weight:700}',
+  '.std{position:relative;height:1.3em}.std>span{position:absolute;transform:translateX(-50%);white-space:nowrap}.std>span:first-child{transform:none}.std>span:last-child{transform:translateX(-100%)}',
+  'details{border:1px solid #c9d8e4;margin:0 0 10px}details[open]{border-color:var(--pam)}',
+  'summary{cursor:pointer;padding:8px 8px 8px 12px;min-height:54px;font-weight:600;color:var(--pam);display:flex;gap:4px 14px;align-items:center;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"Aufklappen ▾";flex:none;width:128px;text-align:center;border:1px solid var(--pam);border-radius:6px;padding:6px 0;font-size:.9375rem;background:#fff;color:var(--pam)}details[open]>summary::after{content:"Zuklappen ▴";background:var(--pam);color:#fff}details[open]>summary{background:var(--hell)}summary:hover{background:#f3f7fa}.gross>summary{font-size:1.0625rem;font-weight:700}#verlauf{margin-top:30px}#oben{margin-top:22px}.zu{display:block;margin:18px 0 0 auto}summary span{flex:1 1 auto}summary em{font-style:normal;font-weight:400;font-size:.875rem;color:var(--text2);text-align:right}',
+  'details details{margin:14px 0 0}details>div{padding:14px 12px 16px;overflow-x:auto}',
+  '.tab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.9375rem}',
+  '.tab th{text-align:left;background:var(--hell);padding:6px 8px;font-size:.875rem}',
+  '.tab td{padding:6px 8px;border-bottom:1px solid var(--linie)}',
+  '.tab .r{text-align:right}',
+  '.tab tr[data-ts]{cursor:pointer}.tab tr[data-ts]:hover td{background:#f3f7fa}',
+  '.bal{display:grid;grid-template-columns:max-content 1fr max-content;gap:8px 10px;align-items:center}',
+  '.bal i{display:block;height:16px;background:var(--feu);border-radius:0 4px 4px 0}',
+  '.fest{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}',
+  '.fest>div{flex:1 1 320px}',
+  '.wann td:first-child{font-weight:600}.wann tr.gr td{background:#f3f7fa;font-weight:600;font-size:.875rem;color:var(--text2)}.wann .link b{display:block;color:var(--text);font-size:1rem}',
+  '.wann .link{text-decoration:none}.wann .link span{text-decoration:underline;text-underline-offset:3px}',
+  '.schalter{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;font-weight:600}.schalter input{width:20px;height:20px;accent-color:var(--pam);flex:none}',
+  '.ohne .ablesen .rw{display:none!important}',
+  '.blatt{position:relative}#wz{position:absolute;inset:0;pointer-events:none;opacity:.075;z-index:5;background-position:center 0}@media(max-width:640px){#wz{background-size:350px auto}}',
+  'figure{margin:0;flex:0 1 300px}figure img{width:100%;display:block;cursor:zoom-in}',
+  'figcaption{font-size:.875rem;color:var(--text2);margin-top:4px}',
+  'dialog{border:0;padding:0;max-width:94vw;background:none}dialog img{max-width:94vw;max-height:92vh;display:block}dialog::backdrop{background:rgba(20,24,34,.75)}',
+  '@media(max-width:640px){.uh{display:none}.tab{font-size:.875rem}.tab th,.tab td{padding:6px 5px}.tab td:first-child{white-space:nowrap}.wann td:first-child{white-space:normal;width:34%}.wann td:nth-child(2){width:36%}.leiste .kn{padding:8px 6px;white-space:nowrap;font-size:.9375rem}.blatt{padding:20px 14px 36px}.tage .weg{display:none}.tage th:last-child{width:68px}.tage td:first-child{width:88px}.ablesen .z{flex-basis:100%}.ablesen .kn{margin:6px 0 0;width:100%}summary{flex-wrap:wrap}summary span{flex:1 1 50%}summary em{order:3;flex:1 1 100%;text-align:left}summary::after{width:112px;font-size:.875rem}details>div{padding:12px 8px 14px}.leiste select{flex:1 1 calc(100% - 112px);min-width:0;max-width:calc(100% - 112px)}.leiste #vor,.leiste #nach{flex:0 0 48px}.leiste #ganz,.leiste #zur{flex:1 1 40%}.zs button b{display:none}.kacheln{grid-template-columns:1fr 1fr}.kachel{padding:8px 10px}.kachel .w{font-size:1.35rem}}',
+  '.zs button b{font-weight:400}',
+  '@media(min-width:800px){.kacheln{grid-template-columns:1.25fr 1.25fr 1fr 1fr}}',
+  '@media print{body{background:#fff}.blatt{max-width:none;padding:0}.np{display:none!important}h2,.kachel,tr,figure,.kurve,.bal{break-inside:avoid}h2,.ct,summary{break-after:avoid}details:not([open]){display:none}summary::after{display:none}details,details[open]{border:0}details>div{padding:8px 0 0}#verlauf{margin-top:16px}body:not(:has(#einzel details[open])) #einz{display:none}h2{margin:16px 0 8px}h1{margin-top:12px}.kurve svg{height:185px}.kacheln{grid-template-columns:1.25fr 1.25fr 1fr 1fr}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.link,.tagkn{color:inherit;text-decoration:none}}',
+  '#druckaus{display:none}',
+  '@media print{.dsperre main,.dsperre dialog{display:none!important}.dsperre #druckaus{display:block;font-size:1.125rem;padding:40px 0}}',
+  '.mehrfotos{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px}.mehrfotos:empty,.brief:empty{display:none}.tage td .klein,.tab td .klein{white-space:nowrap}'
 ].join('\n');
-/* Der Bericht für den Kunden als ganze HTML-Seite (Klartext – wird nie gespeichert, nur verschlüsselt). Sie-Form. fotos = [{dataUrl}] */
+/* F152: alles, was in der Kundendatei steht, als ein Datenpaket (reine Rechnung). Sie-Form. Nur Messwerte und daraus Berechnetes – keine Bewertung, keine Ursache.
+   firma = _pamFirma() {zeile1…zeile3} · fotos = [{dataUrl}] · task = Karte (Anschrift, Verweis aufs Aufstellprotokoll) */
+function _fsLzKundeDaten(bericht,D,firma,fotos,task){
+  const A=D.aus,roh=D.roh||{},lg=bericht.logger||{},k=bericht.kopf||{},f=firma||{},nb='\u00a0',T0=A.zeilen[0][0];
+  const L=_fsLzAbfaelle(A),tage=_fsLzKalender(A),blick=_fsLzBlick(A,L),kz=_fsLzKopfZeilenNeu(bericht,task),dauer=_fsLzDauerText(A),ist174=_fsLzIst174(roh.geraet||lg.geraet);
+  const punkt=ts=>_fsLzTagName(ts).slice(0,3)+_fsLzDatum(ts,true)+' '+_fsLzUhr(ts)+' Uhr',von=punkt(A.start),bis=punkt(A.ende),objekt=_fsLzObjektMitHaus(k,task&&task.adresse)||'–';
+  const Z=A.zeilen.map(r=>[r[0],r[1],r[2],r[3],_fsLzAbs(r[1],r[2])]); /* Zeit, Temperatur, Feuchte, Taupunkt, Wasser in der Luft */
+  /* Skala einer Kurve: [unten, oben, Stufe] */
+  const skala=(q,st)=>{const lo=Math.floor(q.min/st)*st;return [lo,Math.max(lo+st,Math.ceil(q.max/st)*st),st];};
+  /* Höchste und tiefste Werte; der Tagesdurchschnitt nur aus vollen Messtagen und nur, wenn es mindestens zwei gibt */
+  const voll=tage.map((t,i)=>({i,t})).filter(x=>x.t.d&&!x.t.d.teil&&!x.t.frei.length),mitTag=voll.length>=2;
+  const imTag=(t,s)=>{const w=Z.filter(r=>r[0]>=t.ta&&r[0]<t.tb&&r[s]!==null).map(r=>r[s]);return w.length?w.reduce((a,b)=>a+b,0)/w.length:null;};
+  const extrem=(name,s,einheit,hoch)=>{
+    const besser=(a,b)=>hoch?a>b:a<b,w=Z.filter(r=>r[s]!==null);if(!w.length)return null;
+    const r=w.reduce((a,b)=>besser(b[s],a[s])?b:a),m=mitTag?voll.map(x=>[x.i,imTag(x.t,s)]).filter(x=>x[1]!==null).reduce((a,b)=>(!a||besser(b[1],a[1]))?b:a,null):null;
+    return {n:name,e:nb+einheit,ts:r[0],w:r[s],i:m?m[0]:-1,m:m?m[1]:null};
+  };
+  const wann=[[['Am wärmsten',1,'°C',true],['Am kältesten',1,'°C',false],['Höchste Feuchte',2,'%',true],['Niedrigste Feuchte',2,'%',false]],
+    [['Meistes Wasser in der Luft',4,'g/m³',true],['Wenigstes Wasser in der Luft',4,'g/m³',false],['Höchster Taupunkt',3,'°C',true],['Tiefster Taupunkt',3,'°C',false]]].map(g=>g.map(x=>extrem(x[0],x[1],x[2],x[3])).filter(Boolean));
+  const am=(text,wert,stellen,einheit,ts)=>({t:text+': '+_fsLzK(wert,stellen)+nb+einheit+' am '+_fsLzTagName(ts).replace(' ',nb),ts}),kt=A.kenn.t,kh=A.kenn.h;
+  const groesst=A.klassen.reduce((a,b)=>b.sek>a.sek?b:a),mx=groesst.sek||1,v=A.tagesverlauf;
+  const gruppe=(name,g)=>'<tr><td>'+name+'</td><td>'+(g?_fsLzK(g.t)+' °C':'–')+'</td><td>'+(g?_fsLzK(g.h)+' %':'–')+'</td></tr>';
+  /* der Satz zu den Anstiegen, für null und einen Anstieg sprachlich angepasst */
+  let anstieg=_fsLzAnstiegSatz(A);const an=A.anstiege.liste.length;
+  if(!an)anstieg=anstieg.replace('ist 0-mal ','ist kein einziges Mal ');
+  if(an===1)anstieg=anstieg.replace('ist 1-mal ','ist einmal ').replace(/war sie meist nach (.*?) wieder unten, .*$/,'war sie nach $1 wieder unten.');
+  const va=_fsLzVersatz(A.start),vb=_fsLzVersatz(A.ende),takt=_fsLzTaktText(A.takt),hinweise=[_fsLzLueckenText(roh)].concat(roh.warnungen||[]).filter(Boolean);
+  const angaben=[['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',objekt]].concat(kz.wohnung,[['Messzeitraum',von+' bis '+bis],['Messdauer',dauer+', '+takt+' ein Wert'],
+    ['Gerät',[roh.geraet||lg.geraet,(roh.serie||lg.serie)?'Serien-Nr. '+(roh.serie||lg.serie):''].filter(Boolean).join(', ')||'–']],kz.verweis,
+    A.wegN?[['Nicht ausgewertet','die erste Stunde nach dem Start ('+_fsLzUhr(A.rohStart)+' bis '+_fsLzUhr(A.grenze)+' Uhr), der Fühler muss sich erst an die Raumluft anpassen']]:[],
+    [['Berechnet','Wasser in der Luft und Taupunkt, aus Temperatur und relativer Feuchte (Magnus-Formel)'],['Uhrzeiten',va!==vb?'Ortszeit: Winterzeit (MEZ) und Sommerzeit (MESZ), die Uhr wurde in der Messung umgestellt':(va===3600?'Winterzeit (MEZ)':'Sommerzeit (MESZ)')]],
+    hinweise.length?[['Hinweise zur Datei',hinweise.join(' · ')]]:[]);
+  const abstand=takt.charAt(0).toUpperCase()+takt.slice(1)+' ein Wert, so war das Gerät eingestellt.';
+  const genau=[['Messabstand',abstand+(ist174?' Möglich sind 1 Minute bis 24 Stunden.':'')]].concat(ist174?[
+    ['Temperatur','±0,5 °C. Beispiel: Zeigt das Gerät 20,0 °C, sind es zwischen 19,5 und 20,5 °C.'],
+    ['Feuchte','±3 % relative Feuchte. Beispiel: Zeigt das Gerät 57 %, sind es etwa 54 bis 60 %.'],
+    ['Schnelle Änderungen',FS_LZ_TRAEGE+' Die Genauigkeit oben gilt erst nach dieser Zeit.']]:[['Genauigkeit','siehe Bedienungsanleitung des Geräts']],
+    [['Ursache','Das Gerät misst nur Temperatur und Feuchte der Luft an seiner Stelle. Warum sich die Werte ändern, erkennt es nicht.']]);
+  const raum=_fsLzTxt(k.messort).split(',')[0].trim(),druck=bericht.kundeDrucken===true;
+  return {T0,takt:A.takt,start:A.start,ende:Math.max(A.ende,A.start+A.takt),zeilen:Z.map(r=>[r[0]-T0,r[1],r[2],r[3],_fsLzR1(r[4])]),skT:skala(kt,5),skH:skala(kh,10),
+    tage:tage.map(t=>({name:t.name,lang:t.name+_fsLzOrt(t.ta+3600).j,zusatz:t.d?_fsLzTagZeile(t.d).slice(t.d.name.length).trim():'',ta:t.ta,tb:t.tb,frei:t.frei,w:t.d?[t.d.tMin,t.d.tMax,t.d.tMittel,t.d.hMin,t.d.hMax,t.d.hMittel]:[null,null,null,null,null,null]})),
+    abfaelle:L,satz:_fsLzHtml(_fsLzAbfallFett(_fsLzAbfallSatz(A,L))).split('**').map((s,i)=>i%2?'<b>'+s+'</b>':s).join(''),spanne:_fsLzAbfallSpanne(A.takt),grund:FS_LZ_ABFALL_GRUND,regel:_fsLzAbfallRegel(A.takt),
+    wann,mitTag,kurz:{auf:k.auftrag||'',abf:blick[3][1],wann:mitTag?'einzelne Werte und Tagesdurchschnitt':'einzelne Werte',feu:_fsLzK(groesst.anteil,0)+' % der Zeit '+groesst.name,genau:ist174?'±0,5 °C und ±3 % Feuchte':''},
+    firma:[f.zeile1,f.zeile2,f.zeile3].map(_fsLzTxt).filter(Boolean),objekt:[objekt].concat(kz.wohnung.map(z=>z[1]),raum||[]).join(' · '),
+    zeitraum:'Die Datei funktioniert ohne Internet.'+(druck?' Sie lässt sich ausdrucken.':''),dauer:['Messdauer: '+dauer,'von '+von+' bis '+bis],grenzen:_fsLzGrenzenText(A),
+    kacheln:[{n:blick[0][0],w:blick[0][1],z:[am('Höchste',kt.max,1,'°C',kt.maxZeit),am('Tiefste',kt.min,1,'°C',kt.minZeit)]},{n:blick[1][0],w:blick[1][1],z:[am('Höchste',kh.max,0,'%',kh.maxZeit),am('Niedrigste',kh.min,0,'%',kh.minZeit)]},
+      {n:blick[2][0],w:blick[2][1],z:[{t:(blick[2][2]+' '+blick[2][3]).replace(/ %/g,nb+'%')}]},{n:blick[3][0],w:blick[3][1],z:[{t:blick[3][2]}].concat(L.length?[{t:'Uhrzeiten ansehen',auf:'d-abf'}]:[])}],
+    klassen:A.klassen.map(x=>[x.name,x.sek?+Math.max(0.5,x.sek/mx*100).toFixed(1):0,_fsLzStunden(x.sek)+' ('+_fsLzK(x.anteil,0)+' %)']),genau60:A.zeilen.some(r=>r[2]<=60&&Math.round(r[2]*10)===600),
+    nacht:'<table class="tab"><tr><th>Mittelwerte</th><th>Lufttemperatur</th><th>Relative Feuchte</th></tr>'+gruppe('Nachts (22 bis 6 Uhr)',v.nacht)+gruppe('Tagsüber (6 bis 22 Uhr)',v.tag)+'</table><p style="margin-top:12px">'+_fsLzHtml(anstieg)+'</p>',
+    genau,genauQ:ist174?'Angaben des Herstellers aus der Bedienungsanleitung testo 174 BT, Technische Daten. Genauigkeit der Feuchte bei 25 °C im Bereich von 2 bis 98 %.':'',angaben,
+    ort:_fsLzTxt(k.messort)||'–',bemerkung:String(bericht.bemerkung||'').trim(),wz:bericht.wasserzeichen===true?_fsLzWzText(bericht,f):'',
+    fotos:(Array.isArray(fotos)?fotos:[]).map(x=>x&&x.dataUrl).filter(x=>typeof x==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(x))};
+}
+/* F152: das Programm IN der Kundendatei. Es läuft nie in PAM, sondern wird als Text in die Datei geschrieben (toString) – deshalb ohne Hinweise im Innern, ohne
+   Zugriff auf PAM und nur mit X (das Datenpaket von oben), _fsLzVersatz und _fsLzLetzterSonntag. ⛔ Auch Namen darin dürfen keine Bewertung und keine Ursache nennen. */
+function _fsLzKundeSkript(X){
+  var D=X.zeilen,T0=X.T0,TAGE=X.tage,AB=X.abfaelle,sicht=-1,cur=-1,her=null;
+  var LI=44,RE=12,OB=18,UN=24,HO=220,WT=["So","Mo","Di","Mi","Do","Fr","Sa"];
+  function el(i){return document.getElementById(i);}
+  function z2(n){return ("0"+n).slice(-2);}
+  function ort(ts){return new Date((ts+_fsLzVersatz(ts))*1000);}
+  function tag(ts){var d=ort(ts);return WT[d.getUTCDay()]+" "+z2(d.getUTCDate())+"."+z2(d.getUTCMonth()+1)+".";}
+  function uhr(ts){var d=ort(ts);return z2(d.getUTCHours())+":"+z2(d.getUTCMinutes());}
+  function stunde(ts){var d=ort(ts);return d.getUTCHours()+d.getUTCMinutes()/60;}
+  function zahl(x,n){return x==null?"–":x.toFixed(n==null?1:n).replace(".",",").replace("-","−");}
+  function sicher(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  function jedes(s,fn){[].forEach.call(document.querySelectorAll(s),fn);}
+  function tagVon(ts){for(var i=0;i<TAGE.length;i++)if(ts>=TAGE[i].ta&&ts<TAGE[i].tb)return i;return TAGE.length-1;}
+  function imTag(t){return AB.filter(function(a){return a.ts>=t.ta&&a.ts<t.tb;});}
+  function nah(ts){var lo=0,hi=D.length-1;ts-=T0;while(hi-lo>1){var m=(lo+hi)>>1;if(D[m][0]<ts)lo=m;else hi=m;}return Math.abs(D[lo][0]-ts)<=Math.abs(D[hi][0]-ts)?lo:hi;}
+  function bereich(){return sicht<0?[X.start,X.ende]:[TAGE[sicht].ta,TAGE[sicht].tb];}
+  function zurStunde(t,st){var q=t.ta+st*3600;return st===24?t.tb:q+_fsLzVersatz(t.ta)-_fsLzVersatz(q);}
+  function kurve(id,sp,farbe,sk){
+    var box=el(id),W=Math.max(280,box.clientWidth),f=bereich(),pw=W-LI-RE,ph=HO-OB-UN,s="";
+    var px=function(ts){return LI+(ts-f[0])/(f[1]-f[0])*pw;},py=function(v){return OB+(sk[1]-v)/(sk[1]-sk[0])*ph;};
+    var strich=function(q,text,wo){s+='<line x1="'+px(q)+'" x2="'+px(q)+'" y1="'+OB+'" y2="'+(HO-UN)+'" stroke="#eef0f4"/><text x="'+px(q)+'" y="'+(HO-6)+'" text-anchor="'+wo+'">'+text+"</text>";};
+    for(var v=sk[0];v<=sk[1]+1e-9;v+=sk[2])s+='<line x1="'+LI+'" x2="'+(W-RE)+'" y1="'+py(v)+'" y2="'+py(v)+'" stroke="#e1e4ea"/><text x="'+(LI-8)+'" y="'+(py(v)+4)+'" text-anchor="end">'+zahl(v,0)+"</text>";
+    if(sicht>=0)for(var st=0;st<=24;st+=(W<480?6:3))strich(zurStunde(TAGE[sicht],st),st===24?"24 Uhr":st,st===24?"end":"middle");
+    else if(f[1]-f[0]<=172800){
+      var min=[5,10,15,30,60,120,180,360].filter(function(m){return (f[1]-f[0])/60/m<=(W<480?5:9);})[0]||720;
+      for(var q=Math.ceil(f[0]/300)*300;q<=f[1];q+=300)if(Math.round(stunde(q)*60)%min===0)strich(q,stunde(q)===0?tag(q).slice(3):uhr(q),px(q)>W-RE-18?"end":"middle");
+    }else{
+      var jede=Math.max(1,Math.ceil(44/(pw/TAGE.length)));
+      TAGE.forEach(function(t,i){
+        var a=Math.max(t.ta,f[0]),b=Math.min(t.tb,f[1]);
+        if(t.ta>f[0])s+='<line x1="'+px(t.ta)+'" x2="'+px(t.ta)+'" y1="'+(HO-UN)+'" y2="'+(HO-UN+5)+'" stroke="#9aa0ae"/>';
+        if(i%jede===0&&b-a>28000)s+='<text x="'+px((a+b)/2)+'" y="'+(HO-6)+'" text-anchor="middle">'+tag(t.ta+43200).slice(3)+"</text>";
+      });
+    }
+    s+='<line x1="'+LI+'" x2="'+(W-RE)+'" y1="'+(HO-UN)+'" y2="'+(HO-UN)+'" stroke="#9aa0ae"/>';
+    AB.forEach(function(a){if(a.ts<f[0]||a.ts>=f[1])return;var p=px(a.ts);s+='<line x1="'+p+'" x2="'+p+'" y1="'+OB+'" y2="'+(HO-UN)+'" stroke="#1f5f8b" stroke-opacity=".45" stroke-dasharray="4 4"/><path d="M'+(p-5)+" "+(OB-11)+'h10l-5 8z" fill="#1f5f8b"/>';});
+    var d="",alt=null;
+    for(var i=0;i<D.length;i++){var ts=D[i][0]+T0;if(ts<f[0]||ts>f[1])continue;var neu=alt==null||ts-alt>X.takt*1.5;d+=(neu?"M":"L")+px(ts).toFixed(1)+" "+py(D[i][sp]).toFixed(1)+(neu?"h.1":"");alt=ts;}
+    s+='<path d="'+d+'" fill="none" stroke="'+farbe+'" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>';
+    s+='<g class="cu" style="display:none"><line y1="'+OB+'" y2="'+(HO-UN)+'" stroke="#1c1d24"/><line x1="'+LI+'" x2="'+(W-RE)+'" stroke="#1c1d24"/><rect width="62" height="22" rx="3" fill="#fff" stroke="#1c1d24"/><text text-anchor="middle" style="font-size:.8125rem;font-weight:700;fill:#1c1d24"></text></g>';
+    box.innerHTML='<svg viewBox="0 0 '+W+" "+HO+'" height="'+HO+'">'+s+"</svg>";
+    box._x=px;box._y=py;box._b=W;box._sp=sp;
+  }
+  function zeigeKreuz(){
+    var f=bereich(),a=el("ablesen");
+    ["kt","kh"].forEach(function(id){
+      var b=el(id),g=b.querySelector(".cu"),ts=cur<0?0:D[cur][0]+T0;
+      if(cur<0||ts<f[0]||ts>f[1]){g.style.display="none";return;}
+      g.style.display="";
+      var p=b._x(ts),y=b._y(D[cur][b._sp]),c=g.children,bx=p>b._b-RE-74?p-70:p+8,by=y<OB+30?y+8:y-30;
+      c[0].setAttribute("x1",p);c[0].setAttribute("x2",p);c[1].setAttribute("y1",y);c[1].setAttribute("y2",y);
+      c[2].setAttribute("x",bx);c[2].setAttribute("y",by);c[3].setAttribute("x",bx+31);c[3].setAttribute("y",by+16);
+      c[3].textContent=zahl(D[cur][b._sp])+(b._sp===1?" °C":" %");
+    });
+    if(cur<0){a.innerHTML='<span class="klein">Mit Maus oder Finger über die Kurve fahren: Hier stehen dann die genauen Werte.'+(sicht<0?" Ein Klick zeigt den Tag groß.":"")+"</span>";return;}
+    var r=D[cur],t=r[0]+T0;
+    a.innerHTML='<span class="z">'+tag(t)+" um "+uhr(t)+' Uhr</span><span><i style="background:var(--temp)"></i>'+zahl(r[1])+' °C</span><span><i style="background:var(--feu)"></i>'+zahl(r[2])+' %</span><span class="klein rw">Berechnet: Wasser in der Luft '+zahl(r[4])+" g/m³ · Taupunkt "+zahl(r[3])+" °C</span>"+(sicht<0?'<button class="kn" id="auf">Diesen Tag ansehen</button>':"");
+    if(el("auf"))el("auf").onclick=function(){zeige(tagVon(t),cur);};
+  }
+  function zeichne(){
+    el("wahl").value=sicht;if(!el("verlauf").open)return;
+    kurve("kt",1,"#eb6834",X.skT);kurve("kh",2,"#2a78d6",X.skH);
+    el("ganz").hidden=sicht<0;el("zur").hidden=!her;
+    el("vor").disabled=sicht===0;el("nach").disabled=sicht===TAGE.length-1;
+    jedes("#tage tr[data-i]",function(e){e.className=+e.dataset.i===sicht?"an":"";});
+    zeigeKreuz();
+  }
+  function zeige(i,c,hin){
+    if(hin)el("verlauf").open=true;
+    sicht=Math.max(-1,Math.min(TAGE.length-1,i));
+    if(c!=null)cur=c;else{var f=bereich();if(cur>=0&&(D[cur][0]+T0<f[0]||D[cur][0]+T0>f[1]))cur=-1;}
+    zeichne();
+    if(hin)el("verlauf").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});
+  }
+  function merke(e){her=e;el("zur").textContent=e.closest("details")?"Zurück zur Liste":"Zurück zur Übersicht";}
+  ["kt","kh"].forEach(function(id){
+    var b=el(id);
+    function setze(e){var r=b.getBoundingClientRect(),f=bereich(),ts=f[0]+((e.clientX-r.left)/r.width*b._b-LI)/(b._b-LI-RE)*(f[1]-f[0]);ts=Math.max(f[0],Math.min(f[1],ts));cur=nah(ts);zeigeKreuz();return ts;}
+    b.addEventListener("pointermove",setze);b.addEventListener("pointerdown",setze);
+    b.addEventListener("click",function(e){if(e.pointerType==="touch"||sicht>=0)return;var ts=setze(e);zeige(tagVon(ts),cur);});
+    b.addEventListener("keydown",function(e){
+      var s=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0;
+      if(e.key==="Enter"&&cur>=0&&sicht<0){zeige(tagVon(D[cur][0]+T0),cur);return;}
+      if(!s)return;e.preventDefault();var f=bereich();
+      if(cur<0){cur=nah(f[0]);if(D[cur][0]+T0<f[0]&&cur<D.length-1)cur++;}else cur=Math.max(0,Math.min(D.length-1,cur+s*(e.shiftKey?12:1)));
+      var ts=D[cur][0]+T0;if(sicht>=0&&(ts<f[0]||ts>=f[1])){sicht=tagVon(ts);zeichne();}else zeigeKreuz();
+    });
+  });
+  el("wahl").innerHTML='<option value="-1">Gesamter Messzeitraum</option>'+TAGE.map(function(t,i){var n=imTag(t).length;return '<option value="'+i+'">'+t.lang+(n?" · "+n+"-mal ▼":"")+"</option>";}).join("");
+  el("wahl").onchange=function(){her=null;zeige(+this.value);};
+  el("ganz").onclick=function(){her=null;zeige(-1);};
+  el("zur").onclick=function(){var e=her;her=null;zeige(-1);if(e){var d=e.closest("details");if(d)d.open=true;e.scrollIntoView({block:"center"});e.focus({preventScroll:true});}};
+  el("vor").onclick=function(){zeige(sicht<0?TAGE.length-1:sicht-1);};
+  el("nach").onclick=function(){zeige(sicht<0?0:sicht+1);};
+  el("alle").onclick=function(){var a=[].slice.call(document.querySelectorAll("#einzel details")),auf=a.some(function(d){return !d.open;});a.forEach(function(d){d.open=auf;});};
+  document.addEventListener("toggle",function(){el("alle").textContent=[].some.call(document.querySelectorAll("#einzel details"),function(d){return !d.open;})?"Alles aufklappen":"Alles zuklappen";},true);
+  el("verlauf").addEventListener("toggle",function(e){if(e.target===this&&this.open)zeichne();});
+  el("unter").textContent=X.objekt;el("zeitraum").textContent=X.zeitraum;el("dauer").innerHTML="<b>"+sicher(X.dauer[0])+"</b>, "+sicher(X.dauer[1]);
+  if(X.wz)el("wz").style.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="430" height="300"><text x="215" y="150" transform="rotate(-28 215 150)" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="700" fill="#1f5f8b">'+sicher(X.wz)+"</text></svg>")+'")';
+  el("grenzen").innerHTML="<b>Grenzen der Messung:</b> "+sicher(X.grenzen);
+  el("kacheln").innerHTML=X.kacheln.map(function(c){return '<div class="kachel"><div class="n">'+sicher(c.n)+'</div><div class="w">'+sicher(c.w)+"</div>"+c.z.map(function(z){return z.ts?'<button class="link" data-ts="'+z.ts+'">'+sicher(z.t)+"</button>":z.auf?'<button class="link np" data-auf="'+z.auf+'">'+sicher(z.t)+"</button>":'<div class="klein">'+sicher(z.t)+"</div>";}).join("")+"</div>";}).join("");
+  el("satz").innerHTML=X.satz;el("regel").textContent=X.regel;el("grund").textContent=X.grund;el("spanne").textContent=X.spanne;el("ort").textContent=X.ort;
+  el("bem").textContent=X.bemerkung;el("bem").hidden=!X.bemerkung;
+  ["striche","marke","genauwerte","grund"].forEach(function(i){el(i).hidden=!AB.length;});
+  function bild(i){return '<figure><img alt="Standort des Datenloggers" data-foto="'+i+'" src="'+X.fotos[i]+'"><figcaption>'+(X.fotos.length>1?"Foto "+(i+1)+": Standort des Datenloggers":"Foto vom Standort des Datenloggers")+'<span class="np"> (antippen: groß)</span></figcaption></figure>';}
+  if(X.fotos.length)el("fest").insertAdjacentHTML("beforeend",bild(0));
+  el("mehrfotos").innerHTML=X.fotos.slice(1).map(function(u,i){return bild(i+1);}).join("");
+  jedes("[data-foto]",function(e){e.onclick=function(){el("gross").innerHTML='<img alt="Standort des Datenloggers" src="'+e.src+'">';el("gross").showModal();};});
+  el("gross").onclick=function(){el("gross").close();};
+  function wann(g){return "<tr><th></th><th>Einzelner Wert</th>"+(X.mitTag?"<th>Ganzer Tag im Durchschnitt</th>":"")+"</tr>"+g.map(function(z){return "<tr><td>"+sicher(z.n)+'</td><td><button class="link" data-ts="'+z.ts+'"><b>'+zahl(z.w)+z.e+"</b><span>"+tag(z.ts)+" "+uhr(z.ts)+" Uhr</span></button></td>"+(X.mitTag?"<td>"+(z.i<0?"–":'<button class="link" data-tag="'+z.i+'"><b>'+zahl(z.m)+z.e+"</b><span>"+TAGE[z.i].name+"</span></button>")+"</td>":"")+"</tr>";}).join("");}
+  el("wann").innerHTML=wann(X.wann[0]);el("k-wann").textContent=X.kurz.wann;el("k-abf").textContent=X.kurz.abf;
+  el("t-wann").textContent=X.mitTag?"Wärmster, kältester und feuchtester Tag":"Höchste und niedrigste Werte";el("h-wann").hidden=!X.mitTag;
+  el("tage").innerHTML='<thead><tr><th></th><th><div class="std"><span style="left:0">0</span><span class="na" style="left:12.5%">Nacht</span><span class="na uh" style="left:95.8%">Nacht</span><span style="left:25%">6</span><span style="left:50%">12</span><span style="left:75%">18</span><span style="left:100%">24<span class="uh"> Uhr</span></span></div></th><th>Wie oft</th></tr></thead><tbody>'+TAGE.map(function(t,i){
+    var m=imTag(t),p=function(ts){return ts<=t.ta?0:ts>=t.tb?100:stunde(ts)/24*100;};
+    return '<tr data-i="'+i+'"><td><button class="tagkn" data-tag="'+i+'">'+t.name+'</button></td><td class="zb"><div class="zs">'
+      +t.frei.map(function(f){var b=p(f[1])-p(f[0]);return '<div class="frei" style="left:'+p(f[0])+"%;width:"+b+'%">'+(b*(innerWidth<640?2:5)>(innerWidth<640?90:110)?"<span>nicht gemessen</span>":"")+"</div>";}).join("")
+      +m.map(function(a,j){var li=p(a.ts)>84||(m[j+1]&&p(a.ts)>13&&p(m[j+1].ts)-p(a.ts)<13);return '<button class="'+(li?"li":"")+'" style="left:'+p(a.ts)+'%" data-ts="'+a.ts+'" aria-label="Ab '+uhr(a.ts)+' Uhr ansehen"><i></i><b>'+uhr(a.ts)+"</b></button>";}).join("")
+      +"</div></td><td>"+(m.length?"<b>"+m.length+"-mal</b>":"keinmal")+"</td></tr>";
+  }).join("")+"</tbody>";
+  el("liste").innerHTML="<tr><th>Tag</th><th>Beginn</th><th>Temperatur</th><th>Feuchte</th></tr>"+AB.map(function(a){return "<tr><td>"+tag(a.ts)+'</td><td><button class="link" data-ts="'+a.ts+'">'+uhr(a.ts)+"</button></td><td>"+zahl(a.tVor)+" auf "+zahl(a.tNach)+"\u00a0°C</td><td>"+zahl(a.hVor,0)+" auf "+zahl(a.hNach,0)+"\u00a0%</td></tr>";}).join("");
+  function klappe(t,kurz,i,id,auf){return "<details"+(id?' id="'+id+'"':"")+(auf?" open":"")+"><summary><span>"+t+"</span><em>"+sicher(kurz)+"</em></summary><div>"+i+"</div></details>";}
+  function zwei(z){return '<table class="tab">'+z.map(function(r){return "<tr><td><b>"+sicher(r[0])+"</b></td><td>"+sicher(r[1])+"</td></tr>";}).join("")+"</table>";}
+  el("mehr").innerHTML=klappe("Alle Tage mit Werten",TAGE.length+(TAGE.length===1?" Tag":" Tage"),'<table class="tab"><tr><th>Tag</th><th class="r">Temp. tiefster</th><th class="r">höchster</th><th class="r">Mittel °C</th><th class="r">Feuchte tiefster</th><th class="r">höchster</th><th class="r">Mittel %</th></tr>'+TAGE.map(function(t,i){return '<tr><td><button class="link" data-tag="'+i+'">'+t.name+"</button>"+(t.zusatz?'<span class="klein">'+t.zusatz+"</span>":"")+"</td>"+t.w.map(function(v){return '<td class="r">'+zahl(v)+"</td>";}).join("")+"</tr>";}).join("")+"</table>")
+    +klappe("Feuchte: Dauer, Tag und Nacht",X.kurz.feu,'<h3>Wie lange welche Feuchte</h3><div class="bal">'+X.klassen.map(function(c){return "<span>"+sicher(c[0])+'</span><i style="width:'+c[1]+'%"></i><span>'+sicher(c[2])+"</span>";}).join("")+"</div>"+(X.genau60?'<p class="klein" style="margin-top:10px">Genau 60,0 % zählt hier zu „60 bis unter 70 %“, oben bei „über 60 %“ nicht. Deshalb weichen die Zahlen leicht ab.</p>':"")+"<h3>Tag, Nacht und Anstiege</h3>"+X.nacht)
+    +klappe("Wasser in der Luft und Taupunkt","berechnet, nicht gemessen",'<p>Das Gerät misst nur Temperatur und relative Feuchte. Wasser in der Luft und Taupunkt sind daraus <b>berechnet</b> (Magnus-Formel).</p><label class="schalter np"><input type="checkbox" id="rech"> Auch oben beim Ablesen der Kurve anzeigen</label><table class="tab wann">'+wann(X.wann[1])+"</table>","d-rech");
+  el("oben").innerHTML=klappe("Auftrag, Gerät und Messung",X.kurz.auf,zwei(X.angaben),"d-auftrag",true)+klappe("Wie genau misst das Gerät?",X.kurz.genau,zwei(X.genau)+(X.genauQ?'<p class="klein" style="margin-top:10px">'+sicher(X.genauQ)+"</p>":""),"d-genau");
+  el("rech").onchange=function(){document.body.classList.toggle("ohne",!this.checked);};
+  document.addEventListener("click",function(e){
+    var a=e.target.closest("[data-ts]"),b=e.target.closest("[data-tag]"),c=e.target.closest("[data-auf]");
+    if(a){merke(a);zeige(tagVon(+a.dataset.ts),nah(+a.dataset.ts),true);}else if(b){merke(b);zeige(+b.dataset.tag,null,true);}else if(c){var d=el(c.dataset.auf);d.open=true;d.scrollIntoView({block:"start"});}
+  });
+  jedes("#oben>details,#einzel>details,#mehr>details",function(d){var b=document.createElement("button");b.className="kn zu np";b.textContent="Zuklappen ▴";b.onclick=function(){d.open=false;d.firstChild.scrollIntoView({block:"center"});d.firstChild.focus({preventScroll:true});};d.lastChild.appendChild(b);});
+  var vorher=null,breite=innerWidth;
+  addEventListener("beforeprint",function(){vorher=[sicht,el("d-auftrag").open];el("d-auftrag").open=true;sicht=-1;zeichne();});
+  addEventListener("afterprint",function(){if(!vorher)return;sicht=vorher[0];el("d-auftrag").open=vorher[1];vorher=null;zeichne();});
+  addEventListener("resize",function(){if(innerWidth!==breite){breite=innerWidth;zeichne();}});
+  zeichne();
+}
+/* F152: die Kundendatei als ganze HTML-Seite (Klartext – wird nie gespeichert, nur verschlüsselt). Ohne „Drucken erlauben“ bleibt beim Drucken nur der Hinweis #druckaus übrig. */
 function _fsLzKundeInnen(bericht,D,firma,fotos,task){
-  const A=D.aus,lg=bericht.logger||{},k=bericht.kopf||{},H=_fsLzHtml,o=[],SEITEN=4,kz=_fsLzKopfZeilenNeu(bericht,task); /* F123: task – für den Verweis aufs Aufstellprotokoll */
-  const f=firma||{};
-  const kopf=s=>'<div class="pkopf"><h3>Langzeitmessung Raumklima</h3><span class="klein">Seite '+s+' von '+SEITEN+'</span></div>';
-  const erkl=txt=>'<div class="erkl"><b>So lesen Sie das:</b> '+H(txt)+'</div>';
-  const zwei=zeilen=>'<table class="tab zwei">'+zeilen.map(z=>'<tr><td>'+H(z[0])+'</td><td>'+H(z[1])+'</td></tr>').join('')+'</table>';
-  const kurve=(b,titel,ta,tb)=>b?'<div class="chart-titel">'+H(titel)+'</div><div class="chart"'+(ta!==undefined?' data-ta="'+ta+'" data-tb="'+tb+'"':'')+'>'+_fsLzSvg(b)+'</div>':'';
-  const legende='<div class="legende"><span><i style="background:'+FS_LZ_FARBE.temp+'"></i>Lufttemperatur</span><span><i style="background:'+FS_LZ_FARBE.tau+'"></i>Taupunkt (berechnet)</span></div>';
-  const bG=_fsLzBildGesamt(A,'temp'),randB=Math.max(A.ende,A.start+Math.max(A.takt,Math.round((A.ende-A.start)*0.002)));
-  o.push('<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Langzeitmessung Raumklima</title><style>'+FS_LZ_KUNDE_CSS+'</style></head><body><div class="wrap">');
-  o.push('<div class="kundenkopf">'+((f.zeile1||f.zeile2||f.zeile3)?'<div class="briefkopf"><b>'+H(f.zeile1||'')+'</b>'+H([f.zeile2,f.zeile3].filter(Boolean).join(' · '))+'</div>':'')+'<h1>Langzeitmessung Raumklima</h1>'
-    +'<p>Hier sehen Sie alle Messwerte der Langzeitmessung. Fahren Sie mit der Maus über die Kurven, dann erscheinen die genauen Werte. In der <a href="#tagansicht">Tagesansicht</a> können Sie jeden Messtag einzeln ansehen. Die Datei funktioniert ohne Internet und lässt sich ausdrucken.</p></div>');
-  /* Seite 1 */
-  o.push('<div class="papier">'+kopf(1)+zwei([['Auftrag',k.auftrag||'–'],['Auftraggeber',k.auftraggeber||'–'],['Objekt',_fsLzObjektMitHaus(k,'')||'–']].concat(kz.wohnung,[['Messort',k.messort||'–']],kz.verweis)));
-  o.push('<h4>Messung</h4>'+zwei(_fsLzMessungZeilen(bericht,D)));
-  o.push('<h4>Ergebnis</h4><table class="tab"><tr><th>Größe</th><th>Niedrigster Wert</th><th>Höchster Wert</th><th>Mittelwert</th></tr>'
-    +_fsLzErgebnisZeilen(A).map(x=>'<tr><td><span class="pkt" style="background:'+x.farbe+'"></span>'+H(x.name)+(x.berechnet?' <span class="klein">(berechnet)</span>':'')+'</td><td>'+H(x.min)+' <span class="klein">'+H(x.minZeit)+'</span></td><td>'+H(x.max)+' <span class="klein">'+H(x.maxZeit)+'</span></td><td>'+H(x.mittel)+'</td></tr>').join('')+'</table>');
-  o.push(erkl(FS_LZ_ERKL.groessen));
-  o.push('<h4>Verlauf über die ganze Messung</h4>'+legende+kurve(bG,'Lufttemperatur und Taupunkt in °C',A.start,randB)+kurve(_fsLzBildGesamt(A,'feuchte'),'Relative Luftfeuchte in %',A.start,randB)+erkl(FS_LZ_ERKL.kurven(A.takt))+'</div>');
-  /* Seite 2 */
-  const v=A.tagesverlauf,gz=(name,g)=>'<tr><td>'+H(name)+'</td>'+(g?'<td>'+H(_fsLzK(g.t))+' °C</td><td>'+H(_fsLzK(g.h))+' %</td><td>'+H(_fsLzK(g.a))+' g/m³</td>':'<td>–</td><td>–</td><td>–</td>')+'</tr>';
-  o.push('<div class="papier">'+kopf(2)+'<h4>Tagesverlauf</h4>'+kurve(_fsLzBildTagesverlauf(A),'Relative Luftfeuchte im Mittel je Uhrzeit, in %')+'<p class="satz">'+H(_fsLzTagesverlaufSatz(A))+'</p>'
-    +'<table class="tab"><tr><th></th><th>Lufttemperatur</th><th>Relative Feuchte</th><th>Absolute Feuchte</th></tr>'+gz('Nachts (22 bis 6 Uhr)',v.nacht)+gz('Tagsüber (6 bis 22 Uhr)',v.tag)+'</table>'+erkl(FS_LZ_ERKL.saeulen));
-  o.push('<h4>Feuchte-Anstiege</h4><p class="satz">'+H(_fsLzAnstiegSatz(A))+'</p>'+kurve(_fsLzBildAnstiege(A),'Anzahl der Anstiege je Uhrzeit')+'<div class="chart-titel">Die 5 stärksten Anstiege</div>'
-    +'<table class="tab"><tr><th>Zeitpunkt</th><th>Feuchte vorher</th><th>Feuchte danach</th><th>Wieder unten nach</th></tr>'
-    +(A.anstiege.top.length?A.anstiege.top.map(a=>'<tr><td>'+H(_fsLzTagName(a.ts)+' '+_fsLzUhr(a.ts))+'</td><td>'+H(_fsLzK(a.vor))+' %</td><td>'+H(_fsLzK(a.nach))+' %</td><td>'+H(_fsLzZurueckText(a))+'</td></tr>').join(''):'<tr><td colspan="4">keine</td></tr>')+'</table>'+erkl(FS_LZ_ERKL.anstiege(A.takt)));
-  const mx=Math.max.apply(null,A.klassen.map(x=>x.sek))||1;
-  o.push('<h4>Wie lange welche Feuchte</h4><div class="klassen">'+A.klassen.map(x=>'<div>'+H(x.name)+'</div><div class="kl-balken"><span style="width:'+Math.max(0.6,x.sek/mx*100).toFixed(1)+'%"></span></div><div class="kl-wert">'+H(_fsLzStunden(x.sek))+' <span class="klein">('+H(_fsLzK(x.anteil,0))+' %)</span></div>').join('')+'</div>'
-    +'<p class="satz">'+H(_fsLzAb80Satz(A))+'</p>'+erkl(FS_LZ_ERKL.balken)+'<div class="pfuss">'+H(FS_LZ_ERKL.fuss(lg.datei))+'</div></div>');
-  /* Seite 3: jeder Tag ist fertig gezeichnet, gezeigt wird immer einer */
-  o.push('<div class="papier">'+kopf(3)+'<h4 id="tagansicht">Tagesansicht: <span id="tagname"></span></h4>'
-    +'<div class="tagnav no-print"><button class="knopf" data-schritt="-1">‹ Vortag</button><button class="knopf" data-schritt="1">Folgetag ›</button><span class="klein">oder einen Tag anklicken:</span></div>'
-    +'<div class="chips no-print">'+A.tage.map(d=>'<button class="chip">'+H(d.name)+'</button>').join('')+'</div>'+legende);
-  A.tage.forEach(d=>{o.push('<div class="tag" hidden>'+kurve(_fsLzBildTag(A,d,'temp'),'Lufttemperatur und Taupunkt in °C',d.ta,d.tb)+kurve(_fsLzBildTag(A,d,'feuchte'),'Relative Luftfeuchte in %',d.ta,d.tb)+'<p class="satz">'+H(_fsLzTagSatz(d))+'</p></div>');});
-  o.push(erkl(FS_LZ_ERKL.tag+' Mit den Knöpfen oben können Sie jeden Messtag einzeln ansehen.')+'</div>');
-  /* Seite 4 */
-  o.push('<div class="papier">'+kopf(4)+'<h4>Tagesübersicht</h4><p class="klein no-print">Tipp: Eine Zeile anklicken – der Tag erscheint in der Tagesansicht (Seite 3).</p>'
-    +'<table class="tab tage"><tr><th>Tag</th><th>Temp. min °C</th><th>Temp. max °C</th><th>Temp. Mittel °C</th><th>Feuchte min %</th><th>Feuchte max %</th><th>Feuchte Mittel %</th><th>Abs. Feuchte Mittel g/m³</th></tr>'
-    +A.tage.map(d=>'<tr class="tagzeile"><td>'+H(_fsLzTagZeile(d))+'</td>'+[d.tMin,d.tMax,d.tMittel,d.hMin,d.hMax,d.hMittel,d.aMittel].map(x=>'<td>'+H(_fsLzK(x))+'</td>').join('')+'</tr>').join('')+'</table>');
-  const bilder=(Array.isArray(fotos)?fotos:[]).filter(x=>x&&typeof x.dataUrl==='string'&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(x.dataUrl));
-  if(bilder.length)o.push('<h4>Foto vom Standort</h4>'+bilder.map(x=>'<img class="foto" alt="Foto vom Standort" src="'+x.dataUrl+'">').join(''));
-  o.push('<h4>Feststellungen</h4><div class="text">'+H(String(bericht.bemerkung||'').trim()||'–')+'</div></div>');
-  o.push('</div><div class="tip" id="tip"></div>');
-  /* Das kleine Programm der Seite: Tag wählen, Werte unter der Maus. Die Maße 700 / 40 / 78 sind die der Kurven (_fsLzKurveBild). */
-  const T0=A.zeilen[0][0];
-  o.push('<script>(function(){'
-    +'var D='+JSON.stringify(A.zeilen.map(r=>[r[0]-T0,r[1],r[2],r[3]]))+',T0='+T0+',TAGE='+JSON.stringify(A.tage.map(d=>d.name+d.jahr))+',nr='+A.startTag+';'
-    +_fsLzLetzterSonntag.toString()+_fsLzVersatz.toString()
-    +'function z2(n){return ("0"+n).slice(-2);}'
-    +'function zeit(ts){var d=new Date((ts+_fsLzVersatz(ts))*1000);return ["So","Mo","Di","Mi","Do","Fr","Sa"][d.getUTCDay()]+" "+z2(d.getUTCDate())+"."+z2(d.getUTCMonth()+1)+"."+d.getUTCFullYear()+", "+z2(d.getUTCHours())+":"+z2(d.getUTCMinutes())+" Uhr";}'
-    +'function k(x){return (x===null||x===undefined)?"–":x.toFixed(1).replace(".",",").replace("-","−");}'
-    +'function alle(s){return Array.prototype.slice.call(document.querySelectorAll(s));}'
-    +'var tip=document.getElementById("tip");'
-    +'function zeige(i){nr=Math.max(0,Math.min(TAGE.length-1,i));alle(".tag").forEach(function(e,j){e.hidden=(j!==nr);});alle(".chip").forEach(function(e,j){e.className="chip"+(j===nr?" aktiv":"");});alle(".tagzeile").forEach(function(e,j){e.className="tagzeile"+(j===nr?" aktiv":"");});document.getElementById("tagname").textContent=TAGE[nr];}'
-    +'alle(".chip").forEach(function(e,j){e.onclick=function(){zeige(j);};});'
-    +'alle("[data-schritt]").forEach(function(e){e.onclick=function(){zeige(nr+Number(e.getAttribute("data-schritt")));};});'
-    +'alle(".tagzeile").forEach(function(e,j){e.onclick=function(){zeige(j);var a=document.getElementById("tagansicht");if(a&&a.scrollIntoView)a.scrollIntoView({behavior:"smooth",block:"start"});};});'
-    +'function nah(ts){var lo=0,hi=D.length-1;while(hi-lo>1){var m=(lo+hi)>>1;if(D[m][0]+T0<ts)lo=m;else hi=m;}return (Math.abs(D[lo][0]+T0-ts)<=Math.abs(D[hi][0]+T0-ts))?D[lo]:D[hi];}'
-    +'alle("[data-ta]").forEach(function(box){var ta=Number(box.getAttribute("data-ta")),tb=Number(box.getAttribute("data-tb"));'
-    +'box.onmousemove=function(ev){var s=box.querySelector("svg");if(!s)return;var r=s.getBoundingClientRect(),ts=ta+((ev.clientX-r.left)/r.width*700-40)/(700-40-78)*(tb-ta);if(ts<ta||ts>tb){tip.style.display="none";return;}'
-    +'var z=nah(ts);tip.innerHTML="<b>"+zeit(z[0]+T0)+"</b><br>Lufttemperatur "+k(z[1])+" °C<br>Rel. Feuchte "+k(z[2])+" %<br>Taupunkt "+k(z[3])+" °C";tip.style.display="block";var tw=tip.offsetWidth;tip.style.left=(ev.clientX+16+tw>window.innerWidth?ev.clientX-tw-16:ev.clientX+16)+"px";tip.style.top=(ev.clientY-20)+"px";};'
-    +'box.onmouseleave=function(){tip.style.display="none";};});'
-    +'zeige(nr);})();<'+'/script></body></html>');
-  return o.join('\n');
+  const H=_fsLzHtml,X=_fsLzKundeDaten(bericht,D,firma,fotos,task),druck=bericht.kundeDrucken===true,fz=X.firma;
+  const kv=(id,was)=>'<div class="kurve" id="'+id+'" tabindex="0" role="img" aria-label="Kurve der '+was+'. Mit den Pfeiltasten lassen sich die Werte ablesen."></div>';
+  return ['<!DOCTYPE html>','<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">','<title>Langzeitmessung Raumklima</title>','<style>',FS_LZ_KUNDE_CSS,'</style></head><body class="ohne'+(druck?'':' dsperre')+'"><main class="blatt">',
+    '<div class="brief">'+(fz.length?'<b>'+H(fz[0])+'</b><span>'+H(fz.slice(1).join(' · '))+'</span>':'')+'</div>',
+    '<h1>Langzeitmessung Raumklima</h1>','<p class="unter" id="unter"></p>','<p class="klein" id="zeitraum"></p>','<div id="oben"></div>',
+    '<h2>Übersicht</h2>','<p id="dauer" style="margin:0 0 10px"></p>','<div class="kacheln" id="kacheln"></div>','<p class="klein" style="margin-top:8px" id="grenzen"></p>',
+    '<h2>Messort und Bemerkungen</h2>','<div class="fest" id="fest"><div><p><b>Messort:</b> <span id="ort"></span></p><p id="bem" style="white-space:pre-wrap"></p><p class="klein">Diese Datei enthält nur Messwerte und daraus berechnete Werte, keine Bewertung.</p></div></div><div class="mehrfotos" id="mehrfotos"></div>',
+    '<details id="verlauf" class="gross" open><summary><span>Verlauf</span><em>Temperatur- und Feuchtekurve</em></summary><div>',
+    '<div class="leiste np"><button class="kn" id="vor" aria-label="Vortag">‹<span class="uh"> Vortag</span></button><select id="wahl" aria-label="Tag wählen"></select><button class="kn" id="nach" aria-label="Folgetag"><span class="uh">Folgetag </span>›</button><button class="kn" id="ganz" hidden>Gesamter Messzeitraum</button><button class="kn" id="zur" hidden>Zurück zur Liste</button></div>',
+    '<div class="ablesen np" id="ablesen"></div>','<p class="ct">Lufttemperatur <span>in °C</span></p>'+kv('kt','Lufttemperatur'),'<p class="ct">Relative Luftfeuchte <span>in %</span></p>'+kv('kh','relativen Luftfeuchte'),
+    '<p class="klein" id="marke">▼ = Luft wurde schnell kälter und trockener</p>','</div></details>',
+    '<h2 id="einz">Einzelheiten</h2>','<div class="np" style="text-align:right"><button class="link" id="alle" style="display:inline-block">Alles aufklappen</button></div>',
+    '<div id="einzel"><details id="d-abf"><summary><span>Wann wurde die Luft schnell kälter und trockener?</span><em id="k-abf"></em></summary><div>',
+    '<p id="striche">Jeder <span class="mk">blaue Strich</span> zeigt eine Uhrzeit, ab der die Luft im Raum innerhalb von <span id="spanne"></span> kälter und trockener wurde.</p><p id="satz"></p><table class="tage" id="tage"></table><p style="margin-top:12px" id="grund"></p>',
+    '<details id="genauwerte"><summary><span>Genaue Werte: von wie viel auf wie viel</span></summary><div><table class="tab" id="liste"></table></div></details>','<details><summary><span>So wurde gezählt</span></summary><div><p id="regel" style="margin:0"></p></div></details></div></details>',
+    '<details id="d-wann"><summary><span id="t-wann"></span><em id="k-wann"></em></summary><div>','<table class="tab wann" id="wann"></table><p class="klein" id="h-wann" style="margin-top:8px">Links steht der höchste oder tiefste einzelne Messwert, rechts der Tag mit dem höchsten oder tiefsten Durchschnitt. Das können verschiedene Tage sein. Beim Durchschnitt zählen nur volle Messtage.</p></div></details>',
+    '<div id="mehr"></div></div>','<div id="wz" aria-hidden="true"></div></main>',
+    '<div id="druckaus">'+(druck?'':'<p><b>Drucken ist für diese Datei nicht freigegeben.</b></p>'+(fz.length?'<p>Bei Fragen wenden Sie sich bitte an:<br>'+fz.map(H).join('<br>')+'</p>':''))+'</div>','<dialog id="gross"></dialog>',
+    '<script>(function(){',_fsLzLetzterSonntag.toString(),_fsLzVersatz.toString(),'('+_fsLzKundeSkript.toString()+')('+JSON.stringify(X).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')+');','})();<'+'/script></body></html>'].join('\n');
 }
 /* Die Hülle: Schloss, Kennwortfeld, „Kennwort beim Tippen zeigen“, „Öffnen“. pack = {salz, iv, daten}. */
 function _fsLzKundeHuelle(pack){
