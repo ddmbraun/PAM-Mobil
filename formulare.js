@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F155';
+const PAM_FORMULARE_VERSION='F157';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -7346,6 +7346,7 @@ function _fsBgEinzeichnenZeigen(b,r,fertig,opt){ /* F82: opt.stelle = diesen Man
   cv.addEventListener('pointermove',e=>{
     if(e.pointerType==='touch'&&zeiger.has(e.pointerId))zeiger.set(e.pointerId,[e.clientX,e.clientY]); /* F66 */
     if(pinch){e.preventDefault();pinchMove();return;}
+    if(typeof _fsDaZeiger==='function')_fsDaZeiger(cv,(modus==='umriss'&&!ziehU&&!neuU&&!eckeNeuU&&e.pointerType==='mouse')?sk:null,pos(e),W,H); /* F157: über einer Kante und ihrem Maß-Schild die Hand – dort öffnet ein Klick die Maß-Eingabe */
     if(modus==='umriss'){ /* F62 */
       if(ziehU&&e.pointerId===ziehU.id){e.preventDefault();const p=pos(e),u=_fsUmLesen(sk);if(u&&_fsUmEckeSetzen(u,ziehU.i,p,W,H)){ziehU.bewegt=true;neu();}return;}
       if(neuU&&e.pointerId===neuU.id){e.preventDefault();mausU=pos(e);neu();return;}
@@ -8716,7 +8717,9 @@ const FS_WP_SEKTIONEN_STEIL=[
   {titel:'4. Aufbauten / Sicherheitsausstattung',items:[
     'Trittrost und Dachausstieg',
     'Schneefang',
-    'Sicherheitsdachhaken'
+    'Sicherheitsdachhaken',
+    'Dachleiter / Leiterhaken', /* F157: zwei Prüfpunkte mehr – sie stehen nur in neu angelegten Protokollen */
+    'Seilsicherung / Anschlagpunkte (nur Sichtprüfung)'
   ]},
   {titel:'5. Von innen (Dachboden)',items:[
     'Unterdach / Lattung (Unterspannbahn, Durchhang, Feuchtespuren am Holz)',
@@ -8789,6 +8792,7 @@ function _fsWpNeuerBericht(t,wahl){
   };
   if(wahl.art==='pv'&&typeof _fsPvEinrichten==='function')_fsPvEinrichten(b,t); /* F75: PV-Protokoll – eigene Listen, eigener Kopf, Vorbelegung aus dem letzten PV-Protokoll der Karte */
   if(typeof _fsDkEinrichten==='function')_fsDkEinrichten(b,t,wahl); /* F155: neuer Kopf – nur das neu angelegte Dachprotokoll, nicht das PV-Protokoll */
+  if(typeof _fsDaEinrichten==='function')_fsDaEinrichten(b); /* F157: neue Felder im Dachaufbau; „Anwesend im PDF“ so, wie es sich das Gerät gemerkt hat */
   b.titel=_fsWpTitelText(b);
   return b;
 }
@@ -8810,6 +8814,7 @@ function _fsWpVervollstaendigen(b){
   if(!Array.isArray(b.planFotoRefs))b.planFotoRefs=[]; /* F85: „🗺 Plan (Foto)“ */
   if(typeof _fsFpAufraeumen==='function')_fsFpAufraeumen(b); /* F85: Foto-Pins */
   if(typeof _fsDkVervollstaendigen==='function')_fsDkVervollstaendigen(b); /* F155: neuer Kopf */
+  if(typeof _fsDaVervollstaendigen==='function')_fsDaVervollstaendigen(b); /* F157: neue Felder im Dachaufbau – und das Foto der Dacheindeckung verliert seinen PDF-Haken */
   if(!b.id)b.id='wp_'+Date.now();
   return b;
 }
@@ -10951,7 +10956,7 @@ function _fsOtBgMessWache(b,n,x,inp,neu){
 function _fsOtSprungKnopf(txt,attr,titel,farbe,fn){
   const k=document.createElement('button');k.type='button';k.textContent=txt;if(attr)k.setAttribute(attr,'1');if(titel)k.title=titel;
   k.style.cssText='padding:6px 11px;min-height:34px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1.5px solid '+(farbe||FS_WP_FARBE)+';background:var(--bg3);color:var(--text);font-weight:600;';
-  k.onclick=fn;return k;
+  k.onclick=fn;if(typeof _fsOtSprungUm==='function')_fsOtSprungUm(k);return k; /* F156: nach dem Sprung derselbe Platz – am PC Rahmen, „🪟“ und eigenes Fenster */
 }
 // Protokolle einer Art (pv | anschlag) an der Karte, die zu keinem vorhandenen Dachprotokoll gehören und von keinem Dachprotokoll gemeint sind
 function _fsOtFreieProtokolle(t,art){
@@ -12113,6 +12118,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   const fotoOffen=new WeakSet(); /* F72: Punkte, an denen „+ Foto“ angetippt wurde (nur solange das Formular offen ist; mit Fotos bleibt die Leiste ohnehin auf) */
   /* F73: Zuklapp-Leiste – Vorbild Vorabbesichtigung (Frank 15.10.2026: „die Felder alle zuklappen, auswählen wie bei Vorab“). Nur im offenen Formular, nichts davon wird gespeichert. */
   let wpFilter='alle';const wpZu=new Set();let wpKopfZu=false;
+  if(typeof _fsDaStartetZu==='function'&&_fsDaStartetZu(bericht))wpKopfZu=true; /* F157: mit dem neuen Kopf startet der Dachaufbau zugeklappt */
   const _passt=it=>wpFilter==='offen'?!(it.status&&it.status!=='offen'):wpFilter==='maengel'?(it.status==='mangel'||it.status==='repariert'||it.status==='np'):wpFilter==='fotos'?(Array.isArray(it.fotoRefs)&&it.fotoRefs.length>0):true;
   const _wpLeisteNeu=()=>{const sc=body.scrollTop;_wpMobRender();body.scrollTop=sc;};
   /* F81: Mängel-Nummern M1, M2 … an den Punkten nachführen (nach jedem Status-Wechsel), ohne die Seite neu zu zeichnen */
@@ -12193,11 +12199,13 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       const b=document.createElement('button');b.type='button';b.setAttribute('data-wp-pv-neu','1');b.textContent='☀ PV-Anlage auf dem Dach – PV-Protokoll anlegen';b.style.cssText=stil;
       b.onclick=()=>{
         const neu=_fsWpNeuerBericht(t,{dachart:_dachart(),wpArt:_art(),art:'pv'});neu.vonWpId=String(bericht.id||'');bericht.pvId=String(neu.id||'');
+        if(typeof _fsDaPvGesetzt==='function')_fsDaPvGesetzt(bericht); /* F157: die Zeile „PV- / Solaranlage“ steht damit auf „vorhanden“ */
         t.pruefberichte.push(neu);scheduleSave();ov.remove();_openWartungsprotokollMobil(t.pruefberichte.length-1);
       };
+      if(typeof _fsOtSprungUm==='function')_fsOtSprungUm(b); /* F156: das neue PV-Protokoll steht am selben Platz wie das Dachprotokoll */
       const h=document.createElement('span');h.style.cssText='font-size:var(--fs11,11px);color:var(--text2);';h.textContent='eigenes Formular, eigenes PDF – hier erscheint danach nur die Verknüpfung';
       w.append(b,h);
-      if(typeof _fsOtVerbindenKnoepfe==='function')_fsOtVerbindenKnoepfe(bericht,t,'pv',stil,_wpLeisteNeu).forEach(k=>w.appendChild(k)); /* F90 B: vorhandenes PV-Protokoll ohne Dachprotokoll verbinden */
+      /* F156: „🔗 mit PV-Protokoll vom … verbinden“ steht oben in der Termin-Zeile (_wpSprung) – auch bei zugeklapptem Dachaufbau zu sehen */
     }
     return w;
   };
@@ -12208,12 +12216,15 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     if(_istPv()){
       const idx=bericht.vonWpId?L.findIndex(x=>x&&x.id===bericht.vonWpId&&x.vorlage==='wartungsprotokoll'&&!x.art):-1;
       if(idx>=0)out.push(_fsOtSprungKnopf('🏠 Zurück zum Dachprotokoll','data-pv-vonwp-oeffnen','Dachprotokoll vom '+(L[idx].datum||'–')+' öffnen',FS_WP_FARBE,()=>{ov.remove();_openWartungsprotokollMobil(idx);}));
+      if(idx<0&&typeof _fsOtDachVerbindenOben==='function')_fsOtDachVerbindenOben(bericht,t,_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ohne Dachprotokoll angelegt – „🔗 mit Dachprotokoll vom … verbinden“ */
       return out;
     }
     const iP=bericht.pvId?L.findIndex(x=>x&&x.id===bericht.pvId&&x.art==='pv'):-1;
     if(iP>=0){const pvB=L[iP];const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pvB).length:0;out.push(_fsOtSprungKnopf('☀ PV-Protokoll','data-wp-pv-oeffnen','PV-Protokoll vom '+(pvB.datum||'–')+' · '+mz+' '+(mz===1?'Mangel':'Mängel')+' – öffnen','#b45309',()=>{ov.remove();_openWartungsprotokollMobil(iP);}));}
+    if(iP<0&&typeof _fsOtVerbindenOben==='function')_fsOtVerbindenOben(bericht,t,'pv',_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ein PV-Protokoll ohne Dachprotokoll liegt an der Karte – verbinden steht oben */
     const iA=bericht.anschlagId?L.findIndex(x=>x&&x.id===bericht.anschlagId&&x.art==='anschlag'):-1;
     if(iA>=0){const an=L[iA];let tot=0,frei=0;(an.punkte||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')frei++;});out.push(_fsOtSprungKnopf('🪝 Prüfprotokoll','data-wp-anschlag-oeffnen','Prüfprotokoll Anschlageinrichtung vom '+(an.datum||'–')+' · '+frei+' von '+tot+' freigegeben – öffnen',(typeof FS_AN_FARBE!=='undefined')?FS_AN_FARBE:'#1f4e79',()=>{if(typeof _openAnschlagProtokoll==='function'){ov.remove();_openAnschlagProtokoll(iA);}}));}
+    if(iA<0&&typeof _fsOtVerbindenOben==='function')_fsOtVerbindenOben(bericht,t,'anschlag',_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ebenso ein Prüfprotokoll ohne Dachprotokoll */
     return out;
   };
   /* F74: unter „Prüfprotokoll Anschlageinrichtung“ – entweder „🪝 selbst prüfen“ (legt das eigene Prüfprotokoll an und öffnet es) oder die Verknüpfungszeile zum vorhandenen */
@@ -12229,9 +12240,10 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     }else{
       const b=document.createElement('button');b.type='button';b.setAttribute('data-wp-anschlag-neu','1');b.textContent='🪝 selbst prüfen – Prüfprotokoll anlegen';b.style.cssText=stil;
       b.onclick=()=>{if(typeof _openAnschlagProtokoll!=='function')return;ov.remove();_openAnschlagProtokoll(undefined,bericht);};
+      if(typeof _fsOtSprungUm==='function')_fsOtSprungUm(b); /* F156: das neue Prüfprotokoll bleibt am selben Platz, auch im eigenen Fenster */
       const h=document.createElement('span');h.style.cssText='font-size:var(--fs11,11px);color:var(--text2);';h.textContent='eigenes Formular, eigenes PDF – hier erscheint danach nur die Verknüpfung';
       w.append(b,h);
-      if(typeof _fsOtVerbindenKnoepfe==='function')_fsOtVerbindenKnoepfe(bericht,t,'anschlag',stil,_wpLeisteNeu).forEach(k=>w.appendChild(k)); /* F90 B: vorhandenes Prüfprotokoll ohne Dachprotokoll verbinden */
+      /* F156: „🔗 mit Prüfprotokoll vom … verbinden“ ist nach oben in die Termin-Zeile gezogen (_wpSprung) */
     }
     return w;
   };
@@ -12301,6 +12313,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     kopfHdr.style.cssText='padding:10px 14px 6px;font-size:var(--fs11,11px);font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;';
     kopfHdr.textContent=(wpKopfZu?'▸ ':'▾ ')+(_istPv()?'Vor Ort & Anlage':'Auftragsdaten & Dachaufbau'); /* F73: antippen klappt den Kopf zu/auf · F75: PV */
     if(typeof _fsDkIst==='function'&&_fsDkIst(bericht))kopfHdr.textContent=(wpKopfZu?'▸ ':'▾ ')+'Dachaufbau'; /* F155: die Auftragsdaten stehen dann oben in den Kästen */
+    if(typeof _fsDaKopfzeile==='function')_fsDaKopfzeile(kopfHdr,bericht,t,wpKopfZu); /* F157: zugeklappt zeigt die Kopfzeile in Kurzform, was eingetragen ist */
     kopfHdr.style.cursor='pointer';kopfHdr.setAttribute('data-wp-kopf','1');kopfHdr.setAttribute('data-wp-zu',wpKopfZu?'1':'0');
     kopfHdr.onclick=()=>{wpKopfZu=!wpKopfZu;_wpLeisteNeu();};
     kopfSek.appendChild(kopfHdr);
@@ -12480,16 +12493,20 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     if(typeof _fsDkIst==='function'&&_fsDkIst(bericht))Array.from(kopfSek.children).slice(_dkAb).forEach(x=>x.remove()); /* F155: neuer Kopf – diese vier Zeilen stehen oben in den Kästen */
     const hoeheRow=_mf('Attika-Höhe (cm)','attikaHoehe','z. B. 25');hoeheRow.setAttribute('data-wp-attika-hoehe','1'); /* F72: Höhe von Hand (Frank: „die ist ja nicht 40 cm hoch“) – nur sichtbar, wenn „Attika“ gewählt ist */
     hoeheRow.style.display=(Array.isArray(bericht.kopf.dachrand)&&bericht.kopf.dachrand.includes('Attika'))?'flex':'none';
+    const _da=(typeof _fsDaFormular==='function')?_fsDaFormular({bericht:bericht,t:t,farbe:FS_WP_FARBE}):null; /* F157: die neuen Zeilen im Dachaufbau (Bausteine aus dem Block F157) */
     if(_dachart()==='steil')kopfSek.append( /* F70: Dachaufbau Steildach nach Franks „Checkliste Steildach“ */
       _mcg('Dacheindeckung','eindeckung',['Beton','Tonziegel','Biberschwanz','Schiefer','Wellplatten','Bitumenwellplatte']),
+      ...(_da?_da.eindeckung:[]), /* F157: Hersteller / Typ und 📷 Foto (das Foto kommt nie ins PDF) */
       _mcg('Firstausbildung','firstausbildung',['Mörtel','Schaum','Firstband','Andere']),
       _mf('Sparrenquerschnitt','sparren','z. B. 8/14'),
       _mf('Lattenquerschnitt','latten','z. B. 3/5'),
-      _mcg('Unterkonstruktion','unterkonstruktion',['Unterspannbahn vorhanden','ohne / unbekannt']),
-      _mcg('Klempnerarbeiten','klempner',['Zink','Kupfer','PVC']),
+      _mcg('Unterkonstruktion','unterkonstruktion',['Unterspannbahn vorhanden','Unterdeckplatten','Schalung','Schalung mit Bitumenbahn','ohne / unbekannt']), /* F157: drei Möglichkeiten mehr */
+      _mcg('Klempnerarbeiten','klempner',['Zink','Kupfer','PVC'],false,()=>{if(_da)_da.klempnerNach();}), /* F157: mit dem ersten Material erscheinen die Größen */
+      ...(_da?_da.klempner:[]), /* F157: Dachrinne und Fallrohr – nur mit einem Material */
+      ...(_da?_da.sicher:[]), /* F157: Sicherheitsausstattung vorhanden (nur der Bestand) */
+      ...(_da?_da.pv(_pvVerknuepfung()):[_pvVerknuepfung()]), /* F157: PV- / Solaranlage – vorhanden | keine; direkt darunter der Knopf zum PV-Protokoll (F81) */
       _mcg('Prüfprotokoll Anschlageinrichtung','pruefprotokollAnschlag',['vorhanden','nicht gesehen','keine Anlage'],true), /* F72: nur Vermerk – die Sachkundigenprüfung ist nicht Teil dieses Protokolls */
-      _anZeile() /* F74 */,
-      _pvVerknuepfung() /* F81 */
+      _anZeile() /* F74 */
     );
     else kopfSek.append(
       _mcg('Art der Flachdachabdichtung','abdichtung',['Bitumen','Kunststoff','Flüssigkunststoff','EPDM']),
@@ -12498,9 +12515,9 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       _mcg('Dachrand','dachrand',['Attika','Dachrandabschluss (Blech/Profil)','Traufe mit Rinne','Ohne'],false,()=>{hoeheRow.style.display=bericht.kopf.dachrand.includes('Attika')?'flex':'none';}), /* F71 · F72: Höhe von Hand, „Dachrandabschluss“ statt „Ortgangblech“, „Traufe mit Rinne“ (Frank 15.10.2026) */
       hoeheRow,
       _mcg('Sicherheitseinrichtungen','sicherheit',['Ohne','Fest montierte Anschlagpunkte','Geländer','Sicherheitsseile']),
+      ...(_da?_da.pv(_pvVerknuepfung()):[_pvVerknuepfung()]), /* F157: PV- / Solaranlage auch am Flachdach; der Knopf zum PV-Protokoll (F81) steht darunter */
       _mcg('Prüfprotokoll Anschlageinrichtung','pruefprotokollAnschlag',['vorhanden','nicht gesehen','keine Anlage'],true), /* F72: nur Vermerk – die Sachkundigenprüfung ist nicht Teil dieses Protokolls (Frank: „nur OK, augenscheinlich“) */
-      _anZeile() /* F74 */,
-      _pvVerknuepfung() /* F81 */
+      _anZeile() /* F74 */
     );
     } /* F75 */
     kopfSek.appendChild(_wpSkizzeZeile()); /* F82: Dachskizze – Dach und PV */
@@ -12823,6 +12840,7 @@ async function _fsWpPdf(bericht,task){
       ['Sicherheitseinrichtungen',(k.sicherheit&&k.sicherheit.length?k.sicherheit.join(', '):'–')],
       ['Prüfprotokoll Anschlageinr.',lst(k.pruefprotokollAnschlag)] /* F72 */
     ];
+    if(typeof _fsDaPdfZeilen==='function')_fsDaPdfZeilen(dachRows,bericht,t); /* F157: Hersteller / Typ, Rinnen- und Fallrohrgrößen, Sicherheitsausstattung, PV- / Solaranlage */
     doc.autoTable({startY:y,body:dachRows,theme:'grid',margin:{left:M,right:M},
       bodyStyles:{fontSize:8,minCellHeight:6},
       columnStyles:{0:{fontStyle:'bold',cellWidth:55,fillColor:[245,245,245]},1:{cellWidth:127}}
@@ -13009,6 +13027,365 @@ async function _fsWpPdf(bericht,task){
     toast('PDF-Fehler: '+e.message,'error');
     return null;
   }
+}
+
+/* ══ F157: DACHPROTOKOLL – DACHAUFBAU STARTET ZUGEKLAPPT, MEHR ZUR AUSWAHL, VERMERK „PV-ANLAGE“, SCHALTER „ANWESEND“ ═══════════════
+   Acht Punkte aus dem Muster vom 19.12.2026:
+   1 · „Anwesend“ hat einen Schalter „im PDF / nicht im PDF“ (anwesendImPdf; das Gerät merkt sich die letzte Wahl). Aus = die Zeile fehlt im PDF.
+   2 · Der Dachaufbau startet in jedem Dachprotokoll mit dem neuen Kopf zugeklappt; die Kopfzeile zeigt in Kurzform, was eingetragen ist.
+   3 · Dacheindeckung: Zeile „Hersteller / Typ“ (kopf.eindeckungTyp, steht im PDF) und „📷 Foto“ (kopf.eindeckungFotoRefs). Das Foto kommt NIE ins PDF:
+       jedes Foto, das dort hängt, verliert seinen Haken – beim Zeichnen der Leiste, beim Öffnen und vor jedem PDF (_fsDaFotoAus).
+   4 · Unterkonstruktion: drei Möglichkeiten mehr (steht in der Zeile des Formulars selbst).
+   5 · Klempnerarbeiten (Steildach): mit einem Material erscheinen „Dachrinne“ und „Fallrohr (Ø in mm)“ (kopf.rinneGroesse, kopf.fallrohrGroesse).
+       Ohne Material stehen die Größen weder im Formular noch im PDF.
+   6 · „Sicherheitsausstattung vorhanden“ (Steildach, kopf.sicherheitSteil – nicht „sicherheit“, das gehört dem Flachdach); „keine“ schließt die anderen aus.
+       Dazu zwei Prüfpunkte mehr in „4. Aufbauten / Sicherheitsausstattung“ (stehen in der Liste selbst, gelten nur für neu angelegte Protokolle).
+   7 · Zeichenfenster: über einer Kante oder ihrem Maß-Schild wird der Mauszeiger zur Hand (_fsDaZeiger) – dort öffnet ein Klick die Maß-Eingabe.
+   8 · „PV- / Solaranlage auf dem Dach“: vorhanden | keine (kopf.pvAnlage). Ein verbundenes PV-Protokoll oder ein ☀ PV-Feld in der Dachskizze stellt die
+       Zeile von selbst auf „vorhanden“. Das PV-Protokoll bleibt ein eigenes Protokoll – im Dachprotokoll steht nur der Vermerk.
+   Die neuen Knöpfe stehen in JEDEM Dachprotokoll (auch in früher angelegten). Im PDF eines Protokolls ohne den neuen Kopf ändert sich nichts, solange
+   dort nichts Neues gewählt ist. Das PV-Protokoll und alle anderen Protokolle bekommen nichts davon. */
+const FS_DA_ANWESEND_LS='pam_fs_da_anwesend_pdf';
+const FS_DA_RINNE=['5-tlg','6-tlg','7-tlg','8-tlg','10-tlg'];
+const FS_DA_FALLROHR=['60','76','80','100','120'];
+const FS_DA_SICHER=['Dachhaken','Dachleiter','Schornsteinzugang','Trittroste/Podest','Feuerwehrrettung','Seilsicherung','Geländer','keine'];
+const FS_DA_PV=['vorhanden','keine'];
+const FS_DA_PV_OHNE='vorhanden – nicht Teil dieses Protokolls. Die Anlage wird nur mit dem eigenen PV-Protokoll aufgenommen.';
+function _fsDaT(v){return String(v==null?'':v).replace(/\s+/g,' ').trim();}
+function _fsDaL(a){return (Array.isArray(a)?a:[]).map(_fsDaT).filter(Boolean);}
+/* Ein Dachprotokoll (Wartung | Inspektion) – kein PV-, Prüf- oder anderes Protokoll */
+function _fsDaDach(b){return !!b&&typeof b==='object'&&b.vorlage==='wartungsprotokoll'&&!b.art;}
+/* … und zwar eines mit dem neuen Kopf (F155) */
+function _fsDaMitKopf(b){return _fsDaDach(b)&&typeof _fsDkIst==='function'&&_fsDkIst(b);}
+function _fsDaSteil(b){return !!b&&String(b.dachart||'').toLowerCase()==='steil';}
+
+/* ── 1 · Anwesend im PDF ── */
+function _fsDaAnwesendMerk(wahl){
+  try{
+    if(typeof wahl==='boolean'){localStorage.setItem(FS_DA_ANWESEND_LS,wahl?'1':'0');return wahl;}
+    return localStorage.getItem(FS_DA_ANWESEND_LS)!=='0';
+  }catch(e){}
+  return (typeof wahl==='boolean')?wahl:true;
+}
+function _fsDaAnwesendImPdf(b){return !(b&&b.anwesendImPdf===false);}
+function _fsDaAnwesendHinweis(imPdf,jemand){
+  return imPdf?('Im PDF steht die Zeile „Anwesend“'+(jemand?'.':' mit „niemand weiter“.')):'Die Zeile „Anwesend“ fällt im PDF weg. Was du gewählt hast, bleibt im Formular stehen.';
+}
+/* Der Schalter unter den Personen-Knöpfen im Kasten „Ortstermin“ */
+function _fsDaAnwesendSchalter(ui,inn){
+  const b=ui.bericht,drin=_fsDaAnwesendImPdf(b);
+  const zl=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0 4px;');zl.setAttribute('data-fs-da-anwesendpdf',drin?'ja':'nein');
+  zl.appendChild(ui.el('span','font-size:var(--fs13,13px);color:var(--text2);','Zeile „Anwesend“'));
+  [['ja','im PDF',true],['nein','nicht im PDF',false]].forEach(w=>{
+    const gewaehlt=(drin===w[2]);
+    const kn=ui.knopf(w[1],['data-fs-da-anwesendpdf-knopf',w[0]],'border-radius:20px;'+(gewaehlt?ui.HAUPT:''),()=>{
+      if(gewaehlt)return;
+      b.anwesendImPdf=w[2];_fsDaAnwesendMerk(w[2]);scheduleSave();ui.neu();
+    });
+    kn.setAttribute('aria-pressed',gewaehlt?'true':'false');kn.setAttribute('data-an',gewaehlt?'1':'0');
+    zl.appendChild(kn);
+  });
+  inn.appendChild(zl);
+  const jemand=(typeof _fsBsAnwesendText==='function')&&!!_fsDaT(_fsBsAnwesendText(b.kopf||{}));
+  inn.appendChild(ui.klein(_fsDaAnwesendHinweis(drin,jemand),'data-fs-da-anwesend-hinweis'));
+}
+/* PDF: die Zeilen des Abschnitts „Ortstermin“ – ohne „Anwesend“, wenn der Schalter auf „nicht im PDF“ steht */
+function _fsDaTerminZeilen(zeilen,b){
+  if(!Array.isArray(zeilen)||_fsDaAnwesendImPdf(b))return zeilen;
+  for(let i=zeilen.length-1;i>=0;i--)if(Array.isArray(zeilen[i])&&zeilen[i][0]==='Anwesend')zeilen.splice(i,1);
+  return zeilen;
+}
+
+/* ── Anlegen und Ergänzen ── */
+function _fsDaEinrichten(b){
+  if(!_fsDaDach(b))return b;
+  _fsDaVervollstaendigen(b);
+  if(b.wpKopf===2)b.anwesendImPdf=_fsDaAnwesendMerk();
+  return b;
+}
+function _fsDaVervollstaendigen(b){
+  if(!_fsDaDach(b))return b;
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  const k=b.kopf;
+  ['eindeckungFotoRefs','rinneGroesse','fallrohrGroesse','sicherheitSteil','pvAnlage'].forEach(f=>{if(!Array.isArray(k[f]))k[f]=[];});
+  if(typeof k.eindeckungTyp!=='string')k.eindeckungTyp=(k.eindeckungTyp==null)?'':String(k.eindeckungTyp);
+  if(b.wpKopf===2&&typeof b.anwesendImPdf!=='boolean')b.anwesendImPdf=true;
+  _fsDaFotoAus(b);
+  return b;
+}
+
+/* ── 3 · Das Foto der Dacheindeckung kommt nie ins PDF ── */
+function _fsDaFotoRefs(b){const k=b&&b.kopf;return (k&&Array.isArray(k.eindeckungFotoRefs))?k.eindeckungFotoRefs:[];}
+function _fsDaFotoAus(b){
+  const refs=_fsDaFotoRefs(b);let n=0;
+  if(!refs.length||!_fsDaDach(b)||!Array.isArray(b.fotos)||typeof _fsRefPasst!=='function')return n;
+  b.fotos.forEach(f=>{if(f&&f.inReport&&refs.some(r=>_fsRefPasst(f,r))){f.inReport=false;n++;}});
+  return n;
+}
+/* Wie viele Fotos hängen an der Dacheindeckung (nur die, die es im Protokoll noch gibt)? */
+function _fsDaFotoZahl(b){
+  const refs=_fsDaFotoRefs(b);
+  if(!refs.length||!b||!Array.isArray(b.fotos)||typeof _fsRefPasst!=='function')return 0;
+  return b.fotos.filter(f=>f&&refs.some(r=>_fsRefPasst(f,r))).length;
+}
+
+/* ── Texte: PDF und Kopfzeile (reine Funktionen) ── */
+function _fsDaEindeckungText(k){
+  k=k||{};const typ=_fsDaT(k.eindeckungTyp);
+  return [_fsDaL(k.eindeckung).join(', '),typ?'Hersteller / Typ: '+typ:''].filter(Boolean).join(' · ')||'–';
+}
+function _fsDaKlempnerText(k){
+  k=k||{};const mat=_fsDaL(k.klempner),rinne=_fsDaL(k.rinneGroesse),rohr=_fsDaL(k.fallrohrGroesse);
+  return [mat.join(', '),(mat.length&&rinne.length)?'Dachrinne '+rinne.join(', '):'',(mat.length&&rohr.length)?'Fallrohr '+rohr.join(', '):''].filter(Boolean).join(' · ')||'–';
+}
+function _fsDaSicherText(k){return _fsDaL(k&&k.sicherheitSteil).join(', ');}
+/* Das verbundene PV-Protokoll an der Karte – oder null */
+function _fsDaPvProtokoll(b,t){
+  const alle=(t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[];
+  return (b&&b.pvId)?(alle.find(x=>x&&x.id===b.pvId&&x.art==='pv')||null):null;
+}
+/* Steht ein ☀ PV-Feld in der Dachskizze? */
+function _fsDaPvFeld(b){
+  let sk=null;try{sk=(typeof _fsWpSkizze==='function')?_fsWpSkizze(b):null;}catch(e){sk=null;}
+  return !!(sk&&Array.isArray(sk.stempel)&&sk.stempel.some(s=>s&&s.t==='pvfeld'));
+}
+/* Was gilt für die Zeile „PV- / Solaranlage“? wert: '' | 'vorhanden' | 'keine' · warum: 'protokoll' | 'skizze' | '' (dann gilt, was angetippt ist) */
+function _fsDaPvStand(b,t){
+  const pv=_fsDaPvProtokoll(b,t);
+  if(pv)return {wert:'vorhanden',warum:'protokoll',pv:pv};
+  if(_fsDaPvFeld(b))return {wert:'vorhanden',warum:'skizze',pv:null};
+  const w=_fsDaL(b&&b.kopf&&b.kopf.pvAnlage)[0]||'';
+  return {wert:(FS_DA_PV.indexOf(w)>=0)?w:'',warum:'',pv:null};
+}
+function _fsDaPvText(b,t){
+  const s=_fsDaPvStand(b,t);
+  if(s.wert==='keine')return 'keine';
+  if(s.wert!=='vorhanden')return '–';
+  if(!s.pv)return FS_DA_PV_OHNE;
+  const tag=_fsDaT(s.pv.datum);
+  return 'vorhanden – siehe PV-Protokoll'+(tag?' vom '+tag:'')+' (eigenes Dokument)';
+}
+/* Ein Tipp auf „vorhanden“ oder „keine“. Gibt '' zurück, wenn er gilt – sonst den Satz, warum die Zeile fest auf „vorhanden“ steht. */
+function _fsDaPvTippen(b,t,wert){
+  const s=_fsDaPvStand(b,t);
+  if(s.warum==='protokoll')return 'Zu diesem Dachprotokoll gibt es ein PV-Protokoll – die Zeile bleibt auf „vorhanden“.';
+  if(s.warum==='skizze')return 'In der Dachskizze ist ein ☀ PV-Feld eingezeichnet – die Zeile bleibt auf „vorhanden“.';
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  _fsDaTippen(b.kopf,'pvAnlage',wert,'einzel');
+  return '';
+}
+/* „PV-Protokoll anlegen“ wurde angetippt: die Zeile steht danach auch dann auf „vorhanden“, wenn das PV-Protokoll später wieder gelöscht wird */
+function _fsDaPvGesetzt(b){
+  if(!_fsDaDach(b))return b;
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  b.kopf.pvAnlage=['vorhanden'];
+  return b;
+}
+/* Ein Tipp auf einen Knopf. art: 'mehr' = an/aus · 'einzel' = nur einer, der zweite Tipp nimmt ihn zurück · 'keine' = an/aus, „keine“ schließt die anderen aus */
+function _fsDaTippen(k,feld,wert,art){
+  if(!k||typeof k!=='object')return false;
+  if(!Array.isArray(k[feld]))k[feld]=[];
+  const liste=k[feld],da=liste.indexOf(wert);
+  if(art==='einzel'||(art==='keine'&&wert==='keine')){liste.splice(0,liste.length);if(da<0)liste.push(wert);return true;}
+  if(da>=0)liste.splice(da,1);else liste.push(wert);
+  if(art==='keine'){const j=liste.indexOf('keine');if(j>=0)liste.splice(j,1);}
+  return true;
+}
+/* Kurzform für die zugeklappte Kopfzeile: was ist im Dachaufbau eingetragen? Höchstens fünf Einträge, dann „…“. */
+function _fsDaUeberschrift(b,t){
+  const k=(b&&b.kopf)||{};let teile;
+  if(_fsDaSteil(b)){
+    const mat=_fsDaL(k.klempner),rinne=_fsDaL(k.rinneGroesse),rohr=_fsDaL(k.fallrohrGroesse);
+    teile=[].concat(_fsDaL(k.eindeckung),_fsDaL(k.unterkonstruktion),mat);
+    if(mat.length){if(rinne.length)teile.push('Rinne '+rinne.join(', '));if(rohr.length)teile.push('Fallrohr '+rohr.join(', '));}
+    teile=teile.concat(_fsDaL(k.sicherheitSteil));
+  }else teile=[].concat(_fsDaL(k.abdichtung),_fsDaL(k.oberflaechenschutz),_fsDaL(k.entwaesserung),_fsDaL(k.dachrand),_fsDaL(k.sicherheit));
+  if(_fsDaPvStand(b,t).wert==='vorhanden')teile.push('PV-Anlage');
+  if(!teile.length)return 'noch nichts eingetragen';
+  return teile.length>5?teile.slice(0,5).join(' · ')+' · …':teile.join(' · ');
+}
+/* PDF: die Tabelle „Dachaufbau“ nachziehen. zeilen = die Liste, wie sie bisher gebaut wird ([Wort, Text]); geändert wird an Ort und Stelle.
+   Mit dem neuen Kopf stehen „Sicherheitsausstattung“ (Steildach) und „PV- / Solaranlage“ immer da; ohne ihn nur, wenn dort etwas gewählt ist. */
+function _fsDaPdfZeilen(zeilen,b,t){
+  if(!Array.isArray(zeilen)||!_fsDaDach(b))return zeilen;
+  const k=b.kopf||{},immer=_fsDaMitKopf(b),wo=wort=>zeilen.findIndex(z=>Array.isArray(z)&&z[0]===wort),dazu=[];
+  if(_fsDaSteil(b)){
+    const ie=wo('Dacheindeckung'),ik=wo('Klempnerarbeiten'),sicher=_fsDaSicherText(k);
+    if(ie>=0&&_fsDaT(k.eindeckungTyp))zeilen[ie][1]=_fsDaEindeckungText(k);
+    if(ik>=0&&_fsDaL(k.klempner).length&&(_fsDaL(k.rinneGroesse).length||_fsDaL(k.fallrohrGroesse).length))zeilen[ik][1]=_fsDaKlempnerText(k);
+    if(immer||sicher)dazu.push(['Sicherheitsausstattung',sicher||'–']);
+  }
+  const pvWort=immer?_fsDaPvText(b,t):_fsDaPvText({kopf:k},null); /* ohne den neuen Kopf zählt nur, was angetippt ist */
+  if(immer||pvWort!=='–')dazu.push(['PV- / Solaranlage',pvWort]);
+  if(dazu.length){const ip=wo('Prüfprotokoll Anschlageinr.');zeilen.splice(ip>=0?ip:zeilen.length,0,...dazu);}
+  return zeilen;
+}
+
+/* ── 2 · Zugeklappt starten, Kurzform in der Kopfzeile ── */
+function _fsDaStartetZu(b){return _fsDaMitKopf(b);}
+function _fsDaKopfzeile(kopf,b,t,zu){
+  if(!kopf||!zu||!_fsDaMitKopf(b))return null;
+  let skizze=false;try{skizze=(typeof _fsWpSkizze==='function')&&!!_fsWpSkizze(b);}catch(e){skizze=false;}
+  const kurz=document.createElement('span');kurz.setAttribute('data-fs-da-kurz','1');
+  kurz.style.cssText='text-transform:none;letter-spacing:0;font-weight:400;margin-left:10px;';
+  kurz.textContent=_fsDaUeberschrift(b,t)+(skizze?' · 🗺 Dachskizze':'');
+  kopf.appendChild(kurz);kopf.title='Antippen klappt den Dachaufbau auf';
+  return kurz;
+}
+
+/* ── Formular: die neuen Zeilen im Dachaufbau. o = {bericht, t, farbe}. Gibt die Bausteine zurück; eingehängt werden sie im Formular. ── */
+function _fsDaFormular(o){
+  const b=o&&o.bericht;
+  if(!_fsDaDach(b))return null;
+  _fsDaVervollstaendigen(b);
+  const k=b.kopf,t=o.t,FARBE=o.farbe||'#1a5c3a',RAND='border-top:1px solid var(--border);';
+  const el=(tag,stil,text)=>{const e=document.createElement(tag);if(stil)e.style.cssText=stil;if(text!==undefined)e.textContent=text;return e;};
+  const titel=text=>el('div','font-size:var(--fs11,11px);color:var(--text2);margin-bottom:6px;',text);
+  const hinweis=(text,marke)=>{const e=el('div','padding:0 14px 8px;font-size:var(--fs11,11px);color:var(--text2);line-height:1.4;',text);e.setAttribute('data-fs-da-hinweis',marke);return e;};
+  const malen=(kn,an)=>{kn.style.cssText='padding:6px 12px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1px solid '+(an?FARBE:'var(--border)')+';background:'+(an?'rgba(26,92,58,.12)':'transparent')+';color:'+(an?FARBE:'var(--text2)')+';';kn.setAttribute('data-an',an?'1':'0');kn.setAttribute('aria-pressed',an?'true':'false');};
+  /* Eine Reihe runder Knöpfe. gilt(wert) sagt, ob der Knopf an ist; tipp(wert) verarbeitet den Tipp und gibt true zurück, wenn sich etwas geändert hat. */
+  const reihe=(marke,liste,gilt,tipp)=>{
+    const r=el('div','display:flex;flex-wrap:wrap;gap:6px;'),alle=[];r.setAttribute('data-fs-da-reihe',marke);
+    const neu=()=>alle.forEach(x=>malen(x[0],gilt(x[1])));
+    liste.forEach(wert=>{
+      const kn=el('button','',wert);kn.type='button';kn.setAttribute('data-fs-da-knopf',marke+':'+wert);
+      kn.onclick=()=>{if(tipp(wert)){scheduleSave();neu();}};
+      alle.push([kn,wert]);r.appendChild(kn);
+    });
+    neu();return r;
+  };
+  const block=(marke,ueberschrift,inhalt,ohneRand)=>{const w=el('div','padding:8px 14px;'+(ohneRand?'':RAND));w.setAttribute('data-fs-da',marke);if(ueberschrift)w.appendChild(titel(ueberschrift));[].concat(inhalt).forEach(x=>{if(x)w.appendChild(x);});return w;};
+  const einfach=(feld,art)=>wert=>_fsDaTippen(k,feld,wert,art);
+
+  /* Dacheindeckung: Hersteller / Typ und Foto (das Foto nur zum späteren Bestimmen – nie im PDF) */
+  const typZl=el('div','display:flex;align-items:center;padding:0 14px 8px;gap:10px;');typZl.setAttribute('data-fs-da','typ');
+  const typFeld=el('input','flex:1;min-width:0;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:7px 8px;font-size:var(--fs14,14px);color:var(--text);font-family:inherit;');
+  typFeld.type='text';typFeld.value=k.eindeckungTyp||'';typFeld.placeholder='z. B. Hersteller und Modell (freiwillig)';typFeld.autocomplete='off';typFeld.setAttribute('data-fs-da-feld','eindeckungTyp');typFeld.setAttribute('aria-label','Dacheindeckung – Hersteller / Typ');
+  typFeld.oninput=()=>{k.eindeckungTyp=typFeld.value;scheduleSave();};
+  typZl.append(el('span','font-size:var(--fs12,12px);color:var(--text2);min-width:105px;flex-shrink:0;','Hersteller / Typ'),typFeld);
+  const fotoZl=el('div','padding:0 14px 6px;');fotoZl.setAttribute('data-fs-da','foto');
+  if(typeof _fsFotoLeiste==='function'){
+    const halter={text:'Dacheindeckung'}; /* die Leiste liest fotoRefs bei jedem Zeichnen – genau dann verliert jedes Foto hier seinen PDF-Haken */
+    Object.defineProperty(halter,'fotoRefs',{enumerable:true,get:()=>{_fsDaFotoAus(b);return k.eindeckungFotoRefs;}});
+    fotoZl.appendChild(_fsFotoLeiste(b,halter,'Foto'));
+  }
+  const eindeckung=[typZl,fotoZl,hinweis('Das Foto ist nur für dich, zum späteren Bestimmen. Es kommt nicht ins PDF – auch nicht, wenn du es unten bei „Fotos“ anhakst. Mit ✕ löst du es hier wieder.','foto')];
+
+  /* Klempnerarbeiten: die Größen erscheinen mit dem ersten Material */
+  const groessen=el('div','padding:0 14px 8px;');groessen.setAttribute('data-fs-da','groessen');
+  groessen.append(titel('Dachrinne'),reihe('rinne',FS_DA_RINNE,w=>k.rinneGroesse.indexOf(w)>=0,einfach('rinneGroesse','mehr')));
+  const rohrTitel=titel('Fallrohr (Ø in mm)');rohrTitel.style.marginTop='8px';
+  groessen.append(rohrTitel,reihe('fallrohr',FS_DA_FALLROHR,w=>k.fallrohrGroesse.indexOf(w)>=0,einfach('fallrohrGroesse','mehr')));
+  const ohneMaterial=hinweis('Die Größen erscheinen, sobald du ein Material antippst.','groessen');
+  const klempnerNach=()=>{const mat=_fsDaL(k.klempner).length>0;groessen.style.display=mat?'block':'none';ohneMaterial.style.display=mat?'none':'block';};
+  klempnerNach();
+
+  /* Sicherheitsausstattung vorhanden – nur der Bestand */
+  const sicher=[block('sicher','Sicherheitsausstattung vorhanden',reihe('sicher',FS_DA_SICHER,w=>k.sicherheitSteil.indexOf(w)>=0,einfach('sicherheitSteil','keine'))),
+    hinweis('Das ist nur der Bestand. Die Prüfung der Anschlagpunkte durch einen Sachkundigen ist nicht Teil dieses Protokolls.','sicher')];
+
+  /* PV- / Solaranlage auf dem Dach: vorhanden | keine – darunter der Knopf zum PV-Protokoll, den es schon gab */
+  const pv=knopfZeile=>{
+    const stand=_fsDaPvStand(b,t);
+    const zl=block('pv','PV- / Solaranlage auf dem Dach',reihe('pv',FS_DA_PV,w=>_fsDaPvStand(b,t).wert===w,w=>{
+      const nein=_fsDaPvTippen(b,t,w);
+      if(nein){toast(nein,'info',4000);return false;}
+      return true;
+    }));
+    zl.setAttribute('data-fs-da-pv-stand',stand.wert||'leer');zl.setAttribute('data-fs-da-pv-warum',stand.warum||'frei');
+    if(stand.warum){
+      const tag=stand.pv?_fsDaT(stand.pv.datum):'';
+      const fest=el('div','margin-top:6px;font-size:var(--fs11,11px);color:var(--text2);line-height:1.4;',stand.warum==='protokoll'
+        ?'Verbunden mit dem PV-Protokoll'+(tag?' vom '+tag:'')+' – zu öffnen oben über „☀ PV-Protokoll“.'
+        :'In der Dachskizze ist ein ☀ PV-Feld eingezeichnet.');
+      fest.setAttribute('data-fs-da-pv-fest',stand.warum);zl.appendChild(fest);
+    }
+    if(knopfZeile&&knopfZeile.style){knopfZeile.style.borderTop='none';knopfZeile.style.paddingTop='0';}
+    return [zl,knopfZeile,hinweis('Zeichnest du ein PV-Feld in die Skizze oder legst du das PV-Protokoll an, stellt sich die Zeile von selbst auf „vorhanden“.','pv')].filter(Boolean);
+  };
+  return {eindeckung:eindeckung,klempner:[groessen,ohneMaterial],klempnerNach:klempnerNach,sicher:sicher,pv:pv};
+}
+
+/* ── 7 · Zeichenfenster: die Hand über einer Kante und ihrem Maß-Schild ── */
+function _fsDaZeiger(cv,sk,p,W,H){
+  if(!cv||!cv.style)return false;
+  let hand=false;
+  try{
+    const u=(sk&&typeof _fsUmLesen==='function')?_fsUmLesen(sk):null;
+    hand=!!(u&&u.zu&&Array.isArray(p)&&typeof _fsUmNaheEcke==='function'&&typeof _fsUmNaheKante==='function'&&_fsUmNaheEcke(u,p,W,H)<0&&_fsUmNaheKante(u,p,W,H)>=0);
+  }catch(e){hand=false;}
+  const soll=hand?'pointer':'crosshair';
+  if(cv.style.cursor!==soll)cv.style.cursor=soll;
+  return hand;
+}
+
+/* ══ F156: DER WEG ZWISCHEN DACH-, PV- UND PRÜFPROTOKOLL – DERSELBE PLATZ NACH DEM SPRUNG, „VERBINDEN“ OBEN ═══════════════════════
+   Ein Sprung („☀ PV-Protokoll“, „🪝 Prüfprotokoll“, „🏠 Zurück zum Dachprotokoll“, „… anlegen“) schließt das offene Formular und öffnet das andere.
+   Am PC gehören zum Formular ein Rahmen mit dem Knopf „🪟“ und – auf Wunsch – ein eigenes Fenster. Beides richtet die PC-App ein, nicht das Formular;
+   nach einem Sprung stand das andere Formular deshalb ohne Rahmen da, und ein eigenes Fenster ging zu. _fsOtSprungUm legt sich um den Klick: es merkt
+   sich, wo das Formular stand, lässt den Klick laufen und stellt das Formular, das dabei aufgeht, an denselben Platz. Am Handy und am Tablet gibt es
+   die PC-Helfer nicht – dort ändert sich nichts.
+   Dazu steht „🔗 … verbinden“ oben in der Zeile mit „📅 Weiterer Ortstermin“: im Dachprotokoll (vorher unten im Dachaufbau und zugeklappt nicht zu
+   sehen) und im PV-Protokoll, das ohne Dachprotokoll angelegt wurde (dort gab es vorher keinen Weg zum Dachprotokoll). */
+function _fsOtSprungUm(k){
+  const klick=k?k.onclick:null;
+  if(typeof klick!=='function')return k;
+  k.onclick=function(ev){
+    const imFenster=!!(k.ownerDocument&&typeof document!=='undefined'&&k.ownerDocument!==document);
+    const vorher=(typeof _fsById==='function')?_fsById('_wpMobOverlay'):null;
+    const r=klick.call(k,ev);
+    try{_fsOtSprungPlatz(vorher,imFenster);}catch(e){console.warn('[F156] Platz nach dem Sprung:',e);}
+    return r;
+  };
+  return k;
+}
+/* Das Formular, das beim Klick aufgegangen ist, an den Platz des vorigen stellen – true, wenn eines aufgegangen ist */
+function _fsOtSprungPlatz(vorher,imFenster){
+  if(typeof document==='undefined')return false;
+  const jetzt=document.getElementById('_wpMobOverlay');
+  if(!jetzt||jetzt===vorher)return false; /* kein anderes Formular aufgegangen (z. B. Rückfrage verneint) */
+  if(typeof _pamFormUeberlagerungPc==='function')_pamFormUeberlagerungPc(jetzt); /* PC: Rahmen und „🪟“ */
+  if(typeof renderPruefberichteDesktop==='function')renderPruefberichteDesktop(); /* PC: Liste der Formulare an der Karte */
+  if(imFenster&&typeof _pffOeffnen==='function')_pffOeffnen(jetzt); /* PC: stand das vorige im eigenen Fenster, zieht dieses dorthin */
+  return true;
+}
+/* Dachprotokolle an der Karte, zu denen es noch kein Protokoll dieser Art (pv | anschlag) gibt und die kein anderes meint */
+function _fsOtFreieDachprotokolle(t,art,ausser){
+  const L=(t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[];
+  const feld=(art==='pv')?'pvId':'anschlagId';
+  return L.filter(d=>{
+    if(!d||d.vorlage!=='wartungsprotokoll'||d.art||!d.id)return false;
+    if(d[feld]&&L.some(x=>x&&x.art===art&&String(x.id||'')===String(d[feld])))return false;
+    return !L.some(x=>x&&x!==ausser&&x.art===art&&String(x.vonWpId||'')===String(d.id));
+  });
+}
+/* Dachprotokoll, oben: „🔗 mit PV-Protokoll / Prüfprotokoll vom … verbinden“ – so groß wie die Sprung-Knöpfe, Rückfrage und Verbinden wie bisher */
+function _fsOtVerbindenOben(dach,t,art,neu){
+  if(typeof _fsOtVerbindenKnoepfe!=='function'||typeof _fsOtSprungKnopf!=='function')return [];
+  const attr=(art==='pv')?'data-wp-pv-verbinden':'data-wp-anschlag-verbinden';
+  const farbe=(art==='pv')?'#b45309':((typeof FS_AN_FARBE!=='undefined')?FS_AN_FARBE:'#1f4e79');
+  return _fsOtVerbindenKnoepfe(dach,t,art,'',neu).map(v=>{
+    const k=_fsOtSprungKnopf(v.textContent,'',v.title,farbe,null);
+    k.setAttribute(attr,String(v.getAttribute(attr)||''));k.onclick=v.onclick;
+    return k;
+  });
+}
+/* PV-Protokoll ohne Dachprotokoll, oben: „🔗 mit Dachprotokoll vom … verbinden“ – ein Knopf je Dachprotokoll an der Karte, das noch kein PV-Protokoll hat */
+function _fsOtDachVerbindenOben(pv,t,neu){
+  if(!pv||pv.art!=='pv'||typeof _fsOtFreieProtokolle!=='function'||typeof _fsOtSprungKnopf!=='function'||typeof _fsOtVerbinden!=='function')return [];
+  if(!_fsOtFreieProtokolle(t,'pv').some(x=>x.b===pv))return []; /* dieses PV-Protokoll gehört schon zu einem Dachprotokoll */
+  return _fsOtFreieDachprotokolle(t,'pv',pv).map(d=>{
+    const vom='Dachprotokoll vom '+(d.datum||'–');
+    const k=_fsOtSprungKnopf('🔗 mit '+vom+' verbinden','',
+      'Das Dachprotokoll gibt es schon an dieser Karte – mit diesem PV-Protokoll verbinden, dann kommst du oben mit einem Knopf hin und zurück',
+      (typeof FS_WP_FARBE!=='undefined')?FS_WP_FARBE:'#1f4e79',null);
+    k.setAttribute('data-pv-dach-verbinden',String(d.id));
+    k.onclick=()=>{
+      if(!_fsFrage('Dieses PV-Protokoll mit dem '+vom+' verbinden?\n\nDanach kommst du oben in der Zeile „📅 Weiterer Ortstermin“ mit einem Knopf hin und zurück. Inhalte ändern sich nicht.',pv))return;
+      if(_fsOtVerbinden(d,pv)){if(typeof scheduleSave==='function')scheduleSave();if(typeof toast==='function')toast('✓ mit '+vom+' verbunden','success',3500);if(typeof neu==='function')neu();}
+    };
+    return k;
+  });
 }
 
 /* ══ F155: DACHPROTOKOLL – NEUER KOPF (der Kopf wie in Besichtigung und Begehung) ═══════════════════════════
@@ -13200,7 +13577,8 @@ function _fsDkTeilAnwesend(ui,inn){
     if(typeof _fsBsPersonNeu==='function')_fsDkGruen(_fsBsPersonNeu(ui,n,r));
   }));
   inn.appendChild(reihe);
-  inn.appendChild(ui.klein('Die Knöpfe sind die Personen aus der Karte. Eine neue Person fragt, ob sie auch in die Karte soll. Ohne Auswahl steht im PDF „niemand weiter“.'));
+  inn.appendChild(ui.klein('Die Knöpfe sind die Personen aus der Karte. Eine neue Person fragt, ob sie auch in die Karte soll.'+((typeof _fsDaAnwesendSchalter==='function')?'':' Ohne Auswahl steht im PDF „niemand weiter“.'))); /* F157: was im PDF steht, sagt jetzt der Schalter darunter */
+  if(typeof _fsDaAnwesendSchalter==='function')_fsDaAnwesendSchalter(ui,inn); /* F157: Zeile „Anwesend“ – im PDF | nicht im PDF */
 }
 /* Kasten „🌤 Wetter“: der Wert des Wetterdienstes für Tag und Stunde (geholt mit dem Baustein der Besichtigung), dazu „Selbst vor Ort“ und der
    Schalter „im PDF / nicht im PDF“. Der Tag gilt nur fürs Wetter – das Datum des Protokolls ändert er nicht. */
@@ -13263,6 +13641,7 @@ function _fsDkAufbau(b,t){
   const mehrere=!!(b&&b._ot&&b._ot.mehrere&&typeof _fsOtDatumText==='function'),datum=mehrere?_fsDkT(_fsOtDatumText(b)):_fsDkT(b&&b.datum);
   const auftrag=voll([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Aufgabenstellung',String(k.pruefauftrag==null?'':k.pruefauftrag).trim()],['Umfang',umfang]]);
   const termin=[['Datum',datum||'–'],['Durchgeführt von',_fsDkWer(b)||'nicht eingetragen'],['Anwesend',_fsBsAnwesendText(k)||'niemand weiter']];
+  if(typeof _fsDaTerminZeilen==='function')_fsDaTerminZeilen(termin,b); /* F157: „Anwesend“ steht nur da, wenn der Schalter auf „im PDF“ steht */
   let hinweis='';
   if(b&&b.wetterImPdf!==false){
     const dienst=_fsDkWetterDienst(b),geholt=!!_fsDkT(k.wetterAbruf),selbst=_fsDkT(k.vorOrtWetter);
