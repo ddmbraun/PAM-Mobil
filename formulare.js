@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F154';
+const PAM_FORMULARE_VERSION='F155';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -8788,6 +8788,7 @@ function _fsWpNeuerBericht(t,wahl){
     namensRolle:(typeof _fsWpMerkRolle==='function')?_fsWpMerkRolle():'',unterschriftIch:null,unterschriftAg:null /* F88 */
   };
   if(wahl.art==='pv'&&typeof _fsPvEinrichten==='function')_fsPvEinrichten(b,t); /* F75: PV-Protokoll – eigene Listen, eigener Kopf, Vorbelegung aus dem letzten PV-Protokoll der Karte */
+  if(typeof _fsDkEinrichten==='function')_fsDkEinrichten(b,t,wahl); /* F155: neuer Kopf – nur das neu angelegte Dachprotokoll, nicht das PV-Protokoll */
   b.titel=_fsWpTitelText(b);
   return b;
 }
@@ -8808,6 +8809,7 @@ function _fsWpVervollstaendigen(b){
   if(b.art==='pv'&&typeof _fsPvVervollstaendigen==='function')_fsPvVervollstaendigen(b); /* F75 */
   if(!Array.isArray(b.planFotoRefs))b.planFotoRefs=[]; /* F85: „🗺 Plan (Foto)“ */
   if(typeof _fsFpAufraeumen==='function')_fsFpAufraeumen(b); /* F85: Foto-Pins */
+  if(typeof _fsDkVervollstaendigen==='function')_fsDkVervollstaendigen(b); /* F155: neuer Kopf */
   if(!b.id)b.id='wp_'+Date.now();
   return b;
 }
@@ -12290,6 +12292,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     body.appendChild(_wahlZeile());
     body.appendChild(_filterZeile()); /* F73 */
     if(typeof _fsOtZeile==='function')body.appendChild(_fsOtZeile(bericht,_wpLeisteNeu,datumEl,_wpSprung())); /* F89: frühere Ortstermine + „📅 Weiterer Ortstermin“ – unter der Leiste (Dachart/Art und Leiste bleiben Stelle 0 und 1, test_f73) */
+    if(typeof _fsDkTeil==='function')_fsDkTeil(ov,bericht,t,body,_wpLeisteNeu,datumEl,typeof existingIdx!=='number'); /* F155: neuer Kopf – „Auftrag und Objekt“ und „Ortstermin“ (nur markierte Dachprotokolle) */
 
     /* ── Auftragsdaten & Dachaufbau ── */
     const kopfSek=document.createElement('div');
@@ -12297,6 +12300,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     const kopfHdr=document.createElement('div');
     kopfHdr.style.cssText='padding:10px 14px 6px;font-size:var(--fs11,11px);font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;';
     kopfHdr.textContent=(wpKopfZu?'▸ ':'▾ ')+(_istPv()?'Vor Ort & Anlage':'Auftragsdaten & Dachaufbau'); /* F73: antippen klappt den Kopf zu/auf · F75: PV */
+    if(typeof _fsDkIst==='function'&&_fsDkIst(bericht))kopfHdr.textContent=(wpKopfZu?'▸ ':'▾ ')+'Dachaufbau'; /* F155: die Auftragsdaten stehen dann oben in den Kästen */
     kopfHdr.style.cursor='pointer';kopfHdr.setAttribute('data-wp-kopf','1');kopfHdr.setAttribute('data-wp-zu',wpKopfZu?'1':'0');
     kopfHdr.onclick=()=>{wpKopfZu=!wpKopfZu;_wpLeisteNeu();};
     kopfSek.appendChild(kopfHdr);
@@ -12466,12 +12470,14 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     }
     if(!wpKopfZu){ /* F73: Kopf zugeklappt → nur die Kopfzeile */
     if(_istPv()){kopfSek.append(..._pvKopfTeile());/* F90: der Rückweg steht oben in der Termin-Zeile (_wpSprung) */}else{ /* F81 */ /* F75: PV-Protokoll – eigener Kopf */
+    const _dkAb=kopfSek.children.length; /* F155 */
     kopfSek.append(
       _mf('Auftraggeber','auftraggeber','aus Task'),
       _mf('Kostenstelle','kostenstelle','z.B. 250133'),
       _mf('Objektadresse','objektAdresse','aus Task'),
       _wpNameZeile() /* F88: der Name oben statt unten (Frank, 23.10.2026: „wer“) */
     );
+    if(typeof _fsDkIst==='function'&&_fsDkIst(bericht))Array.from(kopfSek.children).slice(_dkAb).forEach(x=>x.remove()); /* F155: neuer Kopf – diese vier Zeilen stehen oben in den Kästen */
     const hoeheRow=_mf('Attika-Höhe (cm)','attikaHoehe','z. B. 25');hoeheRow.setAttribute('data-wp-attika-hoehe','1'); /* F72: Höhe von Hand (Frank: „die ist ja nicht 40 cm hoch“) – nur sichtbar, wenn „Attika“ gewählt ist */
     hoeheRow.style.display=(Array.isArray(bericht.kopf.dachrand)&&bericht.kopf.dachrand.includes('Attika'))?'flex':'none';
     if(_dachart()==='steil')kopfSek.append( /* F70: Dachaufbau Steildach nach Franks „Checkliste Steildach“ */
@@ -12717,6 +12723,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   const pdfBtn=document.createElement('button');pdfBtn.type='button';pdfBtn.textContent='📄 PDF erstellen';
   pdfBtn.style.cssText='flex:1;padding:12px;background:'+FS_WP_FARBE+';color:#fff;border:none;border-radius:8px;font-size:var(--fs15,15px);font-weight:700;cursor:pointer;';
   pdfBtn.onclick=async()=>{
+    if(typeof _fsDkVorPdf==='function'&&typeof _fsDkIst==='function'&&_fsDkIst(bericht)&&(await _fsDkVorPdf(bericht,t))===false)return; /* F155: Hinweisliste vor dem PDF – sperrt nichts; ohne neuen Kopf läuft alles ohne Umweg weiter */
     pdfBtn.disabled=true;const alt=pdfBtn.textContent;pdfBtn.textContent='⏳ PDF wird erstellt …';
     try{await _fsWpPdf(bericht,t);}finally{pdfBtn.disabled=false;pdfBtn.textContent=alt;}
   };
@@ -12778,17 +12785,23 @@ async function _fsWpPdf(bericht,task){
     if(typeof _fsPdfFotoNummern==='function')doc._fsFotoNr=_fsPdfFotoNummern(bericht.fotos,f=>!!f.inReport); /* F102: eine Foto-Nummer überall = Platz in der Fotodokumentation */
 
     /* Kopfzeile */
+    const _dkNeu=(typeof _fsDkPdfKopf==='function'&&typeof _fsDkIst==='function'&&_fsDkIst(bericht)); /* F155: neuer Kopf – nur markierte Dachprotokolle; alle anderen behalten den Kopf, wie er war */
+    if(!_dkNeu){ /* F155 */
     doc.setFillColor(...farbe);doc.rect(0,0,W,37,'F'); /* F88: eine Zeile mehr (Name) */
     doc.setTextColor(255,255,255);
     doc.setFontSize(17);doc.setFont('helvetica','bold');
     doc.text(titel,M,12);
     doc.setFontSize(9);doc.setFont('helvetica','normal');
+    } /* F155 */
     const k=bericht.kopf||{};
+    if(!_dkNeu){ /* F155 */
     doc.text('Auftraggeber: '+(k.auftraggeber||t.hausverwaltung||'–'),M,19);
     doc.text('Objekt: '+(k.objektAdresse||t.adresse||'–')+((pv&&typeof _fsHausText==='function'&&_fsHausText(k.haus))?' · '+_fsHausText(k.haus):''),M,24); /* F75: Haus/Eingang */
     doc.text('Datum: '+((bericht._ot&&bericht._ot.mehrere&&typeof _fsOtDatumText==='function')?_fsOtDatumText(bericht):bericht.datum+((pv&&k.beginn)?' · '+k.beginn+(k.ende?'–'+k.ende:'')+' Uhr':''))+(k.kostenstelle?' · Kostenstelle: '+k.kostenstelle:''),M,29); /* F89: mehrere Ortstermine – im Kopf nur die Daten, Uhrzeit und Wetter stehen im Block darunter */
     doc.text(((typeof _fsWpNamensRolle==='function')?_fsWpNamensRolle(bericht):(pv?'Aufgenommen von':'Techniker'))+': '+(String(bericht.techniker||'').trim()||'–'),M,34); /* F88: der Name in einer eigenen Zeile, das Wort aus der Auswahl (Frank, 23.10.2026) */
+    } /* F155 */
     y=43;
+    if(_dkNeu)y=_fsDkPdfKopf(doc,bericht,t,{W:W,M:M,farbe:farbe}); /* F155: Titelband, „Auftrag und Umfang“, „Ortstermin“ */
     if(typeof _fsOtPdfBlock==='function')y=_fsOtPdfBlock(doc,bericht,y,M,W,farbe); /* F89: „Ortstermine“, wenn mehrere angehakt sind */
 
     if(pv&&typeof _fsPvPdfKopf==='function'){y=_fsPvPdfKopf(doc,bericht,t,y,M,W,farbe,'anlage');if(typeof _fsPvPdfFeldFotos==='function')y=await _fsPvPdfFeldFotos(doc,bericht,y,M,W);y=_fsPvPdfKopf(doc,bericht,t,y,M,W,farbe,'rest');}else{ /* F79 */ /* F75: PV-Protokoll – Vor Ort, Anlage, nur vorhanden, Unterlagen statt Dachaufbau */
@@ -12975,6 +12988,7 @@ async function _fsWpPdf(bericht,task){
       doc.setPage(p);doc.setFontSize(8);doc.setTextColor(150,150,150);
       doc.text('Seite '+p+' von '+pages,W/2,292,{align:'center'});
       doc.text('sv-fb.de',W-M,292,{align:'right'});
+      if(_dkNeu&&typeof _fsDkPdfFuss==='function')_fsDkPdfFuss(doc,bericht,titel,M); /* F155 */
     }
 
     const blob=doc.output('blob');
@@ -12995,6 +13009,363 @@ async function _fsWpPdf(bericht,task){
     toast('PDF-Fehler: '+e.message,'error');
     return null;
   }
+}
+
+/* ══ F155: DACHPROTOKOLL – NEUER KOPF (der Kopf wie in Besichtigung und Begehung) ═══════════════════════════
+   Nur NEU angelegte Dachprotokolle (Wartung | Inspektion, Flachdach | Steildach) tragen die Marke wpKopf=2. Sie bekommen im Formular zwei Kästen –
+   „Auftrag und Objekt“ und „Ortstermin“ (mit Anwesenden und 🌤 Wetter) – und im PDF das Titelband mit den Abschnitten „Auftrag und Umfang“ und
+   „Ortstermin“. Diese Abschnitte tragen KEINE Nummer: die Nummern gehören der Prüfliste. Vor dem PDF (nur am PC) steht eine Hinweisliste; sie sperrt nichts.
+   Ein Protokoll OHNE die Marke – alles, was vor F155 angelegt wurde, und jedes PV-Protokoll – bleibt in Formular und PDF, wie es war.
+   Keine Uhrzeit des Termins: eine Stunde gibt es nur am Wert des Wetterdienstes. Der Name bleibt in „techniker“, das Wort davor ist fest „Durchgeführt von“;
+   die Bezeichnung dahinter („– Sachverständiger“) steht in kopf.rolle. Benutzt Bausteine der Besichtigung und der Begehung und ändert sie nicht –
+   welche, zählt _pruefung\test_gemeinsame_teile.js auf. Fehlt einer der tragenden Bausteine, gibt es den neuen Kopf nicht (dann bleibt alles beim alten). */
+const FS_DK_ROLLE_LS='pam_fs_dk_rolle';
+const FS_DK_WETTER_FELDER=['wetter','aussenT','aussenRf','letzterRegen','wetterQuelle','wetterAbruf','wetterTag','wetterStunde','wetterOrt','wetterOrtArt'];
+function _fsDkT(v){return String(v==null?'':v).replace(/\s+/g,' ').trim();}
+function _fsDkBereit(){
+  return typeof _fsBsUi==='function'&&typeof _fsBsFenster==='function'&&typeof _fsBsAnwesendText==='function'&&typeof _fsBsAnwesendWahl==='function'
+    &&typeof _fsBsAnwesendHat==='function'&&typeof _fsBsAnwesendDazu==='function'&&typeof _fsBsAnwesendWeg==='function'
+    &&typeof _fsBnAusKarte==='function'&&typeof _fsBsAufgabeAusKarte==='function'&&typeof _fsWetterKurz==='function';
+}
+/* Hat dieses Protokoll den neuen Kopf? (Die Ansicht für mehrere Ortstermine ist eine Kopie – sie trägt die Marke mit.) */
+function _fsDkIst(b){return !!b&&typeof b==='object'&&b.vorlage==='wartungsprotokoll'&&b.wpKopf===2&&!b.art&&_fsDkBereit();}
+/* Die Bezeichnung hinter dem Namen: das Gerät merkt sich die letzte Wahl fürs Dachprotokoll; solange dort nichts steht, gilt die der Besichtigung. */
+function _fsDkRolle(neu){
+  try{
+    if(typeof neu==='string'){const v=_fsDkT(neu).slice(0,40);if(v)localStorage.setItem(FS_DK_ROLLE_LS,v);return v;}
+    const v=_fsDkT(localStorage.getItem(FS_DK_ROLLE_LS));
+    if(v)return v;
+  }catch(e){}
+  return (typeof _fsBsRolle==='function')?_fsDkT(_fsBsRolle()):'';
+}
+/* Beim Anlegen: die Marke setzen und aus der Karte füllen, was leer ist. Das PV-Protokoll bekommt nichts davon. */
+function _fsDkEinrichten(b,t,wahl){
+  if(!b||typeof b!=='object'||b.vorlage!=='wartungsprotokoll'||b.art||(wahl&&wahl.art==='pv')||!_fsDkBereit())return b;
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  const k=b.kopf;
+  b.wpKopf=2;b.protName='';
+  k.auftrag='';k.auftragVom='';k.pruefauftrag='';k.vorOrtWetter='';k.anwesend=[];
+  if(t&&typeof t==='object'){_fsBnAusKarte(b,t,false);_fsBsAufgabeAusKarte(b,t);}
+  k.rolle=_fsDkRolle();
+  b.wetterImPdf=true;
+  b.namensRolle='Durchgeführt von'; /* fest – der Merkplatz des Geräts für dieses Wort (PV-Protokoll) bleibt unberührt */
+  return b;
+}
+function _fsDkVervollstaendigen(b){
+  if(!b||typeof b!=='object'||b.vorlage!=='wartungsprotokoll'||b.wpKopf!==2||b.art)return b;
+  if(!b.kopf||typeof b.kopf!=='object')b.kopf={};
+  const k=b.kopf;
+  k.anwesend=(Array.isArray(k.anwesend)?k.anwesend:[]).filter(p=>p&&typeof p==='object'&&_fsDkT(p.name));
+  ['auftrag','auftragVom','pruefauftrag','rolle','vorOrtWetter','wetterDatum','wetterUhr'].forEach(f=>{if(typeof k[f]!=='string')k[f]=(k[f]==null)?'':String(k[f]);});
+  if(typeof b.protName!=='string')b.protName=(b.protName==null)?'':String(b.protName);
+  if(typeof b.wetterImPdf!=='boolean')b.wetterImPdf=true;
+  return b;
+}
+function _fsDkStrasse(b){return _fsDkT(b&&b.kopf&&b.kopf.objektAdresse).split(',')[0].trim();}
+/* Der Name, den das Protokoll ohne eigenen Namen trägt – nur als Platzhalter im Feld „Name“, nie gespeichert */
+function _fsDkNameAuto(b){
+  const art=(_fsWpArt(b)==='inspektion'?'Inspektion ':'Wartung ')+(_fsWpDachart(b)==='steil'?'Steildach':'Flachdach');
+  return [art,_fsDkStrasse(b)].filter(Boolean).join(' · ');
+}
+function _fsDkWer(b){
+  const n=_fsDkT(b&&b.techniker),r=_fsDkT(b&&b.kopf&&b.kopf.rolle);
+  return n+(n&&r?' – '+r:'');
+}
+function _fsDkWetterDienst(b){return (typeof _fsWetterKurz==='function')?_fsDkT(_fsWetterKurz((b&&b.kopf)||{})):'';}
+function _fsDkWetterKurz(b){return [_fsDkWetterDienst(b),_fsDkT(b&&b.kopf&&b.kopf.vorOrtWetter)].filter(Boolean).join(' · ');}
+/* Der Satz unter „Wetter für den Tag“: welcher Wert würde jetzt geholt? */
+function _fsDkWetterSatz(b,jetzt){
+  const k=(b&&b.kopf)||{},p=n=>('0'+n).slice(-2),roh=_fsDkT(k.wetterUhr);
+  if(typeof _fsBsTerminStunde!=='function'||typeof _fsBsWetterTag!=='function')return '';
+  if(roh&&typeof _fsVbUhr==='function'&&!_fsVbUhr(roh))return '⚠ „'+roh+'“ ist keine Stunde – bitte so schreiben: 10:00';
+  const tm=_fsBsTerminStunde(b,jetzt),tag=_fsBsWetterTag(b);
+  if(!tm)return '⚠ Der Tag ist nicht lesbar – bitte so schreiben: TT.MM.JJJJ';
+  if(tm.zurueck<0)return 'Der '+tag+' liegt noch vor dir – der Wetterdienst liefert nur, was schon war.';
+  if(tm.std===null)return 'Für den '+tag+' fehlt die Stunde – bitte eintragen, zum Beispiel 10:00.';
+  if(tm.zurueck===0){
+    const um=/^(\d{2}):(\d{2})$/.exec((roh&&typeof _fsVbUhr==='function')?_fsVbUhr(roh):'');
+    if(!um)return 'Heute ohne Stunde: PAM holt den Wert von jetzt ('+p(tm.std)+':00 Uhr).';
+    if(+um[1]+(+um[2]>=30?1:0)>tm.std)return 'Für '+um[0]+' Uhr gibt es heute noch keinen Wert – PAM holt den Wert von jetzt ('+p(tm.std)+':00 Uhr).';
+  }
+  return 'Geholt wird der Wert vom '+tag+', '+p(tm.std)+':00 Uhr (der Wetterdienst liefert volle Stunden).';
+}
+/* Fenster der Besichtigung (blauer Kopf) in der Farbe des Dachprotokolls */
+function _fsDkGruen(f){
+  try{const kopf=f&&f.ov&&f.ov.firstChild&&f.ov.firstChild.firstChild;if(kopf&&kopf.style)kopf.style.background=FS_WP_FARBE;}catch(e){}
+  return f;
+}
+/* ── Formular: die zwei Kästen über „Dachaufbau“. Die Bausteine (Felder, Knöpfe, Klapp-Kästen) sind die der Besichtigung; „auf/zu“ gilt, solange das
+   Formular offen ist. Ein frisch angelegtes Protokoll zeigt beide Kästen offen, ein wieder geöffnetes zeigt sie zu. ── */
+function _fsDkUi(ov,bericht,t,neu,frisch){
+  let ui=ov&&ov._fsDkUiObj;
+  if(!ui||ui.bericht!==bericht){
+    ui=_fsBsUi(bericht,t);
+    ui.HAUPT='border:2px solid '+FS_WP_FARBE+';background:'+FS_WP_FARBE+';color:#fff;';
+    ui.auf.auftrag=!!frisch;ui.auf.termin=!!frisch;
+    if(ov)ov._fsDkUiObj=ui;
+  }
+  ui.neu=(typeof neu==='function')?neu:function(){};
+  return ui;
+}
+function _fsDkTeil(ov,bericht,t,body,neu,datumEl,frisch){
+  if(!_fsDkIst(bericht)||!body)return null;
+  const ui=_fsDkUi(ov,bericht,t,neu,frisch);
+  const w=ui.el('div','--fs-hfa:var(--text);padding:0 0 14px;background:var(--bg2);border-bottom:1px solid var(--border);');w.setAttribute('data-fs-dk','1');
+  _fsDkTeilAuftrag(ui,w);
+  _fsDkTeilTermin(ui,w,datumEl);
+  body.appendChild(w);
+  if(datumEl&&typeof datumEl.addEventListener==='function'&&!datumEl._fsDkHoert){ /* das Datum oben im Kopf des Formulars und das im Kasten sind dasselbe Feld */
+    datumEl._fsDkHoert=true;
+    datumEl.addEventListener('input',()=>{const f=ui._dkDatum;if(f&&f.value!==datumEl.value)f.value=datumEl.value;if(typeof ui._dkWetterNeu==='function')ui._dkWetterNeu();});
+  }
+  return w;
+}
+function _fsDkTeilAuftrag(ui,body){
+  const b=ui.bericht,k=b.kopf;
+  const ka=ui.kasten('Auftrag und Objekt','auftrag',[_fsDkT(k.auftrag),_fsDkStrasse(b)].filter(Boolean).join(' · '));
+  ka.k.setAttribute('data-fs-dk-kasten','auftrag');
+  body.appendChild(ka.k);
+  const inn=ka.inn;if(!inn)return;
+  const feld=(label,obj,key,platz,name)=>{const f=ui.eingabe(obj,key,platz,name);inn.appendChild(ui.zeile(label,f));return f;};
+  feld('Name',b,'protName','von selbst: '+_fsDkNameAuto(b),'dk-name');
+  inn.appendChild(ui.klein('Nur für die Liste der Formulare an der Karte. Steht nicht im PDF.'));
+  feld('Auftrag',k,'auftrag','Kostenstelle, Rep-Nr.','dk-auftrag');
+  feld('Auftrag vom',k,'auftragVom','TT.MM.JJJJ','dk-auftragvom');
+  feld('Auftraggeber',k,'auftraggeber','Auftraggeber','dk-auftraggeber');
+  feld('Objekt',k,'objektAdresse','Straße, Ort','dk-objekt');
+  inn.appendChild(ui.zeile('Aufgabenstellung',ui.textfeld(k,'pruefauftrag','z. B. Jährliche Wartung laut Wartungsvertrag (freiwillig)','dk-aufgabe',2)));
+  const holen=ui.knopf('↻ aus der Karte','data-fs-dk-auskarte','',()=>{
+    const karte=ui.karte(),n=_fsBnAusKarte(b,karte,false),a=_fsBsAufgabeAusKarte(b,karte);
+    if(n||a)scheduleSave();
+    toast((typeof _fsBsGeholtText==='function')?_fsBsGeholtText(n,a,b,karte):((n||a)?'Aus der Karte übernommen':'Die Karte hat nichts anderes als das Formular'),'info',3500);
+    ui.neu();
+  });
+  inn.appendChild(ui.reihe(holen,ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,'Holt nur leere Felder nach. Was du selbst geschrieben hast, bleibt.')));
+}
+function _fsDkTeilTermin(ui,body,datumEl){
+  const b=ui.bericht,k=b.kopf;
+  const ka=ui.kasten('Ortstermin','termin',[_fsDkT(b.datum),_fsDkWer(b),_fsDkWetterKurz(b)].filter(Boolean).join(' · '));
+  ka.k.setAttribute('data-fs-dk-kasten','termin');
+  body.appendChild(ka.k);
+  ui._dkDatum=null;ui._dkWetterNeu=null;
+  const inn=ka.inn;if(!inn)return;
+  const datum=ui.eingabe(b,'datum','TT.MM.JJJJ','dk-datum',v=>{if(datumEl&&datumEl.value!==v)datumEl.value=v;if(typeof ui._dkWetterNeu==='function')ui._dkWetterNeu();});
+  ui._dkDatum=datum;
+  inn.appendChild(ui.zeile('Datum',datum));
+  const wer=ui.eingabe(b,'techniker','Vor- und Nachname','dk-durch');
+  wer.onchange=()=>{const v=_fsDkT(wer.value);if(v&&typeof _fsBgMerkName==='function')_fsBgMerkName(v);}; /* das Gerät merkt sich den Namen – wie bisher */
+  inn.appendChild(ui.zeile('Durchgeführt von',wer));
+  const fest=(typeof FS_BS_ROLLE==='string'&&FS_BS_ROLLE)?FS_BS_ROLLE:'Sachverständiger',rolle=_fsDkT(k.rolle),woerter=[fest];
+  [_fsDkRolle(),rolle].forEach(x=>{if(x&&woerter.indexOf(x)<0)woerter.push(x);});
+  const rr=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;');rr.setAttribute('data-fs-dk-rolle',rolle);
+  const setzen=v=>{k.rolle=v;if(v)_fsDkRolle(v);scheduleSave();ui.neu();};
+  const chip=(text,wert,an,fn)=>{const x=ui.knopf(text,['data-fs-dk-rollenwort',wert],'border-radius:20px;'+(an?ui.HAUPT:''),fn);x.setAttribute('data-an',an?'1':'0');x.setAttribute('aria-pressed',an?'true':'false');return x;};
+  woerter.forEach(x=>rr.appendChild(chip(x,x,x===rolle,()=>setzen(x===rolle?'':x))));
+  rr.appendChild(chip('✎ eigene','✎',false,()=>{
+    const e=_fsEingabe('Deine Bezeichnung – sie steht im PDF hinter dem Namen:',(rolle&&rolle!==fest)?rolle:'',b);
+    if(e===null)return;
+    const v=_fsDkT(e).slice(0,40);if(v)setzen(v);
+  }));
+  inn.appendChild(ui.zeile('als',rr));
+  inn.appendChild(ui.klein('Die Bezeichnung steht im PDF hinter dem Namen. Dieses Gerät merkt sie sich für das nächste Dachprotokoll.'));
+  _fsDkTeilAnwesend(ui,inn);
+  _fsDkTeilWetter(ui,inn);
+}
+/* Anwesend (freiwillig): die Personen der Karte als Knöpfe, dazu „＋ Person“. Eine neue Person fragt, ob sie auch in die Karte soll. */
+function _fsDkTeilAnwesend(ui,inn){
+  const b=ui.bericht,k=b.kopf,karte=ui.karte(),ich=_fsDkT(b.techniker).toLowerCase();
+  if(!Array.isArray(k.anwesend))k.anwesend=[];
+  const fertig=()=>{scheduleSave();ui.neu();};
+  inn.appendChild(ui.el('div','font-size:var(--fs13,13px);font-weight:700;margin:12px 0 6px;','Anwesend (freiwillig)'));
+  const reihe=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;');reihe.setAttribute('data-fs-dk-anwesend',String(k.anwesend.length));
+  _fsBsAnwesendWahl(b,karte,k).forEach(p=>{
+    if(!p||!p.name||p.name.toLowerCase()===ich)return;
+    const an=_fsBsAnwesendHat(k,p.name);
+    const x=ui.knopf((an?'✓ ':'')+p.name+(p.rolle?' – '+p.rolle:''),['data-fs-dk-person',p.name],'border-radius:20px;'+(an?ui.HAUPT:''),()=>{
+      if(an){_fsBsAnwesendWeg(k,p.name);fertig();return;}
+      if(p.firma&&typeof _fsBsFirmaAnwesend==='function'){_fsDkGruen(_fsBsFirmaAnwesend(ui,k,p,fertig));return;}
+      _fsBsAnwesendDazu(k,p.name,p.rolle);fertig();
+    });
+    x.setAttribute('data-an',an?'1':'0');x.setAttribute('aria-pressed',an?'true':'false');
+    reihe.appendChild(x);
+  });
+  reihe.appendChild(ui.knopf('＋ Person','data-fs-dk-person-neu','border-radius:20px;',()=>{
+    const e=_fsEingabe('Wer war noch dabei? Vor- und Nachname:','',b);
+    if(e===null)return;
+    const n=_fsDkT(e).slice(0,80);if(!n)return;
+    const r0=_fsEingabe('Bezeichnung von „'+n+'“ – zum Beispiel Hausmeister oder Verwaltung. Leer lassen geht auch.','',b);
+    const r=(r0===null)?'':_fsDkT(r0).slice(0,40);
+    if(!_fsBsAnwesendDazu(k,n,r)){toast('„'+n+'“ steht schon da','info',2500);return;}
+    fertig();
+    if(typeof _fsBsPersonNeu==='function')_fsDkGruen(_fsBsPersonNeu(ui,n,r));
+  }));
+  inn.appendChild(reihe);
+  inn.appendChild(ui.klein('Die Knöpfe sind die Personen aus der Karte. Eine neue Person fragt, ob sie auch in die Karte soll. Ohne Auswahl steht im PDF „niemand weiter“.'));
+}
+/* Kasten „🌤 Wetter“: der Wert des Wetterdienstes für Tag und Stunde (geholt mit dem Baustein der Besichtigung), dazu „Selbst vor Ort“ und der
+   Schalter „im PDF / nicht im PDF“. Der Tag gilt nur fürs Wetter – das Datum des Protokolls ändert er nicht. */
+function _fsDkTeilWetter(ui,inn){
+  const b=ui.bericht,k=b.kopf,imPdf=b.wetterImPdf!==false,kurz=_fsDkWetterKurz(b);
+  const ka=ui.kasten('🌤 Wetter','wetter',(kurz||'noch nichts eingetragen')+(imPdf?' · im PDF':' · nicht im PDF'));
+  ka.k.style.margin='10px 0 0';ka.k.setAttribute('data-fs-dk-kasten','wetter');
+  inn.appendChild(ka.k);
+  const w=ka.inn;if(!w)return;
+  w.appendChild(ui.klein('PAM holt vom Wetterdienst den Wert des Tages und der Stunde, die hier stehen – auch Tage später im Büro. Oder du schreibst selbst hinein, was du vor Ort siehst.'));
+  const schmal=(breite,platz,wert,name,hilfe)=>{const f=ui.el('input',ui.FELD+'flex:0 1 '+breite+'px;width:'+breite+'px;');f.type='text';f.autocomplete='off';f.placeholder=platz;f.value=wert;f.setAttribute('data-fs-dk-feld',name);f.setAttribute('aria-label',hilfe);return f;};
+  const tag=schmal(140,'TT.MM.JJJJ',_fsDkT(k.wetterDatum)||_fsDkT(b.datum),'wettertag','Tag, für den der Wetterdienst geholt wird');
+  const uhr=schmal(96,'hh:mm',_fsDkT(k.wetterUhr),'wetteruhr','Stunde, für die der Wetterdienst geholt wird');
+  const satz=ui.klein(_fsDkWetterSatz(b),'data-fs-dk-wettersatz');
+  ui._dkWetterNeu=()=>{if(!_fsDkT(k.wetterDatum)&&tag.value!==_fsDkT(b.datum))tag.value=_fsDkT(b.datum);satz.textContent=_fsDkWetterSatz(b);};
+  tag.oninput=()=>{const v=_fsDkT(tag.value);k.wetterDatum=(v&&v!==_fsDkT(b.datum))?v:'';scheduleSave();satz.textContent=_fsDkWetterSatz(b);};
+  uhr.oninput=()=>{k.wetterUhr=uhr.value;scheduleSave();satz.textContent=_fsDkWetterSatz(b);};
+  uhr.addEventListener('blur',()=>{const u=(typeof _fsVbUhr==='function')?_fsVbUhr(uhr.value):'';if(u&&u!==uhr.value){uhr.value=u;k.wetterUhr=u;scheduleSave();satz.textContent=_fsDkWetterSatz(b);}}); /* „10“ oder „10.30“ wird beim Verlassen des Felds zu „10:00“ / „10:30“ */
+  const holen=ui.knopf(_fsDkT(k.wetterAbruf)?'↻ neu holen':'🌤 holen','data-fs-dk-wetterholen','',()=>{
+    if(typeof _fsBsWetterHolen!=='function'||typeof _fsBsTerminStunde!=='function'){toast('Der Wetterdienst ist hier nicht verfügbar','error',5000);return;}
+    const roh=_fsDkT(k.wetterUhr);
+    if(roh&&typeof _fsVbUhr==='function'&&!_fsVbUhr(roh)){toast('Die Stunde bitte so schreiben: 10:00','error',5000);return;}
+    const tm=_fsBsTerminStunde(b);
+    if(tm&&tm.zurueck>0&&tm.std===null){toast('Für einen früheren Tag bitte zuerst die Stunde eintragen (zum Beispiel 10:00) – PAM holt den Wert genau dieser Stunde','error',6000);return;}
+    if(tm&&tm.zurueck===0&&!roh&&tm.std!==null){k.wetterUhr=('0'+tm.std).slice(-2)+':00';scheduleSave();} /* heute ohne Stunde: der Wert der laufenden Stunde – sie steht danach im Feld */
+    _fsBsWetterHolen(ui);
+  });
+  const zeile=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:2px;');
+  zeile.append(ui.el('span','flex:0 0 auto;'+ui.KLEIN,'Wetter für den Tag'),tag,uhr,holen);
+  w.appendChild(zeile);w.appendChild(satz);
+  const dienst=_fsDkWetterDienst(b);
+  if(dienst){
+    const wert=(typeof _fsBsWetterWert==='function')?_fsDkT(_fsBsWetterWert(k)):'';
+    const z=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px;');z.setAttribute('data-fs-dk-wetterwert','1');
+    z.appendChild(ui.el('div','flex:1 1 220px;min-width:0;font-size:var(--fs14,14px);line-height:1.4;','Wetterdienst: '+dienst+(wert?' ('+wert+')':'')));
+    z.appendChild(ui.knopf('✕ entfernen','data-fs-dk-wetterweg','',()=>{
+      if(!_fsFrage('Die Angaben des Wetterdienstes aus dem Protokoll entfernen? Was du selbst geschrieben hast, bleibt.',b))return;
+      FS_DK_WETTER_FELDER.forEach(f=>{k[f]='';});scheduleSave();ui.neu();
+    }));
+    w.appendChild(z);
+    const vermerk=(typeof _fsBsWetterVermerk==='function')?_fsDkT(_fsBsWetterVermerk(k)):'';
+    if(vermerk)w.appendChild(ui.klein(vermerk,'data-fs-dk-wettervermerk'));
+  }
+  w.appendChild(ui.zeile('Selbst vor Ort',ui.eingabe(k,'vorOrtWetter','z. B. Dachfläche feucht, Laub in der Rinne','dk-vorort')));
+  const sw=ui.el('div','display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px;');sw.setAttribute('data-fs-dk-wetterpdf',imPdf?'ja':'nein');
+  [[true,'im PDF'],[false,'nicht im PDF']].forEach(x=>{
+    const an=imPdf===x[0];
+    const c=ui.knopf(x[1],['data-fs-dk-wetterpdf-knopf',x[0]?'ja':'nein'],'border-radius:20px;'+(an?ui.HAUPT:''),()=>{if(an)return;b.wetterImPdf=x[0];scheduleSave();ui.neu();});
+    c.setAttribute('data-an',an?'1':'0');c.setAttribute('aria-pressed',an?'true':'false');
+    sw.appendChild(c);
+  });
+  sw.appendChild(ui.el('span','flex:1 1 200px;min-width:0;'+ui.KLEIN,'Gilt für beides – den Wert des Wetterdienstes und was du selbst geschrieben hast.'));
+  w.appendChild(sw);
+}
+/* ── PDF: was steht im Kopf? Reine Rechnung (ohne Zeichnen). Leere Zeilen fallen weg; „Umfang“ rechnet PAM aus Dachart und Art. ── */
+function _fsDkAufbau(b,t){
+  const k=(b&&b.kopf)||{},voll=z=>z.filter(x=>x&&_fsDkT(x[1]));
+  const objekt=_fsDkT(k.objektAdresse)||_fsDkT(t&&t.adresse);
+  const umfang=(_fsWpDachart(b)==='steil'?'Steildach':'Flachdach')+' · '+(_fsWpArt(b)==='inspektion'?'Inspektion (Sichtprüfung)':'Wartung (Sichtprüfung und Wartungsarbeiten)');
+  const mehrere=!!(b&&b._ot&&b._ot.mehrere&&typeof _fsOtDatumText==='function'),datum=mehrere?_fsDkT(_fsOtDatumText(b)):_fsDkT(b&&b.datum);
+  const auftrag=voll([['Auftrag',k.auftrag],['Auftrag vom',k.auftragVom],['Auftraggeber',k.auftraggeber],['Objekt',objekt],['Aufgabenstellung',String(k.pruefauftrag==null?'':k.pruefauftrag).trim()],['Umfang',umfang]]);
+  const termin=[['Datum',datum||'–'],['Durchgeführt von',_fsDkWer(b)||'nicht eingetragen'],['Anwesend',_fsBsAnwesendText(k)||'niemand weiter']];
+  let hinweis='';
+  if(b&&b.wetterImPdf!==false){
+    const dienst=_fsDkWetterDienst(b),geholt=!!_fsDkT(k.wetterAbruf),selbst=_fsDkT(k.vorOrtWetter);
+    if(dienst)termin.push([geholt?'Wetter laut Wetterdienst':'Wetter',dienst]);
+    if(selbst)termin.push(['Selbst vor Ort',selbst]);
+    if(dienst&&geholt){
+      const wert=(typeof _fsBsWetterWert==='function')?_fsDkT(_fsBsWetterWert(k)):'',ort=(k.wetterOrtArt==='geraet')?'den Standort des Geräts beim Abruf':_fsDkT(k.wetterOrt);
+      hinweis=['Angabe des Wetterdienstes Open-Meteo'+(ort?' für '+ort:''),wert].filter(Boolean).join(', ')+' – laut Wetterdienst, nicht vor Ort gemessen.';
+    }
+  }
+  return {titel:_fsWpTitelText(b),unter:[objekt,datum?(mehrere?'Ortstermine am ':'Ortstermin am ')+datum:''].filter(Boolean),auftrag:auftrag,termin:termin,hinweis:hinweis};
+}
+/* PDF: Titelband und die zwei Abschnitte zeichnen. o = {W, M, farbe}. Gibt das neue y zurück. */
+function _fsDkPdfKopf(doc,b,t,o){
+  const W=o.W,M=o.M,B=W-2*M,farbe=o.farbe,bau=_fsDkAufbau(b,t);
+  const teile=x=>[].concat(doc.splitTextToSize(String(x),B));
+  const schwarz=()=>{doc.setTextColor(0,0,0);doc.setDrawColor(0,0,0);doc.setLineWidth(0.2);doc.setFont('helvetica','normal');};
+  doc.setFontSize(15);doc.setFont('helvetica','bold');
+  const tz=teile(bau.titel).slice(0,3),band=9+tz.length*6.4+bau.unter.length*4.6;
+  doc.setFillColor(farbe[0],farbe[1],farbe[2]);doc.rect(0,0,W,band,'F');
+  doc.setTextColor(255,255,255);doc.text(tz,M,10.5);
+  let by=16.5+(tz.length-1)*6.4;
+  doc.setFontSize(9);doc.setFont('helvetica','normal');
+  bau.unter.forEach(u=>{doc.text(teile(u)[0],M,by);by+=4.6;});
+  let y=band+5;schwarz();
+  const abschnitt=txt=>{doc.setFillColor(230,244,235);doc.rect(M,y,B,7,'F');doc.setFontSize(10);doc.setFont('helvetica','bold');doc.setTextColor(farbe[0],farbe[1],farbe[2]);doc.text(txt,M+2,y+5);y+=9;schwarz();};
+  const links={fontStyle:'bold',cellWidth:48,fillColor:[244,246,244]},rechts={cellWidth:B-48};
+  const tabelle=zeilen=>{
+    if(!zeilen.length)return;
+    if(typeof doc.autoTable!=='function'){doc.setFontSize(8.5);zeilen.forEach(z=>{doc.text(z[0]+': '+z[1],M,y+4);y+=5;});y+=2;return;}
+    doc.autoTable({startY:y,body:zeilen,theme:'grid',margin:{left:M,right:M},bodyStyles:{textColor:[0,0,0],fontSize:8.5,cellPadding:1.2,minCellHeight:5.6},columnStyles:{0:links,1:rechts}});
+    y=doc.lastAutoTable.finalY+3;
+  };
+  if(bau.auftrag.length){abschnitt('Auftrag und Umfang');tabelle(bau.auftrag);}
+  abschnitt('Ortstermin');tabelle(bau.termin);
+  if(bau.hinweis){doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(90,90,100);const hz=teile(bau.hinweis);doc.text(hz,M,y+2.6);y+=hz.length*3.8+1.5;schwarz();}
+  return y+3;
+}
+/* PDF: links unten auf jeder Seite, was das für ein Protokoll ist – „Dachprotokoll – Wartung Flachdach · Straße“ (zu lang: ohne die Straße) */
+function _fsDkPdfFuss(doc,b,titel,M){
+  const kurz=_fsDkT(titel),lang=[kurz,_fsDkStrasse(b)].filter(Boolean).join(' · ');
+  let text=lang;
+  try{if([].concat(doc.splitTextToSize(lang,72)).length>1)text=kurz;}catch(e){text=kurz;}
+  if(text)doc.text(text,M,292);
+}
+/* ── Hinweisliste vor dem PDF – reine Rechnung: was sollte man sich noch einmal ansehen? Jeder Hinweis {art, text, mehr}. Sie sperrt nichts. ── */
+function _fsDkHinweise(b,t){
+  const out=[],k=(b&&b.kopf)||{},auftrag=_fsDkT(k.auftrag),dazu=(art,text,mehr)=>{out.push({art:art,text:text,mehr:mehr||''});};
+  if(!_fsDkT(k.pruefauftrag))dazu('aufgabe','Aufgabenstellung ist leer','Im PDF fehlt dann die Zeile „Aufgabenstellung“.');
+  if(!auftrag)dazu('auftrag','Auftrag ist leer','Im PDF fehlt dann die Zeile „Auftrag“.');
+  else if(!/\brep\b/i.test(auftrag))dazu('rep','Auftrag ohne Rep-Nr.','Steht so im PDF: „'+auftrag+'“.');
+  if(!_fsDkT(b&&b.techniker))dazu('name','„Durchgeführt von“ ist leer','Im PDF steht dann „nicht eingetragen“.');
+  if(b&&b.wetterImPdf!==false){
+    if(!_fsDkWetterKurz(b))dazu('wetter','Wetter nicht geholt','Im PDF steht dann kein Wetter.');
+    else if(_fsDkWetterDienst(b)){
+      const wt=(typeof _fsBsWetterTagHinweis==='function')?_fsDkT(_fsBsWetterTagHinweis(b)):'';
+      if(wt)dazu('wettertag','Wetter von einem anderen Tag',wt.charAt(0).toUpperCase()+wt.slice(1));
+    }
+  }
+  const je=[];let offen=0;
+  ((b&&Array.isArray(b.sektionen))?b.sektionen:[]).forEach(s=>{
+    const n=(typeof _fsWpZaehlen==='function')?_fsWpZaehlen({sektionen:[s]}).of:0;
+    if(n){offen+=n;je.push('„'+_fsDkT(s&&s.titel)+'“: '+n);}
+  });
+  if(offen)dazu('offen',offen===1?'1 Prüfpunkt noch offen':offen+' Prüfpunkte noch offen',je.join(' · '));
+  return out;
+}
+/* Vor dem PDF: ohne Hinweise geht es sofort weiter (true). Sonst ein Fenster – „Zurück zum Formular“ (false) oder „PDF trotzdem erstellen“ (true).
+   Schließen = zurück. Ein Protokoll ohne den neuen Kopf bekommt nie ein Fenster. */
+function _fsDkVorPdf(bericht,t){
+  if(!_fsDkIst(bericht))return Promise.resolve(true);
+  const h=_fsDkHinweise(bericht,t);
+  if(h.length===0)return Promise.resolve(true);
+  return new Promise(fertig=>{
+    let jaPdf=false;
+    _fsDkGruen(_fsBsFenster(bericht,'Bevor das PDF entsteht – bitte kurz ansehen ('+h.length+')',(inhalt,zu)=>{
+      const el=(tag,stil,text)=>{const e=document.createElement(tag);e.style.cssText=stil;if(text!==undefined)e.textContent=text;return e;};
+      const liste=el('div','margin:0;');liste.setAttribute('data-fs-dk-hinweise',String(h.length));
+      h.forEach(x=>{
+        const z=el('div','padding:8px 10px;margin:6px 0;border:1px solid var(--border);border-left:4px solid var(--orange,#c96a00);border-radius:8px;');z.setAttribute('data-fs-dk-hinweis',x.art);
+        z.appendChild(el('div','font-size:var(--fs14,14px);font-weight:700;line-height:1.4;color:var(--text);',x.text));
+        if(x.mehr)z.appendChild(el('div','font-size:var(--fs13,13px);line-height:1.4;color:var(--text2);',x.mehr));
+        liste.appendChild(z);
+      });
+      inhalt.appendChild(liste);
+      const knopf=(text,attr,haupt,fn)=>{
+        const kn=el('button','font-family:inherit;cursor:pointer;border-radius:10px;min-height:var(--fsh44,44px);padding:6px 16px;font-size:var(--fs14,14px);font-weight:700;'+(haupt?'border:2px solid '+FS_WP_FARBE+';background:'+FS_WP_FARBE+';color:#fff;':'border:2px solid var(--border);background:var(--bg3);color:var(--text);'),text);
+        kn.type='button';kn.setAttribute(attr,'1');kn.onclick=fn;return kn;
+      };
+      const r=el('div','display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;');
+      r.append(knopf('← Zurück zum Formular','data-fs-dk-hinweise-zurueck',true,()=>{jaPdf=false;zu();}),knopf('PDF trotzdem erstellen','data-fs-dk-hinweise-trotzdem',false,()=>{jaPdf=true;zu();}));
+      inhalt.appendChild(r);
+      inhalt.appendChild(el('div','font-size:var(--fs12,12px);line-height:1.4;color:var(--text2);margin-top:10px;','Die Liste sperrt nichts. Sie zeigt nur, was vielleicht vergessen wurde.'));
+    },{name:'dk-hinweise',nachZu:()=>fertig(jaPdf)}));
+  });
+}
+/* Liste der Formulare an der Karte: der eigene Name des Protokolls steht klein vor der Straße. Ohne eigenen Namen (oder ohne den neuen Kopf): null –
+   dann gilt die Zeile wie bisher. Kürzel, Wortlaut und Straße kommen aus der Zeile, wie sie ohne eigenen Namen wäre – sie stehen nur an einer Stelle. */
+function _fsDkListeZeile(b,kartenname){
+  if(!_fsDkIst(b)||!_fsDkT(b.protName)||typeof _fsListeZeile!=='function')return null;
+  const z=_fsListeZeile(Object.assign({},b,{protName:''}),{title:kartenname});
+  if(!z)return null;
+  return {kurz:z.kurz,lang:z.lang,name:z.name,sub:[_fsDkT(b.protName),z.sub].filter(Boolean).join(' · ')};
 }
 
 /* ══ F74: PRÜFPROTOKOLL ANSCHLAGEINRICHTUNG (Sekuranten) – eigenes Formular, aus dem Dachprotokoll heraus angestoßen ════════════════════════════
@@ -23952,6 +24323,7 @@ function _fsListeZeile(b,t){
     const adr=String(k.objektAdresse||'').trim(),name=kartenname||adr||String(b.titel||'PV-Protokoll');
     return {kurz:'PV-'+(insp?'I-':'W-')+(steil ? 'STEIL' : 'FLADA'),lang:'PV-Protokoll – '+(insp?'Inspektion ':'Wartung ')+(steil?'Steildach':'Flachdach'),name,sub:[(adr&&adr!==name)?adr:'',(typeof _fsHausText==='function'?_fsHausText(k.haus):''),String(k.pvHersteller||'').trim()].filter(Boolean).join(' · ')};
   }
+  if(b.vorlage==='wartungsprotokoll'&&typeof _fsDkListeZeile==='function'){const dkZeile=_fsDkListeZeile(b,kartenname);if(dkZeile)return dkZeile;} /* F155: neuer Kopf – der eigene Name des Protokolls steht klein vor der Straße */
   if(b.vorlage==='wartungsprotokoll'){
     const steil=String(b.dachart||'').toLowerCase()==='steil',insp=String(b.wpArt||'').toLowerCase()==='inspektion'; /* F70: Dachinspektion */
     const adr=String((b.kopf&&(b.kopf.objektAdresse||b.kopf.adresse))||'').trim();
