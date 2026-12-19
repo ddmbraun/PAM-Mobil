@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F153';
+const PAM_FORMULARE_VERSION='F154';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -14550,6 +14550,7 @@ const FS_LZ_FARBE={temp:'#eb6834',feuchte:'#2a78d6',tau:'#1baf7a',abs:'#6250d6'}
 const FS_LZ_WT=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const FS_LZ_KLASSEN=[[0,40,'unter 40 %'],[40,50,'40 bis unter 50 %'],[50,60,'50 bis unter 60 %'],[60,70,'60 bis unter 70 %'],[70,80,'70 bis unter 80 %'],[80,101,'80 % und mehr']];
 const _fsLzDaten=new Map();  // Protokoll-Nummer → {roh, aus} – nur im Speicher, nie gespeichert
+const _fsLzKundeText=new Map(); // Protokoll-Nummer → zuletzt erstellte Kundendatei (die verschlüsselte Datei als Text) – nur im Speicher, nie gespeichert
 function _fsIstLangzeit(b){return !!b&&b.vorlage==='wartungsprotokoll'&&b.art==='langzeit';}
 
 /* ── Ortszeit Europe/Berlin: Sommerzeit vom letzten Sonntag im März 01:00 UTC bis zum letzten Sonntag im Oktober 01:00 UTC ── */
@@ -15849,14 +15850,22 @@ function _openLangzeitmessung(existingIdx){
     };
     return k;
   };
+  /* Reihenfolge: links alles zum PDF, rechts (als Paar, das gemeinsam umbricht) alles zur Kundendatei */
+  const kd=document.createElement('div');kd.setAttribute('data-fs-lz-kundegruppe','1');kd.style.cssText='display:flex;flex-wrap:wrap;gap:10px;margin-left:8px;';
+  kd.append(
+    fk('🔒 Kundendatei erstellen','data-fs-lz-kunde',false,()=>_fsLzKundeErstellen(bericht,currentTask()||t)),
+    fk('📂 Kundendatei öffnen','data-fs-lz-kundeauf',false,()=>_fsLzKundeOeffnen(bericht)));
   footer.append(
     meld,
     fk('📄 PDF erstellen','data-fs-lz-pdf',true,()=>_fsLzPdf(bericht,currentTask()||t)),
-    fk('🔒 Kundendatei erstellen','data-fs-lz-kunde',false,()=>_fsLzKundeErstellen(bericht,currentTask()||t)),
     fk('👁 Vorschau','data-fs-vorschau',false,()=>_fsVorschau(bericht,currentTask()||t)),
-    fk('📂 Öffnen','data-fs-lz-oeffnen',false,()=>_fsPdfOeffnen(bericht)));
+    fk('📂 PDF öffnen','data-fs-lz-oeffnen',false,()=>_fsPdfOeffnen(bericht)),
+    kd);
   ov.append(hdr,statusEl,body,footer);
   document.body.appendChild(ov);
+  /* schmales Fenster: die Knöpfe stehen in zwei Zeilen – der freie Rand unter dem Formular wächst mit der Leiste */
+  const rand=()=>{try{body.style.paddingBottom=Math.max(140,(footer.offsetHeight||0)+48)+'px';}catch(e){}};
+  rand();try{if(typeof ResizeObserver==='function')new ResizeObserver(rand).observe(footer);}catch(e){}
 }
 /* ── F110: Das PDF für die Akte. Nur Messwerte und daraus Berechnetes. „Nur zum Drucken“ (Schalter beim Erstellen): das PDF öffnet ohne Kennwort, Kopieren, Ändern und
    Kommentieren sind gesperrt. Das Sperr-Kennwort wird je PDF gewürfelt und nirgends gespeichert – ändern heißt: in PAM neu erstellen. ── */
@@ -16368,7 +16377,7 @@ function _fsLzKundeDaten(bericht,D,firma,fotos,task){
     [['Berechnet','Wasser in der Luft und Taupunkt, aus Temperatur und relativer Feuchte (Magnus-Formel)'],['Uhrzeiten',va!==vb?'Ortszeit: Winterzeit (MEZ) und Sommerzeit (MESZ), die Uhr wurde in der Messung umgestellt':(va===3600?'Winterzeit (MEZ)':'Sommerzeit (MESZ)')]],
     hinweise.length?[['Hinweise zur Datei',hinweise.join(' · ')]]:[]);
   const abstand=takt.charAt(0).toUpperCase()+takt.slice(1)+' ein Wert, so war das Gerät eingestellt.';
-  const genau=[['Messabstand',abstand+(ist174?' Möglich sind 1 Minute bis 24 Stunden.':'')]].concat(ist174?[
+  const genau=[['Messabstand',abstand]].concat(ist174?[
     ['Temperatur','±0,5 °C. Beispiel: Zeigt das Gerät 20,0 °C, sind es zwischen 19,5 und 20,5 °C.'],
     ['Feuchte','±3 % relative Feuchte. Beispiel: Zeigt das Gerät 57 %, sind es etwa 54 bis 60 %.'],
     ['Schnelle Änderungen',FS_LZ_TRAEGE+' Die Genauigkeit oben gilt erst nach dieser Zeit.']]:[['Genauigkeit','siehe Bedienungsanleitung des Geräts']],
@@ -16641,6 +16650,7 @@ async function _fsLzKundeErstellen(bericht,task){
       if((await _fsLzMitZeit(_fsLzEntschluesseln(pack,kennwort),FS_LZ_ZEIT.krypto,'Gegenprobe'))!==innen)throw new Error('Die Gegenprobe ist fehlgeschlagen.'); /* geht die Datei mit diesem Kennwort wieder auf? */
     }catch(e){console.error('[Langzeit] Verschlüsseln:',e);_fsLzSag('⚠ Die Kundendatei ließ sich nicht verschlüsseln: '+_fsLzGrund(e),'error',9000);return null;}
     const huelle=_fsLzKundeHuelle(pack),blob=new Blob([huelle],{type:'text/html'}),name=_fsLzKundeName(bericht,new Date());
+    _fsLzKundeText.set(bericht.id,huelle); /* für „📂 Kundendatei öffnen“ – auch wenn die Datei nur bei den Downloads landet */
     await _fsLzMeld('In Drive ablegen …');
     let inDrive=false,spaet=false;
     try{inDrive=await _fsLzMitZeit(_fsLzKundeNachDrive(blob,name,bericht,task),FS_LZ_ZEIT.ablage,'Kundendatei in Drive ablegen');}catch(e){spaet=!!(e&&e.zeit);inDrive=false;console.warn('[Langzeit] Ablage:',e);}
@@ -16652,6 +16662,44 @@ async function _fsLzKundeErstellen(bericht,task){
     }
     return huelle;
   }catch(e){console.error('[Langzeit] Kundendatei:',e);_fsLzSag('Fehler bei der Kundendatei: '+_fsLzGrund(e)+(_fsLzAnzeige.schritt?' (bei: '+_fsLzAnzeige.schritt+')':''),'error',9000);return null;}
+}
+/* Die zuletzt erstellte Kundendatei aus dem Formular heraus ansehen (nur am PC): aus dem Speicher (in dieser Sitzung erstellt), sonst aus dem Dokumente-Ordner der Karte (kundeDriveId).
+   ⛔ Die Datei läuft NIE unter der Adresse von PAM. Sie steht in einem abgeschotteten Rahmen (sandbox OHNE allow-same-origin): eine in Drive ausgetauschte Datei käme sonst an den
+   Speicher von PAM und an den Drive-Zugang. allow-scripts braucht das Entschlüsseln, allow-forms die Kennwort-Abfrage (ohne reagiert sie nicht). Die Rahmenseite selbst hat kein Skript.
+   Der Tab wird sofort beim Klick geöffnet und erst danach gefüllt – nach dem Warten auf Drive hielte ihn der Browser für ein ungefragtes Pop-up.
+   Zum Drucken taugt die Ansicht nicht (gedruckt würde nur der sichtbare Ausschnitt des Rahmens) – dafür die Datei selbst öffnen. */
+const FS_LZ_KUNDE_RAHMEN='allow-scripts allow-forms';
+function _fsLzKundeRahmen(huelle){
+  const attr=String(huelle).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  return ['<!DOCTYPE html>','<html lang="de"><head><meta charset="utf-8">','<meta name="viewport" content="width=device-width, initial-scale=1">','<title>Kundendatei – Ansicht aus PAM</title>',
+    '<style>html,body{margin:0;height:100%;overflow:hidden;background:#e9ecf2;}iframe{display:block;border:0;width:100%;height:100%;}</style></head>',
+    '<body><iframe title="Kundendatei" sandbox="'+FS_LZ_KUNDE_RAHMEN+'" srcdoc="'+attr+'"></iframe></body></html>',''].join('\n');
+}
+async function _fsLzKundeOeffnen(bericht){
+  let w=null;
+  try{
+    _fsLzAnzeige.schritt='';
+    let huelle=_fsLzKundeText.get(bericht.id)||'';
+    if(!huelle&&!bericht.kundeDriveId){_fsLzSag('Noch keine Kundendatei im Dokumente-Ordner der Karte – bitte zuerst „🔒 Kundendatei erstellen“. Eine Datei bei den Downloads öffnest du dort mit Doppelklick.','info',8000);return false;}
+    if(!huelle&&!(typeof tokenValid==='function'&&tokenValid())){_fsLzSag('Drive ist nicht verbunden – die Kundendatei lässt sich gerade nicht aus dem Dokumente-Ordner holen.','info',7000);return false;}
+    w=_fsWin(bericht).open('','_blank');
+    if(!w){_fsLzSag('⚠ Der Browser hat den neuen Tab nicht geöffnet (Pop-up-Sperre). Bitte Pop-ups für PAM erlauben und den Knopf noch einmal drücken.','error',9000);return false;}
+    try{w.opener=null;}catch(e){}
+    if(!huelle){
+      try{w.document.title='Kundendatei wird geholt …';w.document.body.textContent='Die Kundendatei wird aus Drive geholt …';}catch(e){}
+      await _fsLzMeld('Kundendatei aus Drive holen …');
+      huelle=await _fsLzMitZeit(_fsDriveText(bericht.kundeDriveId),FS_LZ_ZEIT.daten,'Kundendatei aus Drive holen');
+      if(!huelle)throw new Error('Die Datei in Drive ist leer');
+    }
+    w.document.open();w.document.write(_fsLzKundeRahmen(huelle));w.document.close();
+    _fsLzSag('✓ Kundendatei im neuen Tab – mit dem Kennwort öffnen, so sieht sie der Kunde.','success',5000);
+    return true;
+  }catch(e){
+    try{if(w)w.close();}catch(x){}
+    console.warn('[Langzeit] Kundendatei öffnen:',e);
+    _fsLzSag('⚠ Die Kundendatei ließ sich nicht öffnen: '+_fsLzGrund(e)+' – bitte neu erstellen oder in der Karte unter „🗂 Dokumente“ nachsehen.','error',9000);
+    return false;
+  }
 }
 
 /* ══ F111: AUFSTELLPROTOKOLL (Datenlogger beim Bewohner) – eigenes Formular „📝 Aufstellprotokoll“ ═════════════════════════════════════════
