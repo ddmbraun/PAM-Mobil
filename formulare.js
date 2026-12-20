@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F157';
+const PAM_FORMULARE_VERSION='F158';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -10989,7 +10989,7 @@ function _fsOtVerbindenKnoepfe(dach,t,art,stil,neu){
     k.title='Das '+name+' gibt es schon an dieser Karte – mit diesem Dachprotokoll verbinden, dann kommst du oben mit einem Knopf hin und zurück';
     k.onclick=()=>{
       if(!_fsFrage(name+' vom '+(b.datum||'–')+' mit diesem Dachprotokoll verbinden?\n\nDanach kommst du oben in der Zeile „📅 Weiterer Ortstermin“ mit einem Knopf hin und zurück. Inhalte ändern sich nicht.',dach))return;
-      if(_fsOtVerbinden(dach,b)){if(typeof scheduleSave==='function')scheduleSave();if(typeof toast==='function')toast('✓ '+name+' vom '+(b.datum||'–')+' verbunden','success',3500);if(typeof neu==='function')neu();}
+      if((typeof _fsOtVerbindenInKarte==='function')?_fsOtVerbindenInKarte(t,dach,b):_fsOtVerbinden(dach,b)){if(typeof scheduleSave==='function')scheduleSave();if(typeof toast==='function')toast('✓ '+name+' vom '+(b.datum||'–')+' verbunden','success',3500);if(typeof neu==='function')neu();} /* F158: in der Karte, wie sie jetzt ist */
     };
     return k;
   });
@@ -12059,6 +12059,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   if(typeof existingIdx==='number'&&t.pruefberichte[existingIdx]&&t.pruefberichte[existingIdx].vorlage==='wartungsprotokoll'){
     bericht=t.pruefberichte[existingIdx];
   }else{
+    if(typeof existingIdx==='number'){if(typeof _fsProtFehlt==='function')_fsProtFehlt();return;} /* F158: ein bestimmtes Protokoll war gemeint und steht dort nicht (mehr) – Meldung, nie die Auswahl für ein neues Dachprotokoll */
     if(!wahl&&typeof _fsWpWahl==='function'){_fsWpWahl(w=>{if(w)_openWartungsprotokollMobil(undefined,w);});return;} /* F70: erst fragen – Flachdach | Steildach, Wartung | Inspektion */
     bericht=_fsWpNeuerBericht(t,wahl);
     t.pruefberichte.push(bericht);scheduleSave();
@@ -12185,22 +12186,28 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     if(typeof _fsWpPlanZeile==='function')w.appendChild(_fsWpPlanZeile(bericht)); /* F85: „🗺 Plan (Foto)“ */
     return w;
   };
+  /* F158: die Karte und ihre Protokoll-Liste, wie sie JETZT sind – das Formular kennt die Karte nur aus dem Augenblick, in dem es aufging */
+  const _wpKarte=()=>(typeof _fsKarteJetzt==='function')?_fsKarteJetzt(t):t;
+  const _wpListe=()=>{const K=_wpKarte();return (K&&Array.isArray(K.pruefberichte))?K.pruefberichte:[];};
+  /* F158: ein anderes Protokoll der Karte über seine Nummer öffnen – dieses Formular geht erst zu, wenn das andere gefunden ist */
+  const _wpAufNr=nr=>(typeof _fsProtOeffnenNr==='function')?_fsProtOeffnenNr(t,nr,()=>ov.remove()):false;
   /* F81: im Dachprotokoll – „☀ PV-Protokoll anlegen“ (legt das PV-Protokoll derselben Karte an, Dachart/Art übernommen, beide kennen sich) oder die Verknüpfungszeile zum vorhandenen; Muster: _anZeile (F74) */
   const _pvVerknuepfung=()=>{
     const w=document.createElement('div');w.setAttribute('data-wp-pv','1');w.style.cssText='padding:6px 14px 10px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;align-items:center;';
-    const idx=(bericht.pvId&&Array.isArray(t.pruefberichte))?t.pruefberichte.findIndex(x=>x&&x.id===bericht.pvId&&x.art==='pv'):-1;
+    const PL=_wpListe(),idx=bericht.pvId?PL.findIndex(x=>x&&x.id===bericht.pvId&&x.art==='pv'):-1; /* F158: gesucht wird in der Karte von jetzt */
     const stil='padding:8px 12px;min-height:36px;border-radius:10px;border:1px solid #b45309;background:rgba(180,83,9,.08);color:#b45309;font-size:var(--fs13,13px);font-weight:600;cursor:pointer;font-family:inherit;';
     if(idx>=0&&typeof _fsOtSprungKnopf==='function'){w.style.display='none';w.setAttribute('data-wp-oben','1');} /* F90: verknüpft – der Knopf „☀ PV-Protokoll“ steht oben in der Termin-Zeile */
     else if(idx>=0){
-      const pvB=t.pruefberichte[idx];const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pvB).length:0;
+      const pvB=PL[idx];const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pvB).length:0;
       const b=document.createElement('button');b.type='button';b.setAttribute('data-wp-pv-oeffnen','1');b.textContent='☀ PV-Protokoll vom '+(pvB.datum||'')+' · '+mz+' '+(mz===1?'Mangel':'Mängel')+' · öffnen';b.style.cssText=stil;
-      b.onclick=()=>{ov.remove();_openWartungsprotokollMobil(idx);};w.appendChild(b);
+      b.onclick=()=>_wpAufNr(bericht.pvId);w.appendChild(b);
     }else{
       const b=document.createElement('button');b.type='button';b.setAttribute('data-wp-pv-neu','1');b.textContent='☀ PV-Anlage auf dem Dach – PV-Protokoll anlegen';b.style.cssText=stil;
       b.onclick=()=>{
-        const neu=_fsWpNeuerBericht(t,{dachart:_dachart(),wpArt:_art(),art:'pv'});neu.vonWpId=String(bericht.id||'');bericht.pvId=String(neu.id||'');
-        if(typeof _fsDaPvGesetzt==='function')_fsDaPvGesetzt(bericht); /* F157: die Zeile „PV- / Solaranlage“ steht damit auf „vorhanden“ */
-        t.pruefberichte.push(neu);scheduleSave();ov.remove();_openWartungsprotokollMobil(t.pruefberichte.length-1);
+        /* F158: das neue PV-Protokoll kommt in die Karte, wie sie JETZT ist, und geht über seine Nummer auf; die Zeile „PV- / Solaranlage“ steht damit auf „vorhanden“ */
+        const pvNeu=(typeof _fsPvAnlegenInKarte==='function')?_fsPvAnlegenInKarte(t,bericht,{dachart:_dachart(),wpArt:_art()}):null;
+        if(!pvNeu)return;
+        scheduleSave();_wpAufNr(pvNeu.id);
       };
       if(typeof _fsOtSprungUm==='function')_fsOtSprungUm(b); /* F156: das neue PV-Protokoll steht am selben Platz wie das Dachprotokoll */
       const h=document.createElement('span');h.style.cssText='font-size:var(--fs11,11px);color:var(--text2);';h.textContent='eigenes Formular, eigenes PDF – hier erscheint danach nur die Verknüpfung';
@@ -12212,34 +12219,34 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   /* F81 · F90: Sprünge oben in der Termin-Zeile – im PV-Protokoll „🏠 Zurück zum Dachprotokoll“, im Dachprotokoll „☀ PV-Protokoll“ / „🪝 Prüfprotokoll“ (nur vorhandene) – gleich groß wie „📅 Weiterer Ortstermin“ */
   const _wpSprung=()=>{
     if(typeof _fsOtSprungKnopf!=='function'||!Array.isArray(t.pruefberichte))return [];
-    const L=t.pruefberichte,out=[];
+    const K=_wpKarte(),L=_wpListe(),out=[]; /* F158: die Karte von jetzt */
     if(_istPv()){
       const idx=bericht.vonWpId?L.findIndex(x=>x&&x.id===bericht.vonWpId&&x.vorlage==='wartungsprotokoll'&&!x.art):-1;
-      if(idx>=0)out.push(_fsOtSprungKnopf('🏠 Zurück zum Dachprotokoll','data-pv-vonwp-oeffnen','Dachprotokoll vom '+(L[idx].datum||'–')+' öffnen',FS_WP_FARBE,()=>{ov.remove();_openWartungsprotokollMobil(idx);}));
-      if(idx<0&&typeof _fsOtDachVerbindenOben==='function')_fsOtDachVerbindenOben(bericht,t,_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ohne Dachprotokoll angelegt – „🔗 mit Dachprotokoll vom … verbinden“ */
+      if(idx>=0)out.push(_fsOtSprungKnopf('🏠 Zurück zum Dachprotokoll','data-pv-vonwp-oeffnen','Dachprotokoll vom '+(L[idx].datum||'–')+' öffnen',FS_WP_FARBE,()=>_wpAufNr(bericht.vonWpId)));
+      if(idx<0&&typeof _fsOtDachVerbindenOben==='function')_fsOtDachVerbindenOben(bericht,K,_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ohne Dachprotokoll angelegt – „🔗 mit Dachprotokoll vom … verbinden“ */
       return out;
     }
     const iP=bericht.pvId?L.findIndex(x=>x&&x.id===bericht.pvId&&x.art==='pv'):-1;
-    if(iP>=0){const pvB=L[iP];const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pvB).length:0;out.push(_fsOtSprungKnopf('☀ PV-Protokoll','data-wp-pv-oeffnen','PV-Protokoll vom '+(pvB.datum||'–')+' · '+mz+' '+(mz===1?'Mangel':'Mängel')+' – öffnen','#b45309',()=>{ov.remove();_openWartungsprotokollMobil(iP);}));}
-    if(iP<0&&typeof _fsOtVerbindenOben==='function')_fsOtVerbindenOben(bericht,t,'pv',_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ein PV-Protokoll ohne Dachprotokoll liegt an der Karte – verbinden steht oben */
+    if(iP>=0){const pvB=L[iP];const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pvB).length:0;out.push(_fsOtSprungKnopf('☀ PV-Protokoll','data-wp-pv-oeffnen','PV-Protokoll vom '+(pvB.datum||'–')+' · '+mz+' '+(mz===1?'Mangel':'Mängel')+' – öffnen','#b45309',()=>_wpAufNr(bericht.pvId)));}
+    if(iP<0&&typeof _fsOtVerbindenOben==='function')_fsOtVerbindenOben(bericht,K,'pv',_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ein PV-Protokoll ohne Dachprotokoll liegt an der Karte – verbinden steht oben */
     const iA=bericht.anschlagId?L.findIndex(x=>x&&x.id===bericht.anschlagId&&x.art==='anschlag'):-1;
-    if(iA>=0){const an=L[iA];let tot=0,frei=0;(an.punkte||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')frei++;});out.push(_fsOtSprungKnopf('🪝 Prüfprotokoll','data-wp-anschlag-oeffnen','Prüfprotokoll Anschlageinrichtung vom '+(an.datum||'–')+' · '+frei+' von '+tot+' freigegeben – öffnen',(typeof FS_AN_FARBE!=='undefined')?FS_AN_FARBE:'#1f4e79',()=>{if(typeof _openAnschlagProtokoll==='function'){ov.remove();_openAnschlagProtokoll(iA);}}));}
-    if(iA<0&&typeof _fsOtVerbindenOben==='function')_fsOtVerbindenOben(bericht,t,'anschlag',_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ebenso ein Prüfprotokoll ohne Dachprotokoll */
+    if(iA>=0){const an=L[iA];let tot=0,frei=0;(an.punkte||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')frei++;});out.push(_fsOtSprungKnopf('🪝 Prüfprotokoll','data-wp-anschlag-oeffnen','Prüfprotokoll Anschlageinrichtung vom '+(an.datum||'–')+' · '+frei+' von '+tot+' freigegeben – öffnen',(typeof FS_AN_FARBE!=='undefined')?FS_AN_FARBE:'#1f4e79',()=>_wpAufNr(bericht.anschlagId)));}
+    if(iA<0&&typeof _fsOtVerbindenOben==='function')_fsOtVerbindenOben(bericht,K,'anschlag',_wpLeisteNeu).forEach(k=>out.push(k)); /* F156: ebenso ein Prüfprotokoll ohne Dachprotokoll */
     return out;
   };
   /* F74: unter „Prüfprotokoll Anschlageinrichtung“ – entweder „🪝 selbst prüfen“ (legt das eigene Prüfprotokoll an und öffnet es) oder die Verknüpfungszeile zum vorhandenen */
   const _anZeile=()=>{
     const w=document.createElement('div');w.setAttribute('data-wp-anschlag','1');w.style.cssText='padding:6px 14px 10px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;align-items:center;';
-    const idx=(bericht.anschlagId&&Array.isArray(t.pruefberichte))?t.pruefberichte.findIndex(x=>x&&x.id===bericht.anschlagId&&x.art==='anschlag'):-1;
+    const AL=_wpListe(),idx=bericht.anschlagId?AL.findIndex(x=>x&&x.id===bericht.anschlagId&&x.art==='anschlag'):-1; /* F158: gesucht wird in der Karte von jetzt */
     const stil='padding:8px 12px;min-height:36px;border-radius:10px;border:1px solid #1f4e79;background:rgba(31,78,121,.08);color:#1f4e79;font-size:var(--fs13,13px);font-weight:600;cursor:pointer;font-family:inherit;';
     if(idx>=0&&typeof _fsOtSprungKnopf==='function'){w.style.display='none';w.setAttribute('data-wp-oben','1');} /* F90: verknüpft – der Knopf „🪝 Prüfprotokoll“ steht oben in der Termin-Zeile */
     else if(idx>=0){
-      const an=t.pruefberichte[idx];let tot=0,frei=0;(an.punkte||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')frei++;});
+      const an=AL[idx];let tot=0,frei=0;(an.punkte||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')frei++;});
       const b=document.createElement('button');b.type='button';b.setAttribute('data-wp-anschlag-oeffnen','1');b.textContent='📄 Prüfprotokoll vom '+(an.datum||'')+' · '+frei+' von '+tot+' freigegeben · öffnen';b.style.cssText=stil;
-      b.onclick=()=>{if(typeof _openAnschlagProtokoll==='function'){ov.remove();_openAnschlagProtokoll(idx);}};w.appendChild(b);
+      b.onclick=()=>_wpAufNr(bericht.anschlagId);w.appendChild(b);
     }else{
       const b=document.createElement('button');b.type='button';b.setAttribute('data-wp-anschlag-neu','1');b.textContent='🪝 selbst prüfen – Prüfprotokoll anlegen';b.style.cssText=stil;
-      b.onclick=()=>{if(typeof _openAnschlagProtokoll!=='function')return;ov.remove();_openAnschlagProtokoll(undefined,bericht);};
+      b.onclick=()=>{if(typeof _openAnschlagProtokoll!=='function')return;const D=(typeof _fsDachInKarte==='function')?_fsDachInKarte(t,bericht):bericht;if(!D)return;ov.remove();_openAnschlagProtokoll(undefined,D);if(D!==bericht&&D.anschlagId)bericht.anschlagId=D.anschlagId;}; /* F158: angelegt wird mit dem Dachprotokoll, wie es an der Karte von jetzt steht – dort trägt das Prüfprotokoll seine Nummer ein */
       if(typeof _fsOtSprungUm==='function')_fsOtSprungUm(b); /* F156: das neue Prüfprotokoll bleibt am selben Platz, auch im eigenen Fenster */
       const h=document.createElement('span');h.style.cssText='font-size:var(--fs11,11px);color:var(--text2);';h.textContent='eigenes Formular, eigenes PDF – hier erscheint danach nur die Verknüpfung';
       w.append(b,h);
@@ -13029,6 +13036,90 @@ async function _fsWpPdf(bericht,task){
   }
 }
 
+/* ══ F158: DACH-, PV- UND PRÜFPROTOKOLL – DIE KARTE, WIE SIE JETZT IST (ANLEGEN, VERBINDEN, ÖFFNEN ÜBER DIE NUMMER) ═══════════════
+   Ein offenes Formular kennt die Karte aus dem Augenblick, in dem es aufging. Die App kann die Karte danach neu schreiben – am PC bei jedem Speichern
+   der offenen Karte (dabei entsteht ein neues Karten-Objekt mit einer Kopie der Protokoll-Liste), überall nach dem Zusammenführen mit einem anderen
+   Gerät. Das Formular hielte dann eine abgelegte Karte in der Hand: ein Protokoll, das dort hineingelegt wird, ist weg, und ein Platz in der alten
+   Liste sagt nichts mehr über die neue.
+   Darum gilt für „… anlegen“, „🔗 … verbinden“ und für jeden Sprung zwischen Dach-, PV- und Prüfprotokoll:
+   · die Karte wird im Augenblick des Klicks neu geholt (_fsKarteJetzt), das offene Protokoll vorher an sie gehängt (_fsKarteAnhaengen, _fsDachInKarte);
+   · ein Protokoll wird über seine Nummer (id) gesucht, nie über seinen Platz in der Liste (_fsProtInKarte, _fsProtOeffnenNr);
+   · gibt es das gesuchte Protokoll an der Karte nicht (mehr), kommt eine Meldung (_fsProtFehlt) – nie die Auswahl für ein neues Dachprotokoll.
+   Inhalte der Protokolle ändern sich dadurch nicht. */
+/* Die Karte, wie sie jetzt ist: dieselbe Karte (gleiche Nummer) frisch von der App – sonst die Karte, die das Formular kennt */
+function _fsKarteJetzt(t){
+  if(!t)return t;
+  let k=null;
+  try{k=(typeof currentTask==='function')?currentTask():null;}catch(e){k=null;}
+  if(!k||(k!==t&&String(k.id||'')!==String(t.id||''))){
+    k=null; /* keine oder eine andere Karte ist offen – die eigene über ihre Nummer suchen */
+    try{k=(t.id&&typeof findTaskById==='function')?findTaskById(t.id):null;}catch(e){k=null;}
+  }
+  return k||t;
+}
+/* Das offene Protokoll an die Karte von jetzt hängen. Das macht die App selbst (PC und Handy) – hier nur der Anstoß vor einem Klick, der anlegt oder verbindet. */
+function _fsKarteAnhaengen(){
+  if(typeof _pbOffenNeuBinden!=='function')return false;
+  try{return !!_pbOffenNeuBinden();}catch(e){console.warn('[F158] offenes Protokoll an die Karte hängen:',e);return false;}
+}
+/* Der Eintrag der Karte mit dieser Nummer – oder null */
+function _fsProtInKarte(k,nr){
+  const n=String(nr||'');
+  if(!n||!k||!Array.isArray(k.pruefberichte))return null;
+  return k.pruefberichte.find(x=>!!x&&x.vorlage==='wartungsprotokoll'&&String(x.id||'')===n)||null;
+}
+/* Die Meldung, wenn ein Protokoll an der Karte nicht zu finden ist – gibt immer false zurück */
+function _fsProtFehlt(){
+  if(typeof toast==='function')toast('⚠ Dieses Protokoll ist an der Karte nicht zu finden – bitte das Formular schließen und die Karte neu öffnen','error',7000);
+  return false;
+}
+/* Ein Protokoll der Karte über seine Nummer öffnen. zu() schließt das offene Formular – erst, wenn das andere gefunden ist. true, wenn eines aufgeht. */
+function _fsProtOeffnenNr(t,nr,zu){
+  _fsKarteAnhaengen(); /* was im offenen Formular steht, hängt damit an der Karte von jetzt, bevor es zugeht */
+  const k=_fsKarteJetzt(t),n=String(nr||'');
+  let offen=null;
+  try{offen=(typeof currentTask==='function')?currentTask():null;}catch(e){offen=null;}
+  const liste=(k&&Array.isArray(k.pruefberichte))?k.pruefberichte:[];
+  const platz=n?liste.findIndex(x=>!!x&&x.vorlage==='wartungsprotokoll'&&String(x.id||'')===n):-1;
+  if(platz<0||offen!==k)return _fsProtFehlt(); /* nicht da – oder gerade ist eine andere Karte offen (die Formulare gehen immer an der offenen Karte auf) */
+  if(typeof zu==='function')zu();
+  _openWartungsprotokollMobil(platz); /* verzweigt selbst zum Prüfprotokoll Anschlageinrichtung */
+  return true;
+}
+/* Das Dachprotokoll, wie es an der Karte von jetzt steht (das offene wird vorher angehängt) – oder null (Meldung). Mit ihm wird ein PV- oder Prüfprotokoll angelegt. */
+function _fsDachInKarte(t,dach){
+  if(!dach)return null;
+  _fsKarteAnhaengen();
+  const eintrag=_fsProtInKarte(_fsKarteJetzt(t),dach.id);
+  if(!eintrag||eintrag.art){_fsProtFehlt();return null;} /* das Dachprotokoll steht nicht (mehr) an der Karte – nichts anlegen */
+  return eintrag;
+}
+/* „PV-Protokoll anlegen“ im Dachprotokoll: das neue PV-Protokoll kommt in die Karte von jetzt, beide kennen sich. Gibt das PV-Protokoll zurück – oder null (Meldung).
+   Gibt es an der Karte schon ein PV-Protokoll zu diesem Dachprotokoll, entsteht kein zweites: dann kommt das vorhandene zurück, und beide kennen sich. */
+function _fsPvAnlegenInKarte(t,dach,wahl){
+  if(!dach||typeof _fsWpNeuerBericht!=='function')return null;
+  const eintrag=_fsDachInKarte(t,dach);
+  if(!eintrag)return null;
+  const k=_fsKarteJetzt(t);
+  const schon=k.pruefberichte.find(x=>!!x&&x.vorlage==='wartungsprotokoll'&&x.art==='pv'&&!!x.id&&(String(x.id)===String(eintrag.pvId||'')||String(x.vonWpId||'')===String(eintrag.id)))||null;
+  if(schon){schon.vonWpId=String(eintrag.id);[eintrag,dach].forEach(d=>{d.pvId=String(schon.id);});return schon;} /* das PV-Protokoll zu diesem Dachprotokoll gibt es an der Karte schon – kein zweites */
+  const pv=_fsWpNeuerBericht(k,Object.assign({},wahl||{},{art:'pv'}));
+  pv.vonWpId=String(eintrag.id);
+  [eintrag,dach].forEach(d=>{d.pvId=String(pv.id||'');if(typeof _fsDaPvGesetzt==='function')_fsDaPvGesetzt(d);}); /* der Eintrag der Karte und das Protokoll im Formular – meist dasselbe; die Zeile „PV- / Solaranlage“ steht damit auf „vorhanden“ */
+  k.pruefberichte.push(pv);
+  return pv;
+}
+/* „🔗 … verbinden“: Dachprotokoll und PV- oder Prüfprotokoll lernen sich kennen – in der Karte von jetzt UND an den Protokollen, die das Formular in der Hand hat */
+function _fsOtVerbindenInKarte(t,dach,x){
+  if(!dach||!x||typeof _fsOtVerbinden!=='function')return false;
+  _fsKarteAnhaengen();
+  const k=_fsKarteJetzt(t),inDach=_fsProtInKarte(k,dach.id),inX=_fsProtInKarte(k,x.id);
+  if(!inDach||!inX||inDach.art||inX.art!==x.art)return _fsProtFehlt();
+  if(!_fsOtVerbinden(inDach,inX))return false;
+  if(inDach!==dach||inX!==x)_fsOtVerbinden(dach,x);
+  return true;
+}
+
 /* ══ F157: DACHPROTOKOLL – DACHAUFBAU STARTET ZUGEKLAPPT, MEHR ZUR AUSWAHL, VERMERK „PV-ANLAGE“, SCHALTER „ANWESEND“ ═══════════════
    Acht Punkte aus dem Muster vom 19.12.2026:
    1 · „Anwesend“ hat einen Schalter „im PDF / nicht im PDF“ (anwesendImPdf; das Gerät merkt sich die letzte Wahl). Aus = die Zeile fehlt im PDF.
@@ -13373,7 +13464,7 @@ function _fsOtVerbindenOben(dach,t,art,neu){
 /* PV-Protokoll ohne Dachprotokoll, oben: „🔗 mit Dachprotokoll vom … verbinden“ – ein Knopf je Dachprotokoll an der Karte, das noch kein PV-Protokoll hat */
 function _fsOtDachVerbindenOben(pv,t,neu){
   if(!pv||pv.art!=='pv'||typeof _fsOtFreieProtokolle!=='function'||typeof _fsOtSprungKnopf!=='function'||typeof _fsOtVerbinden!=='function')return [];
-  if(!_fsOtFreieProtokolle(t,'pv').some(x=>x.b===pv))return []; /* dieses PV-Protokoll gehört schon zu einem Dachprotokoll */
+  if(!_fsOtFreieProtokolle(t,'pv').some(x=>x.b===pv||(!!pv.id&&String(x.b.id||'')===String(pv.id))))return []; /* dieses PV-Protokoll gehört schon zu einem Dachprotokoll */
   return _fsOtFreieDachprotokolle(t,'pv',pv).map(d=>{
     const vom='Dachprotokoll vom '+(d.datum||'–');
     const k=_fsOtSprungKnopf('🔗 mit '+vom+' verbinden','',
@@ -13382,7 +13473,7 @@ function _fsOtDachVerbindenOben(pv,t,neu){
     k.setAttribute('data-pv-dach-verbinden',String(d.id));
     k.onclick=()=>{
       if(!_fsFrage('Dieses PV-Protokoll mit dem '+vom+' verbinden?\n\nDanach kommst du oben in der Zeile „📅 Weiterer Ortstermin“ mit einem Knopf hin und zurück. Inhalte ändern sich nicht.',pv))return;
-      if(_fsOtVerbinden(d,pv)){if(typeof scheduleSave==='function')scheduleSave();if(typeof toast==='function')toast('✓ mit '+vom+' verbunden','success',3500);if(typeof neu==='function')neu();}
+      if((typeof _fsOtVerbindenInKarte==='function')?_fsOtVerbindenInKarte(t,d,pv):_fsOtVerbinden(d,pv)){if(typeof scheduleSave==='function')scheduleSave();if(typeof toast==='function')toast('✓ mit '+vom+' verbunden','success',3500);if(typeof neu==='function')neu();} /* F158: in der Karte, wie sie jetzt ist */
     };
     return k;
   });
@@ -13988,9 +14079,9 @@ function _openAnschlagProtokoll(existingIdx,vonWp){
   /* F90: „🏠 Zurück zum Dachprotokoll“ oben in der Termin-Zeile (vorher eine graue Zeile darunter) */
   const _anSprung=()=>{
     if(typeof _fsOtSprungKnopf!=='function'||!bericht.vonWpId||!Array.isArray(t.pruefberichte))return [];
-    const idx=t.pruefberichte.findIndex(x=>x&&x.id===bericht.vonWpId&&x.vorlage==='wartungsprotokoll'&&!x.art);
+    const DL=((typeof _fsKarteJetzt==='function')?_fsKarteJetzt(t):t).pruefberichte||[],idx=DL.findIndex(x=>x&&x.id===bericht.vonWpId&&x.vorlage==='wartungsprotokoll'&&!x.art); /* F158: gesucht wird in der Karte von jetzt */
     if(idx<0)return [];
-    return [_fsOtSprungKnopf('🏠 Zurück zum Dachprotokoll','data-an-vonwp-oeffnen','Dachprotokoll vom '+(t.pruefberichte[idx].datum||'–')+' öffnen',FS_AN_FARBE,()=>{if(typeof _openWartungsprotokollMobil==='function'){ov.remove();_openWartungsprotokollMobil(idx);}})];
+    return [_fsOtSprungKnopf('🏠 Zurück zum Dachprotokoll','data-an-vonwp-oeffnen','Dachprotokoll vom '+(DL[idx].datum||'–')+' öffnen',FS_AN_FARBE,()=>{if(typeof _fsProtOeffnenNr==='function')_fsProtOeffnenNr(t,bericht.vonWpId,()=>ov.remove());})];
   };
   function _anRender(){
     body.innerHTML='';
