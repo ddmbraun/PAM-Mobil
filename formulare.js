@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F158';
+const PAM_FORMULARE_VERSION='F159';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -92,6 +92,7 @@ function _fsSichtAn(el){
     if(!_fsAmPc())el.classList.add('fs-touch');
     if(_fsSichtHell())el.classList.add('fs-hell');
     _fsGrauSetzen(el,_fsGrauStufe()); /* F46: wirkt nur im hellen Modus (Stil oben) */
+    if(typeof _fsKontrastAn==='function'&&!(typeof _fsKontrastOhne==='function'&&_fsKontrastOhne(el)))_fsKontrastAn(el); /* F159: kräftiger Kontrast – nicht Langzeitmessung und Aufstellprotokoll */
     return true;
   }catch(e){console.warn('[Sichtbarkeit]',e);return false;}
 }
@@ -1502,7 +1503,7 @@ function _openFeuchteprotokollMobil(existingIdx,art,teil){
     row.append(l,(key==='anlass'&&typeof _fsKlappFeld==='function')?_fsKlappFeld(bericht.kopf[key],ph,v=>{bericht.kopf[key]=v;if(key==='anlass'&&_fsVbNameNachAnlass(bericht,v)){hdrT.textContent=_fsTitelIcon(bericht)+_fsTitel(bericht);const ni=body.querySelector('[data-fs-protname] input');if(ni)ni.value=bericht.protName;}scheduleSave();},S_INP,['data-fs-klappfeld',key]):i);return row; /* F44: „Anlass“ bleibt eine Zeile und klappt beim Antippen auf */
   }
   function _chip(label,an,fn){
-    const b=document.createElement('button');b.type='button';b.textContent=label;
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',an?'true':'false');b.setAttribute('data-fs-chip','1'); /* F159: gewählt = gefüllt, mit ✓ */
     b.style.cssText='padding:8px 14px;border-radius:16px;font-size:var(--fs14,14px);cursor:pointer;font-family:inherit;min-height:var(--fsh,40px);'
       +'border:2px solid '+(an?'var(--fs-krd,'+FS_FARBE+')':'var(--border)')+';background:'+(an?'var(--fs-can,rgba(31,95,139,.18))':'var(--fs-cfl,transparent)')+';color:var(--text);font-weight:'+(an?'700':'400')+';';
     b.onclick=fn;return b;
@@ -12014,7 +12015,7 @@ function _fsWpWahl(cb){
   const old=document.getElementById('_fsWpWahl');if(old)old.remove();
   let dach='flach',art='wartung';
   try{if(localStorage.getItem('pam_fs_wp_dach')==='steil')dach='steil';if(localStorage.getItem('pam_fs_wp_art')==='inspektion')art='inspektion';}catch(e){}
-  const ov=document.createElement('div');ov.id='_fsWpWahl';ov.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  const ov=document.createElement('div');ov.id='_fsWpWahl';ov.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;'; if(typeof _fsKontrastAn==='function')_fsKontrastAn(ov,'gruen'); /* F159 */
   const box=document.createElement('div');box.style.cssText='background:var(--bg);color:var(--text);border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.5);';
   const ti=document.createElement('div');ti.style.cssText='font-size:var(--fs18,18px);font-weight:700;margin-bottom:4px;';ti.textContent=(formArt==='pv')?'☀ PV-Protokoll':'🏠 Dachprotokoll'; /* F75 */
   const info=document.createElement('div');info.style.cssText='font-size:var(--fs13,13px);color:var(--text2);margin-bottom:12px;line-height:1.4;';info.textContent='Beides lässt sich im Protokoll oben jederzeit ändern. Die andere Prüfliste wird dann nur ausgeblendet, nicht gelöscht.';
@@ -12025,7 +12026,7 @@ function _fsWpWahl(cb){
     const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;';
     const g={wert:start,knoepfe:[]};
     const faerben=()=>g.knoepfe.forEach(([b,v])=>{const an=g.wert===v;b.style.border='2px solid '+(an?FS_WP_FARBE:'var(--border)');b.style.background=an?'rgba(26,92,58,.16)':'transparent';b.style.fontWeight=an?'700':'400';b.setAttribute('aria-pressed',String(an));});
-    opts.forEach(([v,txt])=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.setAttribute(attr,v);
+    opts.forEach(([v,txt])=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.setAttribute(attr,v);b.setAttribute('data-fs-chip','1');
       b.style.cssText='flex:1;min-height:var(--fsh44,48px);border-radius:12px;font-size:var(--fs16,16px);cursor:pointer;font-family:inherit;color:var(--text);';
       b.onclick=()=>{g.wert=v;faerben();};g.knoepfe.push([b,v]);r.appendChild(b);});
     faerben();w.appendChild(r);gruppen.push(g);return w;
@@ -12071,6 +12072,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   const ov=document.createElement('div');ov.id=GID;
   ov.style.cssText='position:fixed;inset:0;z-index:99998;display:flex;flex-direction:column;background:var(--bg);';
   ov._wpBericht=bericht;
+  ov.setAttribute('data-fs-schwebend','1');if(typeof _fsKontrastAn==='function')_fsKontrastAn(ov,'gruen'); /* F159: am PC ein verschiebbares Fenster (PAM Desktop liest das Kennzeichen); Kontrast, Dach und PV in Grün */
   const _istPv=()=>(typeof _fsIstPv==='function')&&_fsIstPv(bericht); /* F75: PV-Protokoll – gleiches Formular, eigener Kopf, Rep. nur an Dach-Zeilen, zwei Gründe mehr */
 
   /* Kopfleiste: ← · Titel + Adresse · Datum (änderbar) */
@@ -12120,6 +12122,11 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   /* F73: Zuklapp-Leiste – Vorbild Vorabbesichtigung (Frank 15.10.2026: „die Felder alle zuklappen, auswählen wie bei Vorab“). Nur im offenen Formular, nichts davon wird gespeichert. */
   let wpFilter='alle';const wpZu=new Set();let wpKopfZu=false;
   if(typeof _fsDaStartetZu==='function'&&_fsDaStartetZu(bericht))wpKopfZu=true; /* F157: mit dem neuen Kopf startet der Dachaufbau zugeklappt */
+  /* F159: alles startet zugeklappt (die Kopfzeilen zeigen den Stand). Nach einem Sprung von einem anderen Protokoll dieser Karte und zurück: dieselben
+     Abschnitte offen, derselbe Filter, dieselbe Stelle – solange PAM offen ist. Wird die Karte später normal geöffnet, ist wieder alles zu. */
+  const _wpLage=(typeof _fsLageHolen==='function')?_fsLageHolen(bericht):null;
+  if(_wpLage){wpFilter=_wpLage.filter||'alle';(_wpLage.zu||[]).forEach(x=>wpZu.add(x));wpKopfZu=!!_wpLage.kopfZu;if(_wpLage.auf)ov._fsLageAuf=_wpLage.auf;}
+  else{(bericht.sektionen||[]).forEach(s=>wpZu.add(s.titel));if(typeof FS_KLAPP_UNTEN!=='undefined')FS_KLAPP_UNTEN.forEach(k=>wpZu.add('§'+k));wpKopfZu=true;}
   const _passt=it=>wpFilter==='offen'?!(it.status&&it.status!=='offen'):wpFilter==='maengel'?(it.status==='mangel'||it.status==='repariert'||it.status==='np'):wpFilter==='fotos'?(Array.isArray(it.fotoRefs)&&it.fotoRefs.length>0):true;
   const _wpLeisteNeu=()=>{const sc=body.scrollTop;_wpMobRender();body.scrollTop=sc;};
   /* F81: Mängel-Nummern M1, M2 … an den Punkten nachführen (nach jedem Status-Wechsel), ohne die Seite neu zu zeichnen */
@@ -12175,7 +12182,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     { /* „oben ist …“ wie in der Vorabbesichtigung – freiwillig, beschriftet die Ränder */
       const oc=document.createElement('div');oc.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0;';
       const ol=document.createElement('span');ol.style.cssText='font-size:var(--fs11,11px);color:var(--text2);';ol.textContent='Oben in der Skizze ist:';oc.appendChild(ol);
-      FS_B2_SEITEN.forEach(kk=>{const c=document.createElement('button');c.type='button';c.textContent=kk;c.setAttribute('data-wp-skizze-oben',kk);const an=sk.oben===kk;
+      FS_B2_SEITEN.forEach(kk=>{const c=document.createElement('button');c.type='button';c.textContent=kk;c.setAttribute('data-wp-skizze-oben',kk);const an=sk.oben===kk;c.setAttribute('aria-pressed',String(an));c.setAttribute('data-fs-chip','1');
         c.style.cssText='min-height:32px;padding:4px 10px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1.5px solid '+(an?FS_WP_FARBE:'var(--border)')+';background:'+(an?'rgba(26,92,58,.16)':'transparent')+';color:var(--text);font-weight:'+(an?'700':'400')+';';
         c.onclick=()=>{sk.oben=sk.oben===kk?'':kk;scheduleSave();_wpLeisteNeu();};oc.appendChild(c);});
       w.appendChild(oc);
@@ -12190,7 +12197,8 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   const _wpKarte=()=>(typeof _fsKarteJetzt==='function')?_fsKarteJetzt(t):t;
   const _wpListe=()=>{const K=_wpKarte();return (K&&Array.isArray(K.pruefberichte))?K.pruefberichte:[];};
   /* F158: ein anderes Protokoll der Karte über seine Nummer öffnen – dieses Formular geht erst zu, wenn das andere gefunden ist */
-  const _wpAufNr=nr=>(typeof _fsProtOeffnenNr==='function')?_fsProtOeffnenNr(t,nr,()=>ov.remove()):false;
+  const _wpLageMerken=()=>{const ui=ov._fsDkUiObj;if(typeof _fsLageMerken==='function')_fsLageMerken(bericht,{filter:wpFilter,zu:Array.from(wpZu),kopfZu:wpKopfZu,scroll:body.scrollTop,auf:(ui&&ui.auf)?Object.assign({},ui.auf):null});}; /* F159 */
+  const _wpAufNr=nr=>(typeof _fsProtOeffnenNr==='function')?_fsProtOeffnenNr(t,nr,()=>{_wpLageMerken();if(typeof _fsLageSprung==='function')_fsLageSprung(nr);ov.remove();}):false; /* F159: Lage merken, das andere geht als Sprung auf */
   /* F81: im Dachprotokoll – „☀ PV-Protokoll anlegen“ (legt das PV-Protokoll derselben Karte an, Dachart/Art übernommen, beide kennen sich) oder die Verknüpfungszeile zum vorhandenen; Muster: _anZeile (F74) */
   const _pvVerknuepfung=()=>{
     const w=document.createElement('div');w.setAttribute('data-wp-pv','1');w.style.cssText='padding:6px 14px 10px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px;align-items:center;';
@@ -12246,7 +12254,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       b.onclick=()=>_wpAufNr(bericht.anschlagId);w.appendChild(b);
     }else{
       const b=document.createElement('button');b.type='button';b.setAttribute('data-wp-anschlag-neu','1');b.textContent='🪝 selbst prüfen – Prüfprotokoll anlegen';b.style.cssText=stil;
-      b.onclick=()=>{if(typeof _openAnschlagProtokoll!=='function')return;const D=(typeof _fsDachInKarte==='function')?_fsDachInKarte(t,bericht):bericht;if(!D)return;ov.remove();_openAnschlagProtokoll(undefined,D);if(D!==bericht&&D.anschlagId)bericht.anschlagId=D.anschlagId;}; /* F158: angelegt wird mit dem Dachprotokoll, wie es an der Karte von jetzt steht – dort trägt das Prüfprotokoll seine Nummer ein */
+      b.onclick=()=>{if(typeof _openAnschlagProtokoll!=='function')return;const D=(typeof _fsDachInKarte==='function')?_fsDachInKarte(t,bericht):bericht;if(!D)return;_wpLageMerken();if(typeof _fsLageSprung==='function')_fsLageSprung();ov.remove();_openAnschlagProtokoll(undefined,D);if(D!==bericht&&D.anschlagId)bericht.anschlagId=D.anschlagId;}; /* F158: angelegt wird mit dem Dachprotokoll, wie es an der Karte von jetzt steht – dort trägt das Prüfprotokoll seine Nummer ein */
       if(typeof _fsOtSprungUm==='function')_fsOtSprungUm(b); /* F156: das neue Prüfprotokoll bleibt am selben Platz, auch im eigenen Fenster */
       const h=document.createElement('span');h.style.cssText='font-size:var(--fs11,11px);color:var(--text2);';h.textContent='eigenes Formular, eigenes PDF – hier erscheint danach nur die Verknüpfung';
       w.append(b,h);
@@ -12286,7 +12294,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       const l=document.createElement('span');l.style.cssText='font-size:var(--fs12,12px);color:var(--text2);';l.textContent=label;g.appendChild(l);
       opts.forEach(([wert,txt])=>{
         const on=aktuell===wert;
-        const b=document.createElement('button');b.type='button';b.textContent=txt;b.setAttribute(attr,wert);b.setAttribute('aria-pressed',String(on));
+        const b=document.createElement('button');b.type='button';b.textContent=txt;b.setAttribute(attr,wert);b.setAttribute('aria-pressed',String(on));b.setAttribute('data-fs-chip','1');
         b.style.cssText='padding:6px 12px;border-radius:14px;font-size:var(--fs13,13px);cursor:pointer;font-family:inherit;border:2px solid '+(on?FS_WP_FARBE:'var(--border)')+';background:'+(on?'rgba(26,92,58,.14)':'transparent')+';color:var(--text);font-weight:'+(on?'700':'400')+';';
         b.onclick=()=>setze(wert);g.appendChild(b);
       });
@@ -12295,6 +12303,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     w.append(
       gruppe('Dachart:','data-wp-dachart',[['flach','Flachdach'],['steil','Steildach']],_dachart(),x=>{
         if(typeof _fsWpUmschalten!=='function'||!_fsWpUmschalten(bericht,x))return;
+        (bericht.sektionen||[]).forEach(s=>wpZu.add(s.titel)); /* F159: die Liste der anderen Dachart kommt zugeklappt wie beim Öffnen */
         _titelNeu();scheduleSave();const sc=body.scrollTop;_wpMobRender();body.scrollTop=sc;_wpMobStats();
       }),
       gruppe('Art:','data-wp-art',[['wartung','Wartung'],['inspektion','Inspektion']],_art(),x=>{
@@ -12341,12 +12350,12 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       if(!Array.isArray(bericht.kopf[key]))bericht.kopf[key]=[];
       opts.forEach(opt=>{
         const btn=document.createElement('button');btn.type='button';btn.textContent=opt;
-        const on=bericht.kopf[key].includes(opt);
+        const on=bericht.kopf[key].includes(opt);btn.setAttribute('aria-pressed',String(on));btn.setAttribute('data-fs-chip','1'); /* F159 */
         btn.style.cssText='padding:6px 12px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1px solid '+(on?FS_WP_FARBE:'var(--border)')+';background:'+(on?'rgba(26,92,58,.12)':'transparent')+';color:'+(on?FS_WP_FARBE:'var(--text2)')+';';
         btn.onclick=()=>{
           const arr=bericht.kopf[key];const idx=arr.indexOf(opt);
           if(einzel){arr.length=0;if(idx<0)arr.push(opt);}else if(idx>=0)arr.splice(idx,1);else arr.push(opt); /* F72 */
-          row.querySelectorAll('button').forEach(b2=>{const on2=arr.includes(b2.textContent);b2.style.borderColor=on2?FS_WP_FARBE:'var(--border)';b2.style.background=on2?'rgba(26,92,58,.12)':'transparent';b2.style.color=on2?FS_WP_FARBE:'var(--text2)';});
+          row.querySelectorAll('button').forEach(b2=>{const on2=arr.includes(b2.textContent);b2.setAttribute('aria-pressed',String(on2));b2.style.borderColor=on2?FS_WP_FARBE:'var(--border)';b2.style.background=on2?'rgba(26,92,58,.12)':'transparent';b2.style.color=on2?FS_WP_FARBE:'var(--text2)';});
           scheduleSave();if(typeof nach==='function')nach();
         };
         row.appendChild(btn);
@@ -12379,7 +12388,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       row.append(lbl,cw);return row;
     }
     function _pvChip(txt,an,fn,attr,wert){
-      const b=document.createElement('button');b.type='button';b.textContent=txt;if(attr)b.setAttribute(attr,wert===undefined?'1':wert);b.setAttribute('aria-pressed',String(!!an));
+      const b=document.createElement('button');b.type='button';b.textContent=txt;if(attr)b.setAttribute(attr,wert===undefined?'1':wert);b.setAttribute('aria-pressed',String(!!an));b.setAttribute('data-fs-chip','1');
       b.style.cssText='padding:6px 12px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1px solid '+(an?FS_WP_FARBE:'var(--border)')+';background:'+(an?'rgba(26,92,58,.12)':'transparent')+';color:'+(an?FS_WP_FARBE:'var(--text2)')+';';
       b.onclick=fn;return b;
     }
@@ -12537,7 +12546,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       const sekHdr=document.createElement('div');
       sekHdr.style.cssText='padding:8px 14px;font-size:var(--fs12,12px);font-weight:700;color:'+FS_WP_FARBE+';background:rgba(26,92,58,.08);border-bottom:1px solid var(--border);border-top:1px solid var(--border);border-left:3px solid '+FS_WP_FARBE+';';
       const zu=wpZu.has(sek.titel); /* F73: Abschnitt zu-/aufklappen; zugeklappt zeigt die Kopfzeile die Zählung */
-      const zs=(()=>{let ok=0,mg=0,np=0,of=0;sek.items.forEach(it=>{if(it.status==='ok')ok++;else if(it.status==='mangel'||it.status==='repariert')mg++;else if(it.status==='np')np++;else of++;});return [ok?ok+' OK':'',mg?mg+' Mängel':'',np?np+' n. prüfb.':'',of?of+' offen':''].filter(Boolean).join(' · ');})();
+      const zs=(()=>{let ok=0,mg=0,np=0,of=0;sek.items.forEach(it=>{if(it.status==='ok')ok++;else if(it.status==='mangel'||it.status==='repariert')mg++;else if(it.status==='np')np++;else of++;});return [ok?ok+' OK':'',mg?mg+(mg===1?' Mangel':' Mängel'):'',np?np+' n. prüfb.':'',of?of+' offen':''].filter(Boolean).join(' · ');})();
       sekHdr.textContent=(zu?'▸ ':'▾ ')+sek.titel+(zu?'  –  '+(zs||'leer'):'');
       sekHdr.style.cursor='pointer';sekDiv.setAttribute('data-wp-abschnitt','1');sekDiv.setAttribute('data-wp-zu',zu?'1':'0');
       sekHdr.onclick=()=>{if(wpZu.has(sek.titel))wpZu.delete(sek.titel);else wpZu.add(sek.titel);_wpLeisteNeu();};
@@ -12599,7 +12608,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
         defs.forEach(s=>{
           const btn=document.createElement('button');btn.type='button';btn.textContent=_sym(it,s);btn.setAttribute('data-wp-status',s.v);
           const on=it.status===s.v;
-          btn.style.cssText='padding:9px 4px;border-radius:8px;font-size:var(--fs11,11px);font-weight:700;cursor:pointer;font-family:inherit;border:2px solid '+(on?s.col:'var(--border)')+';background:'+(on?s.bg:'transparent')+';color:'+(on?s.col:'var(--text2)')+';box-shadow:'+(on?'0 1px 4px '+s.col+'44':'none')+';';
+          btn.style.cssText='padding:9px 4px;border-radius:8px;font-size:var(--fs11,11px);font-weight:700;cursor:pointer;font-family:inherit;border:2px solid '+(on?s.col:'var(--border)')+';background:'+(on?s.col:'transparent')+';color:'+(on?'#fff':'var(--text2)')+';box-shadow:'+(on?'0 1px 4px '+s.col+'44':'none')+';';
           btn.onclick=()=>{
             it.status=it.status===s.v?'offen':s.v;
             row.style.background=rowBg();
@@ -12607,8 +12616,8 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
             btnRow.querySelectorAll('button').forEach((b2,bi)=>{
               const s2=defs[bi];const on2=it.status===s2.v;
               b2.style.borderColor=on2?s2.col:'var(--border)';
-              b2.style.background=on2?s2.bg:'transparent';
-              b2.style.color=on2?s2.col:'var(--text2)';
+              b2.style.background=on2?s2.col:'transparent'; /* F159: gewählt = voll gefüllt */
+              b2.style.color=on2?'#fff':'var(--text2)';
               b2.style.boxShadow=on2?'0 1px 4px '+s2.col+'44':'none';
             });
             zeigen();
@@ -12734,6 +12743,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     body.appendChild(fotoSek);
   }
   _wpMobRender();_wpMobStats();
+  if(typeof _fsLageScroll==='function')_fsLageScroll(body,_wpLage); /* F159 */
 
   /* Fußleiste – F10: nur am PC. Handy und Tablet erstellen kein PDF (wie beim Begehungsprotokoll). */
   if(!_fsAmPc()){
@@ -12831,7 +12841,7 @@ async function _fsWpPdf(bericht,task){
     if(pv&&typeof _fsPvPdfKopf==='function'){y=_fsPvPdfKopf(doc,bericht,t,y,M,W,farbe,'anlage');if(typeof _fsPvPdfFeldFotos==='function')y=await _fsPvPdfFeldFotos(doc,bericht,y,M,W);y=_fsPvPdfKopf(doc,bericht,t,y,M,W,farbe,'rest');}else{ /* F79 */ /* F75: PV-Protokoll – Vor Ort, Anlage, nur vorhanden, Unterlagen statt Dachaufbau */
     /* Dachaufbau */
     doc.setTextColor(0,0,0);doc.setFontSize(9);doc.setFont('helvetica','bold');
-    doc.text('Dachaufbau:',M,y);y+=5;
+    /* F159: die Überschrift „Dachaufbau:“ steht unten über der Tabelle – nur, wenn die Tabelle eine Zeile hat */
     const lst=a=>(a&&a.length?a.join(', '):'–');
     const dachRows=(dach==='steil')?[ /* F70: Steildach nach Franks Checkliste */
       ['Dacheindeckung',lst(k.eindeckung)],
@@ -12848,11 +12858,14 @@ async function _fsWpPdf(bericht,task){
       ['Prüfprotokoll Anschlageinr.',lst(k.pruefprotokollAnschlag)] /* F72 */
     ];
     if(typeof _fsDaPdfZeilen==='function')_fsDaPdfZeilen(dachRows,bericht,t); /* F157: Hersteller / Typ, Rinnen- und Fallrohrgrößen, Sicherheitsausstattung, PV- / Solaranlage */
+    if(typeof _fsDaPdfAufraeumen==='function')_fsDaPdfAufraeumen(dachRows,bericht,t); /* F159: Zeilen mit „–“ fallen weg; ist ein Prüfprotokoll verbunden, steht es in seiner Zeile */
+    if(dachRows.length){doc.text('Dachaufbau:',M,y);y+=5; /* F159: ohne Zeilen keine Überschrift */
     doc.autoTable({startY:y,body:dachRows,theme:'grid',margin:{left:M,right:M},
       bodyStyles:{fontSize:8,minCellHeight:6},
       columnStyles:{0:{fontStyle:'bold',cellWidth:55,fillColor:[245,245,245]},1:{cellWidth:127}}
     });
     y=doc.lastAutoTable.finalY+2;
+    } /* F159 */
     { /* F72: fester Satz – Anschlageinrichtungen nur augenscheinlich, die Sachkundigenprüfung steht in einem eigenen Prüfprotokoll (Frank 15.10.2026) */
       const pp=(k.pruefprotokollAnschlag&&k.pruefprotokollAnschlag[0])||'';
       const satz=(pp==='keine Anlage')?'Anschlageinrichtungen: keine Anlage vorhanden.':('Anschlageinrichtungen nur augenscheinlich geprüft – die Sachkundigenprüfung ist nicht Bestandteil dieses Protokolls.'+(pp?' Prüfprotokoll: '+pp+'.':''));
@@ -12862,11 +12875,11 @@ async function _fsWpPdf(bericht,task){
     }
     { /* F74: Verknüpfung zum Prüfprotokoll Anschlageinrichtung (eigenes Dokument) – nur diese eine Zeile */
       const an=(bericht.anschlagId&&Array.isArray(t.pruefberichte))?t.pruefberichte.find(x=>x&&x.id===bericht.anschlagId&&x.art==='anschlag'):null;
-      if(an){let fr=0,tot=0;(an.punkte||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')fr++;});doc.setFontSize(7.5);doc.setFont('helvetica','italic');doc.setTextColor(90,90,90);doc.text('Prüfprotokoll Anschlageinrichtung vom '+(an.datum||'')+' (PAM, eigenes Dokument): '+fr+' von '+tot+' Anschlagpunkten freigegeben.',M,y+1);y+=5;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);}
+      if(an){let fr=0,tot=0;(an.punkte||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')fr++;});doc.setFontSize(7.5);doc.setFont('helvetica','italic');doc.setTextColor(90,90,90);doc.text('Prüfprotokoll Anschlageinrichtung vom '+(an.datum||'')+' (PAM, eigenes Dokument): '+((typeof _fsAnPdfStand==='function')?_fsAnPdfStand(an):fr+' von '+tot+' Anschlagpunkten freigegeben.'),M,y+1);y+=5;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);}
     }
     { /* F81: Verknüpfung zum PV-Protokoll (eigenes Dokument) – nur diese eine Zeile */
       const pvB=(bericht.pvId&&Array.isArray(t.pruefberichte))?t.pruefberichte.find(x=>x&&x.id===bericht.pvId&&x.art==='pv'):null;
-      if(pvB){const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pvB).length:0;doc.setFontSize(7.5);doc.setFont('helvetica','italic');doc.setTextColor(90,90,90);doc.text('PV-Protokoll vom '+(pvB.datum||'')+' (PAM, eigenes Dokument): '+mz+' '+(mz===1?'Mangel':'Mängel')+'.',M,y+1);y+=5;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);}
+      if(pvB){const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pvB).length:0;doc.setFontSize(7.5);doc.setFont('helvetica','italic');doc.setTextColor(90,90,90);doc.text('PV-Protokoll vom '+(pvB.datum||'')+' (PAM, eigenes Dokument): '+((typeof _fsPvPdfStand==='function')?_fsPvPdfStand(pvB):mz+' '+(mz===1?'Mangel':'Mängel')+'.'),M,y+1);y+=5;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);}
     }
     } /* F75 */
     if(typeof _fsWpPdfSkizze==='function')y=_fsWpPdfSkizze(doc,bericht,y,M,W); /* F82: Dachskizze nach Dachaufbau bzw. Anlage */
@@ -13034,6 +13047,125 @@ async function _fsWpPdf(bericht,task){
     toast('PDF-Fehler: '+e.message,'error');
     return null;
   }
+}
+
+/* ══ F159: KRÄFTIGER KONTRAST · ZUGEKLAPPT STARTEN UND DIE STELLE MERKEN · PDF „DACHAUFBAU“ OHNE LEERE ZEILEN · FOTO „NUR FÜR DICH“ ═══════════════
+   Sieben Punkte, gesammelt und gemeinsam freigegeben am 20.12.2026. Hier stehen die Bausteine für die Formulare:
+   1 · Kontrast in allen Formularen (außer Langzeitmessung und Aufstellprotokoll – die bleiben, wie sie sind): gewählte Knöpfe voll gefüllt mit weißer
+       Schrift (Dach und PV grün, sonst blau), Auswahl-Knöpfe mit ✓ davor; nicht gewählte weiß mit kräftigem grauem Rand; Felder weiß, Ränder und
+       Beschriftungen dunkler; im dunklen Modus nach derselben Regel. Klasse fs-kontrast am Formular-Fenster (_fsKontrastAn).
+   4 · Dach-, PV- und Prüfprotokoll gehen zugeklappt auf; die Kopfzeile jedes Abschnitts zeigt dann den Stand („3 OK · 1 Mangel · 2 offen“).
+   5 · Springt man zwischen ihnen hin und her, geht jedes an derselben Stelle und mit denselben offenen Abschnitten wieder auf – solange PAM offen ist.
+       Wird eine Karte später ganz normal wieder geöffnet, ist alles wieder zu (_fsLageMerken / _fsLageSprung / _fsLageHolen; nichts davon wird gespeichert).
+   6 · PDF: Zeilen ohne Eintrag („–“) fallen aus der Tabelle „Dachaufbau“; ist sie leer, fällt auch die Überschrift. Ist ein Prüfprotokoll
+       Anschlageinrichtung verbunden, steht das in seiner Zeile. Die Hinweiszeilen zu Prüf- und PV-Protokoll sagen ehrlich, wie weit diese sind.
+   3 · Fotos der Dacheindeckung: auf der Kachel ein Schloss statt des Häkchens und „Dacheindeckung – nur für dich“; antippen erklärt, warum sie nie ins PDF kommen. */
+function _fsKontrastCss(){
+  const KNOPF='button[aria-pressed]',RAND='#7d848d';
+  return '.fs-kontrast{--fs-kan:#1f5f8b;}.fs-kontrast[data-fs-kfarbe="gruen"]{--fs-kan:#1a5c3a;}.fs-kontrast[data-fs-kfarbe="an"]{--fs-kan:#1f4e79;}'
+    +'.fs-kontrast.fs-kontrast.fs-hell{--border:'+RAND+';--text2:#3d434b;--bg3:#ffffff;--fs-kfl:#ffffff;--fs-krd:'+RAND+';--fs-cfl:#ffffff;}'
+    +'.fs-kontrast.fs-kontrast:not(.fs-hell){--border:#7a8094;--text2:#c3c7d2;}'
+    +'.fs-kontrast '+KNOPF+'[aria-pressed="true"]{background:var(--fs-kan)!important;border-color:var(--fs-kan)!important;color:#fff!important;font-weight:700!important;}'
+    +'.fs-kontrast.fs-hell '+KNOPF+'[aria-pressed="false"]{background:#ffffff!important;border:1.5px solid '+RAND+'!important;color:#1f2329!important;}'
+    +'.fs-kontrast:not(.fs-hell) '+KNOPF+'[aria-pressed="false"]{background:#2a2d3a!important;border:1.5px solid #8a90a0!important;color:#eceef4!important;}'
+    +'.fs-kontrast '+KNOPF+'[aria-pressed="true"][data-fs-chip]::before{content:"\\2713\\00a0";}'
+    +'.fs-kontrast [data-fs-grauwahl] '+KNOPF+'{background:rgba(255,255,255,.2)!important;border:none!important;color:#fff!important;}'
+    +'.fs-kontrast [data-fs-grauwahl] '+KNOPF+'[aria-pressed="true"]{background:#fff!important;color:#1f5f8b!important;}';
+}
+function _fsKontrastStil(){
+  if(typeof document==='undefined'||typeof document.createElement!=='function')return;
+  const setz=d=>{try{
+    if(!d||typeof d.getElementById!=='function'||typeof d.createElement!=='function'||d.getElementById('_fsKontrastStil'))return;
+    const s=d.createElement('style');s.id='_fsKontrastStil';s.textContent=_fsKontrastCss();const z=d.head||d.body;if(z&&typeof z.appendChild==='function')z.appendChild(s);
+  }catch(e){}};
+  try{const d=(typeof _fsDok==='function')?_fsDok():null;if(d&&d!==document)setz(d);}catch(e){} /* auch das eigene Formular-Fenster am PC (wie F69) */
+  setz(document);
+}
+/* el = das Formular-Fenster; farbe 'gruen' (Dach/PV) oder 'an' (Prüfprotokoll), sonst blau. Ein Kennzeichen statt eines Stils: viele Formulare setzen
+   ihren Stil (cssText) erst nach diesem Aufruf und würden einen Stil am Element wieder löschen. */
+function _fsKontrastAn(el,farbe){
+  try{
+    if(!el||!el.classList||typeof el.classList.add!=='function')return false;
+    if(typeof _fsSichtStil==='function')_fsSichtStil(); /* zuerst die Regeln von F38, danach diese – bei gleichem Gewicht gilt die spätere */
+    _fsKontrastStil();
+    el.classList.add('fs-kontrast');
+    if(typeof _fsSichtHell==='function'&&_fsSichtHell())el.classList.add('fs-hell');
+    if(farbe&&typeof el.setAttribute==='function')el.setAttribute('data-fs-kfarbe',String(farbe));
+    return true;
+  }catch(e){console.warn('[Kontrast]',e);return false;}
+}
+/* Langzeitmessung und Aufstellprotokoll (mit ihrem Fenster „Teilen“) bekommen den Kontrast NICHT – eine laufende Messung, sie bleiben, wie sie sind. */
+function _fsKontrastOhne(el){
+  try{return !!(el&&typeof el.getAttribute==='function'&&(el.getAttribute('data-fs-langzeit')||el.getAttribute('data-fs-aufstell')||el.getAttribute('data-fs-ap-teilfenster')));}
+  catch(e){return false;}
+}
+
+/* ── 4 und 5 · zugeklappt starten, die Stelle merken ──
+   _fsLageMerken(b, lage): vor einem Sprung die Lage des offenen Protokolls (offene Abschnitte, Filter, wie weit gescrollt) unter seiner Nummer merken.
+   _fsLageSprung(nr): das nächste Öffnen ist ein Sprung zu Protokoll nr (ohne nr: zu einem gerade angelegten).
+   _fsLageHolen(b): beim Öffnen – nach einem Sprung die gemerkte Lage (oder null = alles zu); ganz normal geöffnet: alles Gemerkte vergessen, null. */
+const _FS_LAGE=new Map();
+let _fsLageZiel=null;
+function _fsLageMerken(b,lage){try{const id=String((b&&b.id)||'');if(id&&lage&&typeof lage==='object')_FS_LAGE.set(id,lage);}catch(e){}}
+function _fsLageSprung(nr){_fsLageZiel=(nr===undefined||nr===null||nr==='')?'*':String(nr);}
+function _fsLageHolen(b){
+  const ziel=_fsLageZiel;_fsLageZiel=null;
+  const id=String((b&&b.id)||'');
+  if(ziel==='*')return null; /* Sprung zu einem gerade angelegten Protokoll: das andere behält seine Lage */
+  if(ziel===null||ziel!==id){_FS_LAGE.clear();return null;} /* ganz normal geöffnet: alles zu */
+  return _FS_LAGE.get(id)||null;
+}
+/* Die gemerkte Stelle wieder anfahren – sofort, nach dem Anhängen des Fensters und noch einmal, wenn Bilder ihre Höhe haben */
+function _fsLageScroll(body,lage){
+  if(!body||!lage||!(lage.scroll>0))return false;
+  const s=()=>{try{body.scrollTop=lage.scroll;}catch(e){}};
+  s();if(typeof setTimeout==='function'){setTimeout(s,0);setTimeout(s,350);}
+  return true;
+}
+
+/* ── 6 · PDF: Tabelle „Dachaufbau“ ── zeilen = [[Bezeichnung, Wert], …] wie sie _fsDaPdfZeilen ergänzt hat; ändert die Liste und gibt sie zurück. */
+function _fsDaPdfAufraeumen(zeilen,b,t){
+  if(!Array.isArray(zeilen))return zeilen;
+  const an=(b&&b.anschlagId&&t&&Array.isArray(t.pruefberichte))?t.pruefberichte.find(x=>x&&x.id===b.anschlagId&&x.art==='anschlag'):null;
+  if(an){
+    const i=zeilen.findIndex(z=>Array.isArray(z)&&z[0]==='Prüfprotokoll Anschlageinr.');
+    const hinweis='siehe Prüfprotokoll vom '+(an.datum||'–')+' (eigenes Dokument)';
+    if(i>=0){const w=String(zeilen[i][1]==null?'':zeilen[i][1]).trim();zeilen[i][1]=(w&&w!=='–')?w+' – '+hinweis:'vorhanden – '+hinweis;}
+  }
+  for(let i=zeilen.length-1;i>=0;i--){
+    const z=zeilen[i],w=Array.isArray(z)?String(z[1]==null?'':z[1]).trim():'';
+    if(!w||w==='–')zeilen.splice(i,1);
+  }
+  return zeilen;
+}
+/* Hinweiszeile im Dachprotokoll: wie weit das Prüfprotokoll Anschlageinrichtung ist (Text nach „(PAM, eigenes Dokument): “) */
+function _fsAnPdfStand(an){
+  let fr=0,tot=0;((an&&an.punkte)||[]).forEach(p=>{tot++;if(p&&p.ergebnis==='frei')fr++;});
+  return tot?(fr+' von '+tot+' Anschlagpunkten freigegeben.'):'noch keine Anschlagpunkte eingetragen.';
+}
+/* … und wie weit das PV-Protokoll ist */
+function _fsPvPdfStand(pv){
+  const z=_fsWpZaehlen(pv),n=z.tot,bt=n-z.of;
+  const mz=(typeof _fsWpMaengel==='function')?_fsWpMaengel(pv).length:0,mt=mz+' '+(mz===1?'Mangel':'Mängel');
+  if(!n)return 'noch keine Prüfpunkte.';
+  if(!bt)return '0 von '+n+' Prüfpunkten bearbeitet.';
+  if(bt<n)return bt+' von '+n+' Prüfpunkten bearbeitet, '+mt+'.';
+  return n+' von '+n+' geprüft, '+mt+'.';
+}
+
+/* ── 3 · Fotos der Dacheindeckung (F157: nie im PDF) ── */
+function _fsFotoNurFuerDich(b,f){
+  try{
+    if(!f||typeof _fsRefPasst!=='function'||!(typeof _fsDaDach==='function'&&_fsDaDach(b)))return false;
+    const refs=(typeof _fsDaFotoRefs==='function')?_fsDaFotoRefs(b):[];
+    return refs.length>0&&refs.some(r=>_fsRefPasst(f,r));
+  }catch(e){return false;}
+}
+const FS_NURDICH_TEXT='🔒 Dieses Foto gehört zur Dacheindeckung und ist nur für dich – es kommt nie ins PDF.';
+function _fsNurDichHinweis(){
+  if(typeof toast==='function'){toast(FS_NURDICH_TEXT,'info',5000);return true;}
+  if(typeof alert==='function'){alert(FS_NURDICH_TEXT);return true;}
+  return false;
 }
 
 /* ══ F158: DACH-, PV- UND PRÜFPROTOKOLL – DIE KARTE, WIE SIE JETZT IST (ANLEGEN, VERBINDEN, ÖFFNEN ÜBER DIE NUMMER) ═══════════════
@@ -13569,7 +13701,7 @@ function _fsDkUi(ov,bericht,t,neu,frisch){
   if(!ui||ui.bericht!==bericht){
     ui=_fsBsUi(bericht,t);
     ui.HAUPT='border:2px solid '+FS_WP_FARBE+';background:'+FS_WP_FARBE+';color:#fff;';
-    ui.auf.auftrag=!!frisch;ui.auf.termin=!!frisch;
+    ui.auf.auftrag=false;ui.auf.termin=false; /* F159: auch ein frisch angelegtes Protokoll zeigt beide Kästen zu – die Kopfzeile nennt das Wichtigste */ if(ov&&ov._fsLageAuf){Object.assign(ui.auf,ov._fsLageAuf);ov._fsLageAuf=null;} /* F159: nach einem Sprung wie vorher */
     if(ov)ov._fsDkUiObj=ui;
   }
   ui.neu=(typeof neu==='function')?neu:function(){};
@@ -13936,7 +14068,7 @@ function _openAnschlagProtokoll(existingIdx,vonWp){
 
   const GID='_wpMobOverlay';const old=_fsById(GID);if(old)old.remove(); /* F80: auch im eigenen Fenster */ /* derselbe Fenstername wie das Dachprotokoll: die PC-Umgebung richtet das Fenster darüber aus */
   if(typeof _pbOffenMerken==='function')_pbOffenMerken(t,bericht,GID,function(){_anRender();_anStats();});
-  const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-anschlag','1');
+  const ov=document.createElement('div');ov.id=GID;ov.setAttribute('data-fs-anschlag','1');ov.setAttribute('data-fs-schwebend','1');ov.setAttribute('data-fs-kfarbe','an'); /* F159: am PC verschiebbar; Kontrast in der Farbe des Prüfprotokolls */
   if(typeof _fsSichtAn==='function')_fsSichtAn(ov);
   ov.style.cssText='position:fixed;inset:0;z-index:99998;display:flex;flex-direction:column;background:var(--bg);color:var(--text);';
   ov._wpBericht=bericht;
@@ -13970,11 +14102,16 @@ function _openAnschlagProtokoll(existingIdx,vonWp){
   body.style.cssText='flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 0 90px;';
   /* Leiste und Klappen – wie im Dachprotokoll (F73); nur im offenen Formular, nichts davon wird gespeichert */
   let anFilter='alle';const anZu=new Set();let anKopfZu=false,anAnlageZu=false;const anUnten=new Set(); /* P109: ergebnis · sign · fotos */
+  /* F159: alles startet zugeklappt; nach „Zurück zum Dachprotokoll“ und wieder her: wie vorher (solange PAM offen ist). Die Punkte über ihren Platz gemerkt. */
+  const _anLage=(typeof _fsLageHolen==='function')?_fsLageHolen(bericht):null;
+  if(_anLage){anFilter=_anLage.filter||'alle';(_anLage.zu||[]).forEach(n=>{const p=(bericht.punkte||[])[n];if(p)anZu.add(p);});anKopfZu=!!_anLage.kopfZu;anAnlageZu=!!_anLage.anlageZu;(_anLage.unten||[]).forEach(k=>anUnten.add(k));}
+  else{(bericht.punkte||[]).forEach(p=>anZu.add(p));anKopfZu=true;anAnlageZu=true;if(typeof FS_KLAPP_UNTEN!=='undefined')FS_KLAPP_UNTEN.forEach(k=>anUnten.add(k));}
+  const _anLageMerken=()=>{if(typeof _fsLageMerken==='function')_fsLageMerken(bericht,{filter:anFilter,zu:(bericht.punkte||[]).map((p,n)=>anZu.has(p)?n:-1).filter(n=>n>=0),kopfZu:anKopfZu,anlageZu:anAnlageZu,unten:Array.from(anUnten),scroll:body.scrollTop});};
   const _anPasst=p=>anFilter==='offen'?!p.ergebnis:anFilter==='gesperrt'?(p.ergebnis==='gesperrt'||p.ergebnis==='np'):anFilter==='fotos'?(Array.isArray(p.fotoRefs)&&p.fotoRefs.length>0):true;
   const _anNeu=()=>{const sc=body.scrollTop;_anRender();body.scrollTop=sc;_anStats();};
   const FELD='flex:1;min-width:0;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:7px 8px;font-size:var(--fs14,14px);color:var(--text);font-family:inherit;';
-  const chipStil=an=>'padding:7px 12px;min-height:34px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1px solid '+(an?FS_AN_FARBE:'var(--border)')+';background:'+(an?'rgba(31,78,121,.12)':'transparent')+';color:'+(an?FS_AN_FARBE:'var(--text2)')+';font-weight:'+(an?'700':'400')+';';
-  const statStil=(an,col,bg)=>'padding:9px 4px;border-radius:8px;font-size:var(--fs11,11px);font-weight:700;cursor:pointer;font-family:inherit;border:2px solid '+(an?col:'var(--border)')+';background:'+(an?bg:'transparent')+';color:'+(an?col:'var(--text2)')+';';
+  const chipStil=an=>'padding:7px 12px;min-height:34px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1px solid '+(an?FS_AN_FARBE:'var(--border)')+';background:'+(an?FS_AN_FARBE:'transparent')+';color:'+(an?'#fff':'var(--text2)')+';font-weight:'+(an?'700':'400')+';'; /* F159: gewählt = voll gefüllt */
+  const statStil=(an,col,bg)=>'padding:9px 4px;border-radius:8px;font-size:var(--fs11,11px);font-weight:700;cursor:pointer;font-family:inherit;border:2px solid '+(an?col:'var(--border)')+';background:'+(an?col:'transparent')+';color:'+(an?'#fff':'var(--text2)')+';';
   const STAT={ok:['#1a7a3c','#e6f5ec'],nein:['#1a7a3c','#e6f5ec'],ja:['#c0392b','#fdecea'],mangel:['#c0392b','#fdecea'],nv:['#6b7680','var(--bg3)'],np:['#7a4b00','#fff3cd'],ne:['#7a4b00','#fff3cd'],frei:['#1a7a3c','#e6f5ec'],gesperrt:['#c0392b','#fdecea'],teilweise:['#7a4b00','#fff3cd'],lesbar:['#1a7a3c','#e6f5ec'],fehlt:['#c0392b','#fdecea'],na:['#6b7680','var(--bg3)'],keine:['#6b7680','var(--bg3)']};
   function abschnitt(titel,attr){const s=document.createElement('div');s.style.cssText='padding:12px 14px 6px;border-top:1px solid var(--border);';if(attr)s.setAttribute(attr,'1');const h=document.createElement('div');h.style.cssText='font-size:var(--fs12,12px);font-weight:700;color:'+FS_AN_FARBE+';border-left:3px solid '+FS_AN_FARBE+';padding-left:8px;margin-bottom:8px;';h.textContent=titel;s.appendChild(h);s._kopf=h;return s;}
   function zeile(label,attr){const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:10px;padding:6px 0;flex-wrap:wrap;';if(attr)r.setAttribute(attr,'1');const l=document.createElement('span');l.style.cssText='font-size:var(--fs12,12px);color:var(--text2);min-width:150px;flex-shrink:0;';l.textContent=label;r.appendChild(l);return r;}
@@ -13984,7 +14121,7 @@ function _openAnschlagProtokoll(existingIdx,vonWp){
     const r=zeile(label,attr);const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:6px;flex:1;';
     const paare=werte.map(w=>Array.isArray(w)?w:[w,w]);
     const ist=v=>einzel?obj[key]===v:(Array.isArray(obj[key])&&obj[key].indexOf(v)>=0);
-    const faerben=()=>row.querySelectorAll('button').forEach(b=>{const an=ist(b.getAttribute('data-an-wert'));b.style.cssText=chipStil(an);b.setAttribute('aria-pressed',String(an));});
+    const faerben=()=>row.querySelectorAll('button').forEach(b=>{const an=ist(b.getAttribute('data-an-wert'));b.style.cssText=chipStil(an);b.setAttribute('aria-pressed',String(an));b.setAttribute('data-fs-chip','1');});
     paare.forEach(([v,txt])=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.setAttribute('data-an-chip',key);b.setAttribute('data-an-wert',v);
       b.onclick=()=>{if(einzel){obj[key]=(obj[key]===v)?'':v;}else{if(!Array.isArray(obj[key]))obj[key]=[];const i=obj[key].indexOf(v);if(i>=0)obj[key].splice(i,1);else obj[key].push(v);}faerben();scheduleSave();if(typeof nach==='function')nach(v,ist(v));};
       row.appendChild(b);});
@@ -14081,7 +14218,7 @@ function _openAnschlagProtokoll(existingIdx,vonWp){
     if(typeof _fsOtSprungKnopf!=='function'||!bericht.vonWpId||!Array.isArray(t.pruefberichte))return [];
     const DL=((typeof _fsKarteJetzt==='function')?_fsKarteJetzt(t):t).pruefberichte||[],idx=DL.findIndex(x=>x&&x.id===bericht.vonWpId&&x.vorlage==='wartungsprotokoll'&&!x.art); /* F158: gesucht wird in der Karte von jetzt */
     if(idx<0)return [];
-    return [_fsOtSprungKnopf('🏠 Zurück zum Dachprotokoll','data-an-vonwp-oeffnen','Dachprotokoll vom '+(DL[idx].datum||'–')+' öffnen',FS_AN_FARBE,()=>{if(typeof _fsProtOeffnenNr==='function')_fsProtOeffnenNr(t,bericht.vonWpId,()=>ov.remove());})];
+    return [_fsOtSprungKnopf('🏠 Zurück zum Dachprotokoll','data-an-vonwp-oeffnen','Dachprotokoll vom '+(DL[idx].datum||'–')+' öffnen',FS_AN_FARBE,()=>{if(typeof _fsProtOeffnenNr==='function')_fsProtOeffnenNr(t,bericht.vonWpId,()=>{_anLageMerken();if(typeof _fsLageSprung==='function')_fsLageSprung(bericht.vonWpId);ov.remove();});})];
   };
   function _anRender(){
     body.innerHTML='';
@@ -14218,6 +14355,7 @@ function _openAnschlagProtokoll(existingIdx,vonWp){
     body.appendChild(fotoSek);
   }
   _anRender();_anStats();
+  if(typeof _fsLageScroll==='function')_fsLageScroll(body,_anLage); /* F159 */
 
   if(!_fsAmPc()){body.style.paddingBottom='24px';ov.append(hdr,statsEl,body);document.body.appendChild(ov);return;}
   const footer=document.createElement('div');
@@ -15075,6 +15213,7 @@ async function _fsRaPdf(bericht,task){
    Prüfpunkt (Wartungs-/Feuchteprotokoll), Messstelle, Wand, Raum (Begehungsprotokoll). Leer = nicht zugeordnet. */
 function _fsFotoZuordnungText(bericht,f){
   try{
+    if(typeof _fsFotoNurFuerDich==='function'&&_fsFotoNurFuerDich(bericht,f))return 'Dacheindeckung – nur für dich'; /* F159: diese Fotos kommen nie ins PDF */
     /* F147: Besichtigung und Begehung führen Stellen, Wände, Räume und Skizzen in bericht.bs – ihr eigener Baustein kennt sie (Wortlaut wie im PDF) */
     if(bericht&&bericht.vorlage==='wartungsprotokoll'&&bericht.art==='besicht'&&typeof _fsBsFotoZuordnung==='function')return String(_fsBsFotoZuordnung(bericht,f)||'');
     if(bericht&&bericht.vorlage==='wartungsprotokoll'&&bericht.art==='begeh'&&typeof _fsBnFotoZuordnung==='function')return String(_fsBnFotoZuordnung(bericht,f)||'');
@@ -19521,7 +19660,7 @@ function _openBesichtigung(existingIdx){
   ov.style.cssText='position:fixed;inset:0;z-index:99998;display:flex;flex-direction:column;background:var(--bg);color:var(--text);';
   ov._wpBericht=bericht;
   const ui=_fsBsUi(bericht,t);
-  ui.auf.auftrag=neuAngelegt;ui.auf.termin=neuAngelegt;
+  ui.auf.auftrag=false;ui.auf.termin=false; /* F159: auch eine frisch angelegte Besichtigung zeigt beide Kästen zu – die Kopfzeile nennt das Wichtigste */
 
   const hdr=document.createElement('div');
   hdr.style.cssText='background:'+FS_FARBE+';padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;flex-shrink:0;';
