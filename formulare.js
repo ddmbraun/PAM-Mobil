@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F162';
+const PAM_FORMULARE_VERSION='F163';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -8916,9 +8916,9 @@ const FS_PV_REP=['Schmutz, Ablagerungen, Anhaftungen oder Bewuchs vorhanden?','L
 const FS_PV_BESICHTIGT=['der Dachfläche','Gerüst','Hubarbeitsbühne','Leiter / Dachrand','vom Boden','Drohne'];
 const FS_PV_ART=['Aufdach','Indach / ins Dach integriert','aufgeständert','Solarthermie'];
 const FS_PV_EINDECKUNG=['Betondachstein','Tonziegel','Biberschwanz','Schiefer','Wellplatte','Bitumenwellplatte','Blech: Trapez','Blech: Stehfalz'];
-const FS_PV_BEFESTIGUNG=['Dachhaken','Dachhaken mit Ersatzplatte','Stockschrauben','auf das Trapezblech geschraubt','Falzklemmen','Indach-System','nicht erkennbar'];
+const FS_PV_BEFESTIGUNG=['Dachhaken','Dachhaken mit Ersatzplatte','Solarträgerpfanne (Original vom Ziegelhersteller)','Ersatzziegel (Nachbau, gleiche Form)','Stockschrauben','auf das Trapezblech geschraubt','Falzklemmen','nicht erkennbar']; /* F163: Solarträgerpfanne und Ersatzziegel neu, „Indach-System“ weg (steht bei „Art der Anlage“); Falzklemmen nur bei Stehfalz (_fsPvBefAuswahl) */
 /* ★ = üblich bei dieser Eindeckung (Fröse 4. Aufl. S. 45–46, ZVSHK-Fachinformation Solar 2025) – nur ein Vorschlag, gewählt wird von Hand */
-const FS_PV_UEBLICH={'Betondachstein':['Dachhaken','Dachhaken mit Ersatzplatte'],'Tonziegel':['Dachhaken','Dachhaken mit Ersatzplatte'],'Biberschwanz':['Dachhaken'],'Schiefer':['Dachhaken'],'Wellplatte':['Stockschrauben'],'Bitumenwellplatte':['Stockschrauben'],'Blech: Trapez':['Stockschrauben','auf das Trapezblech geschraubt'],'Blech: Stehfalz':['Falzklemmen']};
+const FS_PV_UEBLICH={'Betondachstein':['Dachhaken','Dachhaken mit Ersatzplatte','Solarträgerpfanne (Original vom Ziegelhersteller)','Ersatzziegel (Nachbau, gleiche Form)'],'Tonziegel':['Dachhaken','Dachhaken mit Ersatzplatte','Solarträgerpfanne (Original vom Ziegelhersteller)','Ersatzziegel (Nachbau, gleiche Form)'],'Biberschwanz':['Dachhaken'],'Schiefer':['Dachhaken'],'Wellplatte':['Stockschrauben'],'Bitumenwellplatte':['Stockschrauben'],'Blech: Trapez':['Stockschrauben','auf das Trapezblech geschraubt'],'Blech: Stehfalz':['Falzklemmen']};
 const FS_PV_ABDICHTUNG=['Bitumenbahn','Kunststoffbahn','Flüssigkunststoff'];
 const FS_PV_LAGE=['Ballast','mechanisch befestigt','Ballast + mechanisch','nicht erkennbar'];
 const FS_PV_SEIT=['lt. Unterlagen','lt. Betreiber','unbekannt'];
@@ -8946,8 +8946,9 @@ function _fsPvVervollstaendigen(b){
   if(!Array.isArray(k.pvFelder))k.pvFelder=[];
   k.pvFelder=k.pvFelder.filter(f=>f&&typeof f==='object').map(f=>{const o={name:String(f.name==null?'':f.name),richtung:String(f.richtung==null?'':f.richtung),neigung:String(f.neigung==null?'':f.neigung),laenge:String(f.laenge==null?'':f.laenge),breite:String(f.breite==null?'':f.breite)}; /* F82: Maße */
     if(f.gemessen===true){o.gemessen=true;['richtungGrad','neigungGrad'].forEach(g=>{if(typeof f[g]==='number'&&isFinite(f[g]))o[g]=f[g];});} /* F78: 🧭-Messung bleibt erhalten */
+    if(f.vonUnten===true&&f.gemessen!==true&&typeof _fsPvUntenBehalten==='function')_fsPvUntenBehalten(o,f); /* F163: Richtung von unten gemessen */
     if(Array.isArray(f.fotoRefs)&&f.fotoRefs.length)o.fotoRefs=f.fotoRefs.filter(x=>typeof x==='string'); /* F79: Fotos am Modulfeld */
-    return o;});
+    return (typeof _fsPvFeldBehalten==='function')?_fsPvFeldBehalten(f,o):o;}); /* F163 (P328): dasselbe Feld behalten, das offene Formular schreibt hinein */
   if(!k.pvUnterlagen||typeof k.pvUnterlagen!=='object')k.pvUnterlagen={};
   FS_PV_UNTERLAGEN.forEach(u=>{if(typeof k.pvUnterlagen[u[0]]!=='string')k.pvUnterlagen[u[0]]='';});
   if(!Array.isArray(b.sektionen)||!b.sektionen.length)b.sektionen=_fsPvSekNeu(_fsWpDachart(b));
@@ -9012,8 +9013,9 @@ function _fsPvPdfKopf(doc,b,t,y,M,W,farbe,teil){ /* F79: teil 'anlage' = Vor Ort
     [quelle?'Wetter (Wetterdienst)':'Wetter',(wetter||'–')+(quelle?' – '+quelle.replace(/^Angabe des Wetterdienstes /,'').replace(/\.$/,''):'')],
     ['Besichtigt von',lst(k.besichtigtVon)]
   ]);
+  const _pvVu=f=>typeof _fsPvVonUnten==='function'&&_fsPvVonUnten(f); /* F163 */
   const felder=(Array.isArray(k.pvFelder)?k.pvFelder:[]).filter(f=>f&&(String(f.name||'').trim()||String(f.richtung||'').trim()||String(f.neigung||'').trim()))
-    .map(f=>[String(f.name||'').trim(),[f.richtung?'ca. '+String(f.richtung).trim():'',f.neigung?'Neigung ca. '+String(f.neigung).trim():''].filter(Boolean).join(', ')].filter(Boolean).join(': ')+(f.gemessen===true?' (mit Handy gemessen)':' (von Hand)')+((typeof _fsPvFeldMasseText==='function'&&_fsPvFeldMasseText(f))?' · '+_fsPdfOhneUngefaehr(_fsPvFeldMasseText(f)):'')); /* F78: Quelle je Feld · F82: Maße (im PDF „ca.“ statt „≈“) */
+    .map(f=>[String(f.name||'').trim(),[f.richtung?'ca. '+String(f.richtung).trim()+(_pvVu(f)?' (von unten gemessen)':''):'',f.neigung?'Neigung ca. '+String(f.neigung).trim():''].filter(Boolean).join(', ')].filter(Boolean).join(': ')+(_pvVu(f)?_fsPvUntenNeigung(f):f.gemessen===true?' (mit Handy gemessen)':' (von Hand)')+((typeof _fsPvFeldMasseText==='function'&&_fsPvFeldMasseText(f))?' · '+_fsPdfOhneUngefaehr(_fsPvFeldMasseText(f)):'')); /* F78: Quelle je Feld · F82: Maße (im PDF „ca.“ statt „≈“) */
   const anlage=[['Art der Anlage',lst(k.pvArt)]];
   if(steil)anlage.push(['Dacheindeckung',lst(k.eindeckung)],['Befestigung am Dach',lst(k.pvBefestigung)]);
   else anlage.push(['Abdichtung',lst(k.abdichtung)],['Lagesicherung',lst(k.pvLagesicherung)]);
@@ -9104,7 +9106,7 @@ function _fsPvFeldUebernehmen(f,m){
   if(!f||typeof f!=='object'||!m||typeof m.neigung!=='number'||!isFinite(m.neigung))return false;
   f.neigung=_fsPvNeigungText(m.neigung);f.neigungGrad=Math.round(m.neigung);
   if(typeof m.azimut==='number'&&isFinite(m.azimut)){f.richtung=_fsPvRichtungText(m.azimut);f.richtungGrad=Math.round(m.azimut)%360;}
-  f.gemessen=true;return true;
+  f.gemessen=true;if(typeof _fsPvUntenNachLage==='function')_fsPvUntenNachLage(f,m);return true; /* F163 */
 }
 // danach von Hand getippt → gilt wieder als „von Hand“
 function _fsPvFeldVonHand(f){if(!f||typeof f!=='object')return;f.gemessen=false;delete f.richtungGrad;delete f.neigungGrad;}
@@ -12136,7 +12138,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
   /* F81: Mängel-Nummern M1, M2 … an den Punkten nachführen (nach jedem Status-Wechsel), ohne die Seite neu zu zeichnen */
   try{if(!document.getElementById('_wpSkizzeCss')){const st=document.createElement('style');st.id='_wpSkizzeCss';st.textContent='[data-wp-skizze-mark]::before{content:attr(data-txt);}';document.head.appendChild(st);}}catch(e){} /* F82: die Beschriftung von „📍 markieren“ per CSS – der Punkt-Text bleibt sauber */
   try{if(!document.getElementById('_wpMangelCss')){const st=document.createElement('style');st.id='_wpMangelCss';st.textContent='[data-wp-mangelnr]::before{content:attr(data-nr);}';document.head.appendChild(st);}}catch(e){} /* F81: die Nummer steht im Attribut, der Punkt-Text bleibt sauber */
-  const _wpNummernNeu=()=>{if(typeof _fsWpMangelNr!=='function')return;body.querySelectorAll('[data-wp-mangelnr]').forEach(e=>{const n=_fsWpMangelNr(bericht,e._wpItem);e.setAttribute('data-nr',n?'M'+n:'');e.style.display=n?'inline-block':'none';});body.querySelectorAll('[data-wp-skizze-mark]').forEach(e=>_wpMarkKnopfSetzen(e)); /* F82 */};
+  const _wpNummernNeu=()=>{if(typeof _fsWpMangelNr!=='function')return;body.querySelectorAll('[data-wp-mangelnr]').forEach(e=>{const n=_fsWpMangelNr(bericht,e._wpItem);e.setAttribute('data-nr',n?'M'+n:'');e.style.display=n?'inline-block':'none';});body.querySelectorAll('[data-wp-skizze-mark]').forEach(e=>_wpMarkKnopfSetzen(e)); /* F82 */if(typeof _fsMwListeNeu==='function')_fsMwListeNeu(body); /* F163 */};
   /* F82: „🗺 Dachskizze“ im Kopf – eine Außenskizze „Dachfläche von oben“ je Protokoll (Werkzeug der Vorabbesichtigung): Umriss mit Maßen, Stempel (☀ PV-Feld, Gaube, Schneefang, First/Grat, Durchdringung …), Mängel als Nummern M1, M2 … */
   const _wpSkizzeOeffnen=(sk,it)=>{if(typeof _fsPvStempelAbgleich==='function')_fsPvStempelAbgleich(bericht,sk);_fsBgEinzeichnenZeigen(bericht,_fsAsPseudoRaum(sk),()=>{scheduleSave();_wpLeisteNeu();},it?{stelle:it}:null);};
   const _wpMarkieren=it=>{let sk=_fsWpSkizze(bericht);if(!sk){sk=_fsWpSkizzeNeu(bericht);if(!sk){toast('Genug Skizzen in diesem Protokoll','info',3000);return;}scheduleSave();}_wpSkizzeOeffnen(sk,it);};
@@ -12436,7 +12438,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
         const qs=document.createElement('span');qs.style.cssText='font-size:var(--fs11,11px);color:var(--text2);';qs.textContent=q?q.replace(/^Angabe des Wetterdienstes /,'Quelle: '):'';
         teile.push(_pvZeile('Wetter',[wb,qs],'data-pv-wetter'),_mf('Wetter (Text)','wetter','z. B. bedeckt, 11 °C, trocken'));
       }
-      teile.push(_mcg('Besichtigt von','besichtigtVon',FS_PV_BESICHTIGT,true));
+      teile.push(_mcg('Besichtigt von','besichtigtVon',FS_PV_BESICHTIGT,false,()=>{if(typeof _fsPvReihe!=='function')return;k.besichtigtVon=_fsPvReihe(k.besichtigtVon,FS_PV_BESICHTIGT);scheduleSave();})); /* F163: mehrere (Drohne und Leiter), Reihenfolge der Knöpfe */
       /* ── Anlage ── */
       if(arguments[0]===true)return teile; /* F160: nur die Zeilen bis vor „☀ Anlage“ – der neue Kopf nimmt drei davon in seine Kästen */
       if((typeof _fsPkIst==='function'&&_fsPkIst(bericht)))teile.length=0; /* F160: beim neuen Kopf stehen Auftrag, Ortstermin und Wetter oben in den Kästen */
@@ -12444,7 +12446,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
       if(_dachart()==='steil'){
         const ue=(typeof _fsPvUeblich==='function')?_fsPvUeblich(k.eindeckung):[];
         teile.push(_mcg('Dacheindeckung','eindeckung',FS_PV_EINDECKUNG,true,()=>_wpLeisteNeu()));
-        const bef=FS_PV_BEFESTIGUNG.map(o=>_pvChip((ue.indexOf(o)>=0?'★ ':'')+o,k.pvBefestigung[0]===o,()=>{k.pvBefestigung=(k.pvBefestigung[0]===o)?[]:[o];scheduleSave();_wpLeisteNeu();},'data-pv-befestigung',o));
+        const bef=((typeof _fsPvBefAuswahl==='function')?_fsPvBefAuswahl(k):FS_PV_BEFESTIGUNG).map(o=>_pvChip((ue.indexOf(o)>=0?'★ ':'')+o,k.pvBefestigung.indexOf(o)>=0,()=>{k.pvBefestigung=_fsPvBefUm(k.pvBefestigung,o);scheduleSave();_wpLeisteNeu();},'data-pv-befestigung',o)); /* F163: mehrere, „nicht erkennbar“ allein */
         teile.push(_pvZeile('Befestigung am Dach (★ = üblich)',bef,'data-pv-bef'));
       }else teile.push(_mcg('Abdichtung','abdichtung',FS_PV_ABDICHTUNG,true),_mcg('Lagesicherung','pvLagesicherung',FS_PV_LAGE,true));
       teile.push(_mf('Module (Anzahl, ca.)','pvModule','z. B. 24'),_mf('Leistung kWp (lt. Unterlagen)','pvKwp','z. B. 9,6'));
@@ -12458,6 +12460,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
           if(gem)i.title='mit dem Gerät gemessen (ca.)';
           i.oninput=()=>{f[key]=i.value;
             if(key!=='name'&&f.gemessen===true&&typeof _fsPvFeldVonHand==='function'){_fsPvFeldVonHand(f);zeile.removeAttribute('data-pv-feld-gemessen');['richtung','neigung'].forEach(kk=>{const e=zeile.querySelector('[data-pv-feld-'+kk+']');if(e){e.style.borderColor='var(--border)';e.title='';}});}
+            if(typeof _fsPvUntenGetippt==='function')_fsPvUntenGetippt(f,key,zeile); /* F163 */
             scheduleSave();};
           return i;};
         k.pvFelder.forEach(f=>{
@@ -12467,12 +12470,13 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
           weg.onclick=()=>{if(!_fsFrage('Modulfeld „'+(f.name||'')+'“ entfernen?',bericht))return;const i=k.pvFelder.indexOf(f);if(i>=0)k.pvFelder.splice(i,1);scheduleSave();_wpLeisteNeu();};
           r.append(inp(f,'name','Feld (z. B. Süd, Ost)',messbar?'28%':'34%',r),inp(f,'richtung','Richtung (z. B. Süd 185°)',messbar?'36%':'38%',r),inp(f,'neigung','Neigung (z. B. 35°)',messbar?'20%':'22%',r));
           if(messbar){ /* F78: 🧭 nur am Handy/Tablet – am PC gibt es keinen Kompass */
-            const messen=document.createElement('button');messen.type='button';messen.textContent='🧭';messen.setAttribute('data-pv-feld-messen','1');messen.title='Richtung und Neigung mit dem Gerät messen – flach auf das Modulglas legen';
+            const messen=document.createElement('button');messen.type='button';messen.textContent='🧭';messen.setAttribute('data-pv-feld-messen','1');messen.title='Mit dem Gerät messen – von unten zeigen oder flach auf das Modulglas legen';
             messen.style.cssText='flex-shrink:0;min-width:34px;height:32px;border-radius:6px;border:1.5px solid '+FS_WP_FARBE+';background:transparent;color:'+FS_WP_FARBE+';cursor:pointer;font-family:inherit;font-size:var(--fs15,15px);';
-            messen.onclick=()=>{_fsPvMessPanel(f,huelle,{speichern:()=>scheduleSave(),fertig:()=>_wpLeisteNeu()});};
+            messen.onclick=()=>{(typeof _fsPvMessWahl==='function'?_fsPvMessWahl:_fsPvMessPanel)(f,huelle,{speichern:()=>scheduleSave(),fertig:()=>_wpLeisteNeu()});}; /* F163: erst der Weg */
             r.appendChild(messen);
           }
           r.appendChild(weg);huelle.appendChild(r);
+          if(typeof _fsPvUntenZeile==='function')_fsPvUntenZeile(f,r,huelle); /* F163: „von unten gemessen“ */
           if(typeof _fsPvMasseZeile==='function')huelle.appendChild(_fsPvMasseZeile(f,()=>scheduleSave())); /* F82: Länge × Breite → m² */
           { /* F79: „+ Foto“ am Modulfeld – wie am Prüfpunkt (F72): erst der Knopf, dann die Leiste; mit Fotos bleibt sie offen. Das Bild kommt im PDF zur Anlage. */
             const fZ=document.createElement('div');fZ.setAttribute('data-pv-feld-fotos','1');fZ.style.cssText='display:none;margin-top:2px;';
@@ -12607,6 +12611,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
         const zeigen=()=>{
           const m=istMangel(it);
           massnWrap.style.display=(m||it.massnahmen)?'block':'none';
+          if(typeof massnWrap._fsMwStand==='function')massnWrap._fsMwStand(); /* F163 */
           const fotoAuf=m||fotoOffen.has(it)||(Array.isArray(it.fotoRefs)&&it.fotoRefs.length>0); /* F72 */
           fotoRefArea.style.display=fotoAuf?'block':'none';
           mBtn.style.display=(!m&&!it.massnahmen&&massnWrap.style.display==='none')?'':'none';
@@ -12638,6 +12643,7 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
         massnIn.style.cssText='width:100%;box-sizing:border-box;background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:8px 10px;font-size:var(--fs14,14px);color:var(--text);font-family:inherit;';
         massnIn.oninput=()=>{it.massnahmen=massnIn.value;scheduleSave();};
         massnWrap.appendChild(massnIn);
+        if(typeof _fsMwKnoepfe==='function')_fsMwKnoepfe(it,massnWrap,massnIn,{speichern:()=>scheduleSave(),neu:()=>{if(typeof _fsMwListeNeu==='function')_fsMwListeNeu(body);}}); /* F163: Mängel zum Antippen */
         fotoRefArea.style.cssText='margin-top:6px;';
         fotoRefArea.appendChild(_fsFotoLeiste(bericht,it,'Foto zu diesem Punkt'));
         /* F70: „nicht prüfbar“ → Grund (Auswahl oder eigener Text); steht im PDF in der Liste „Nicht geprüft (mit Grund)“ */
@@ -12716,9 +12722,10 @@ function _openWartungsprotokollMobil(existingIdx,wahl){
     const mTA=document.createElement('textarea');mTA.rows=3;
     mTA.placeholder='Nr., Beschreibung …';mTA.value=bericht.maengelEmpfehlungen||'';
     mTA.style.cssText='width:100%;box-sizing:border-box;background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px;font-size:var(--fs14,14px);color:var(--text);resize:vertical;font-family:inherit;';
-    mTA.oninput=()=>{bericht.maengelEmpfehlungen=mTA.value;scheduleSave();};
-    maengelSek.append(mHdr,mTA);
-    if(typeof _fsKlappBlock==='function')_fsKlappBlock(mHdr,[mTA],wpZu.has('§maengel'),()=>{const kk='§'+'maengel';if(wpZu.has(kk))wpZu.delete(kk);else wpZu.add(kk);_wpLeisteNeu();},'data-wp-maengel-kopf',String(mTA.value||'').trim()?'ausgefüllt':'leer'); /* P109 */
+    mTA.oninput=()=>{if(typeof _fsMwErgTippen==='function')_fsMwErgTippen(bericht);bericht.maengelEmpfehlungen=mTA.value;scheduleSave();};
+    const mTeile=(typeof _fsMwListe==='function')?[_fsMwListe(bericht),_fsMwErgLabel(),mTA]:[mTA]; /* F163: M1, M2 … von selbst, das freie Feld ist die Ergänzung */
+    maengelSek.append(mHdr,...mTeile);
+    if(typeof _fsKlappBlock==='function')_fsKlappBlock(mHdr,mTeile,wpZu.has('§maengel'),()=>{const kk='§'+'maengel';if(wpZu.has(kk))wpZu.delete(kk);else wpZu.add(kk);_wpLeisteNeu();},'data-wp-maengel-kopf',(typeof _fsMwKurz==='function')?_fsMwKurz(bericht):String(mTA.value||'').trim()?'ausgefüllt':'leer'); /* P109 */
     body.appendChild(maengelSek);
 
     /* ── F88: Unterschriften (der Name steht jetzt oben im Kopf) ── */
@@ -12993,7 +13000,7 @@ async function _fsWpPdf(bericht,task){
       if(y>255){doc.addPage();y=M;}
       doc.setFillColor(230,244,235);doc.rect(M,y,W-2*M,7,'F');
       doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(26,92,58);
-      doc.text('Festgestellte Mängel',M+2,y+5);y+=10;
+      doc.text((typeof _fsMwErgTitel==='function')?_fsMwErgTitel(bericht):'Festgestellte Mängel',M+2,y+5);y+=10; /* F163 */
       doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);doc.setFontSize(9);
       const lines=doc.splitTextToSize(bericht.maengelEmpfehlungen,W-2*M);
       if(typeof _fsPdfZeilenDruck==='function')y=_fsPdfZeilenDruck(doc,lines,M,y,{schritt:4.5,oben:M+4})+4; /* F102: langer Text geht auf der nächsten Seite weiter */
@@ -13059,6 +13066,317 @@ async function _fsWpPdf(bericht,task){
     toast('PDF-Fehler: '+e.message,'error');
     return null;
   }
+}
+
+/* ══ F163: PV- UND DACHPROTOKOLL – MÄNGEL ZUM ANTIPPEN, MÄNGELLISTE VON SELBST, MEHRERE ANGABEN, RICHTUNG VON UNTEN ══════════════════════════
+   Bestellt am 21.12.2026 (Skizze gezeigt, dann „Bauen“). Vier Dinge:
+   1. Steht ein Prüfpunkt auf Mangel (bei Fragen „Ja“) oder „Rep.“, erscheinen Knöpfe mit kurzen Wörtern – mehrere möglich, nochmal antippen nimmt
+      das Wort weg, eigener Text bleibt. Die Wörter stehen als Text in der Bemerkung des Prüfpunkts (item.massnahmen, durch Komma getrennt): PDF,
+      Mängelliste, Ortstermine und alte Protokolle brauchen dafür nichts Neues. Nur Feststellungen (was man sieht), keine Ursache.
+   2. „Festgestellte Mängel“ zeigt die Liste M1, M2 … von selbst; das freie Feld darunter heißt „Ergänzung (freiwillig)“. Was dort neu geschrieben
+      wird, steht im PDF unter „Ergänzung zu den Mängeln“ (Marke maengelErg); ein Text aus einem älteren Protokoll behält seine Überschrift.
+   3. PV-Protokoll: „Besichtigt von“ und „Befestigung am Dach“ nehmen mehrere Angaben. „nicht erkennbar“ steht für sich allein, „Falzklemmen“ gibt es
+      nur bei Blech: Stehfalz. Schon gewählte ältere Angaben bleiben stehen und lassen sich abwählen.
+   4. PV-Protokoll, Modulfeld (nur Handy/Tablet): 🧭 fragt nach dem Weg – „Von unten zeigen“ (nur die Richtung, gerechnet wie bei der Außenwand) oder
+      „Auf das Modul legen“ (Richtung und Neigung, F78). Am Modulfeld: vonUnten:true und richtungGrad; im PDF „(von unten gemessen)“ hinter der Richtung.
+   Gebaut mit _bau_f163, geprüft mit test_f163.js. ⛔ Keine Namen, keine Adressen in dieser Datei. */
+/* Prüfpunkt (Wortlaut der Listen FS_WP_SEKTIONEN, FS_WP_SEKTIONEN_STEIL, FS_PV_SEKTIONEN_FLACH/_STEIL) → Wörter. Kein Wort enthält ein Komma. */
+const FS_MANGELWOERTER={
+  /* Flachdach */
+  'Risse oder Blasenbildung vorhanden?':['Riss','Blase','Falte','Naht offen'],
+  'Mechanische Beschädigungen vorhanden?':['Loch','Schnitt','Druckstelle','Abrieb'],
+  'Zustand des Oberflächenschutzes (Kies, Begrünung)':['Kies verweht','Kies fehlt','Beschieferung abgetragen','Begrünung lückenhaft','Abdichtung liegt frei'],
+  'Schmutzablagerungen vorhanden?':['Laub','Schlamm','Müll / Fremdteile','Ablagerung an Pfützenrändern'],
+  'Bewuchs vorhanden?':['Moos','Gras / Kraut','Gehölz','Wurzeln in der Abdichtung'],
+  'Fest montierte Anschlagpunkte – nur augenscheinlich':['lose','verbogen','Korrosion','Kennzeichnung fehlt','Abdichtung am Fuß offen'],
+  'Geländer':['lose','verbogen','Korrosion','Teil fehlt'],
+  'Sicherheitsseile':['durchhängend','Drähte gebrochen','Korrosion','Halter lose'],
+  'Sichtprüfung der Dachgullys':['verstopft','Laubfang fehlt','Einklebung offen','beschädigt'],
+  'Sichtprüfung der Dachrinne':['verschmutzt','undicht','verbogen','Halter lose','Wasser steht'],
+  'Sichtprüfung der Einbauteile':['Anschluss offen','beschädigt','lose'],
+  'Wandanschlüsse':['Anschluss offen','Abdichtung abgerutscht','Klemmleiste lose','Riss'],
+  'Sichtprüfung aller Silikonfugen':['gerissen','abgelöst','fehlt','spröde'],
+  'Sichtprüfung der Dachrandbleche':['lose','verbogen','Stoß offen','Korrosion'],
+  'Sichtprüfung Mauerabdeckungen':['lose','Stoß offen','Riss','Korrosion'],
+  'Sichtprüfung Attika':['Abdichtung offen','Riss','Blase','Putz schadhaft'],
+  'Sichtprüfung Anschlüsse (Wand, Aufbauten)':['Anschluss offen','Riss','Falte','Abdichtung abgerutscht'],
+  'Lichtkuppeln / Dachausstieg':['Schale gerissen','Schale trüb','Dichtung schadhaft','schließt nicht','Anschluss offen'],
+  'Sichtprüfung Dunstrohre':['Manschette rissig','Haube fehlt','Anschluss offen','Rohr beschädigt'],
+  'Anschluss an Schornsteine':['Anschluss offen','Fuge gerissen','Blech lose','Riss'],
+  'Anschluss an Dachdurchdringungen':['Anschluss offen','Manschette rissig','Schelle lose','ohne Einfassung'],
+  /* Steildach */
+  'Sichtbare Schäden an der Dacheindeckung vorhanden?':['Ziegel gebrochen','Ziegel gerissen','Ziegel fehlt','Oberfläche abgeplatzt'],
+  'Moos, Algen oder Bewuchs vorhanden?':['Moos','Algen / Flechten','Gras / Kraut'],
+  'Gelöste Teile der Eindeckung vorhanden?':['Ziegel verschoben','Ziegel abgerutscht','Ziegel lose','Klammer fehlt'],
+  'Mörtelfugen an First und Grat (komplett)':['Mörtel gerissen','Mörtel ausgebrochen','Firstziegel lose','Firstziegel fehlt'],
+  'Ortgang und Traufe':['Ortgangziegel lose','Ortgangziegel gebrochen','Blech lose','Traufblech verbogen','Lüftungsgitter fehlt'],
+  'Wandanschlüsse an Gauben und aufgehenden Teilen':['Anschluss offen','Blech lose','Fuge gerissen','Riss'],
+  'Schornsteineinfassung':['Einfassung offen','Blech lose','Fuge gerissen','Korrosion'],
+  'Kehlen (sauber)':['verschmutzt','Blech gerissen','Korrosion','Ziegel an der Kehle lose'],
+  'Mauerabdeckungen (fest)':['lose','Stoß offen','Riss','Korrosion'],
+  'Dachfenster (Eindeckrahmen, Dichtungen)':['Eindeckrahmen lose','Dichtung schadhaft','Scheibe beschlagen','Scheibe gerissen','Laub am Rahmen'],
+  'Dunstrohre, Antennen, PV-/Solarhalter':['Manschette rissig','Haube fehlt','Anschluss offen','Halter lose'],
+  'Dachrinne (sauber und in Ordnung)':['verschmutzt','undicht','verbogen','Halter lose','Wasser steht'],
+  'Fallrohre, Laubfang':['verstopft','Laubfang fehlt','undicht','Schelle lose','beschädigt'],
+  'Trittrost und Dachausstieg':['lose','Korrosion','Teil fehlt','Dichtung schadhaft','schließt nicht'],
+  'Schneefang':['lose','verbogen','Korrosion','Teil fehlt'],
+  'Sicherheitsdachhaken':['lose','verbogen','Korrosion','drückt auf den Ziegel'],
+  'Dachleiter / Leiterhaken':['lose','verbogen','Korrosion','Sprosse beschädigt'],
+  'Seilsicherung / Anschlagpunkte (nur Sichtprüfung)':['lose','verbogen','Korrosion','Kennzeichnung fehlt'],
+  'Unterdach / Lattung (Unterspannbahn, Durchhang, Feuchtespuren am Holz)':['Unterspannbahn gerissen','Unterspannbahn hängt durch','Latte gebrochen','Feuchtespuren am Holz','Unterspannbahn fehlt'],
+  'Lichteinfall, Zustand der Dämmung':['Lichteinfall sichtbar','Dämmung feucht','Dämmung verrutscht','Dämmung fehlt'],
+  /* PV-Anlage (Flach- und Steildach) */
+  'Moduloberfläche (Glasbruch, Verfärbung, Unebenheiten)':['Glasbruch','Verfärbung','Unebenheit / Blasen','Kratzer'],
+  'Modulrahmen':['verbogen','Korrosion','Ecke offen / lose','Beschädigung'],
+  'Schmutz, Ablagerungen, Anhaftungen oder Bewuchs vorhanden?':['Laub','Moos / Flechten','Vogelkot','Staub / Schmutzfilm','Bewuchs unter der Anlage'],
+  'Schäden durch Witterung oder Tiere vorhanden?':['Einschlagstellen (Hagel)','Modul verschoben','Vogelnest unter der Anlage','Bissspuren'],
+  'Verschattung vorhanden?':['Baum','Schornstein','Gaube / Aufbau','Antenne / Sat-Schüssel','Nachbargebäude'],
+  'Befestigung Modul – Unterkonstruktion (Klemmen nur ansehen)':['Klemme lose','Klemme fehlt','Klemme verrutscht','Modul liegt nicht auf'],
+  'Befestigung Unterkonstruktion – Dach':['Dachhaken drückt auf den Ziegel','Dachhaken verbogen','Schraube lose','Schraube fehlt','Befestigung lose'],
+  'Standfestigkeit und Korrosion des Montagesystems':['Korrosion','Schiene verbogen','Schiene lose','Gestell wackelt'],
+  'Lagesicherung / Ballast':['Ballaststein verschoben','Ballaststein fehlt','Ballaststein gebrochen','Anlage verschoben'],
+  'Abdichtung unterhalb der Anlage':['Riss','Blase','Falte','Naht offen','Druckstelle unter dem Gestell','Schutzlage fehlt'],
+  'Dacheindeckung unterhalb der Anlage':['Ziegel gebrochen','Ziegel verschoben','Ziegel hochgedrückt','Ziegel fehlt'],
+  'Dachdurchdringungen und Abdichtungen (Leitungsdurchführung, Halter)':['Anschluss offen','Dichtung rissig','Dichtung fehlt','Leitung ohne Durchführung verlegt'],
+  'Wasserabfluss unter der Anlage (Abläufe, Rinne frei)':['Laub im Ablauf / in der Rinne','Ablauf verstopft','Wasser steht','Gestell behindert den Abfluss'],
+  'Verkabelung und Kabelführung (liegt auf, hängt durch, scheuert, Kabelbinder gerissen oder lose)':['liegt auf der Dachhaut auf','hängt durch','scheuert','Kabelbinder gerissen','Kabelbinder fehlt'],
+  'Schäden an Leitungen vorhanden?':['Isolierung beschädigt','Isolierung rissig / spröde','Scheuerstelle','Bissspuren','Schmorstelle'],
+  'Stecker auf der Dachhaut oder lose?':['Stecker liegt auf','Stecker liegt im Wasser','Stecker nicht ganz zusammengesteckt','Stecker beschädigt'],
+  'Offene Anschlüsse sichtbar?':['Stecker ohne Gegenstück','Leitungsende offen','Anschlussdose offen'],
+  'Steckverbinder-Paare gleicher Typ und Hersteller (soweit ohne Anfassen erkennbar)':['verschiedene Hersteller','verschiedene Typen'],
+  'Rohrisolierungen (nur Solarthermie)':['Isolierung fehlt','Isolierung beschädigt','Isolierung verwittert','Fraßspuren'],
+  'Abstand zur Brandwand (nur das Maß festhalten)':['Module liegen auf der Brandwand','Leitung ohne Schutz über die Brandwand'],
+  'Hinweisschild „PV-Anlage“ am Hausanschluss / Zählerplatz':['fehlt','nicht lesbar','beschädigt'],
+  'Warnhinweis am Wechselrichter (vor Arbeiten DC und AC trennen)':['fehlt','nicht lesbar','beschädigt']
+};
+/* ── 1. Wörter in der Bemerkung ── */
+function _fsMwWoerter(text){const s=String(text==null?'':text).replace(/\s+/g,' ').trim();return Object.prototype.hasOwnProperty.call(FS_MANGELWOERTER,s)?FS_MANGELWOERTER[s].slice():[];}
+// Teile der Bemerkung: getrennt wird nur an „Komma + Leerzeichen“, damit „2,5 cm“ ganz bleibt
+function _fsMwTeile(text){return String(text==null?'':text).split(/,\s+/);}
+// Ist dieser Teil das Wort – allein oder mit einem Zusatz dahinter („Riss“, „Riss 30 cm“, „Riss: links“), aber nicht „Rissbreite“
+function _fsMwHat(teil,wort){
+  const s=String(teil==null?'':teil).replace(/^[\s,;]+|[\s,;.]+$/g,'').toLowerCase(),w=String(wort).toLowerCase();
+  return s===w||(s.indexOf(w)===0&&/[\s:(]/.test(s.charAt(w.length)));
+}
+function _fsMwAn(text,wort){return _fsMwTeile(text).some(x=>_fsMwHat(x,wort));}
+// Wort an- oder abschalten. Neue Wörter kommen hinter die schon gewählten, der eigene Text bleibt dahinter; ein Zusatz zum Wort bleibt beim Abschalten stehen.
+function _fsMwUm(text,wort,liste){
+  const teile=_fsMwTeile(text),i=teile.findIndex(x=>_fsMwHat(x,wort));
+  if(i>=0){
+    const rest=teile[i].replace(/^[\s,;]+/,'').slice(String(wort).length).replace(/^[\s:]+/,'');
+    if(/^[\s,;.]*$/.test(rest))teile.splice(i,1);else teile[i]=rest;
+  }else{
+    let nach=-1;teile.forEach((x,n)=>{if((Array.isArray(liste)?liste:[]).some(w=>_fsMwHat(x,w)))nach=n;});
+    if(nach>=0)teile[nach]=teile[nach].replace(/[\s,;]+$/,'');
+    teile.splice(nach+1,0,String(wort));
+  }
+  return teile.filter(x=>x.trim()).join(', ');
+}
+/* Die Knopfreihe über dem Bemerkungsfeld. Auf Mangel / Rep. alle Wörter; steht der Punkt danach auf etwas anderem, nur noch die gewählten – zum Wegnehmen.
+   opt.speichern (nach dem Antippen) · opt.neu (Mängelliste unten nachführen, auch beim Tippen) */
+function _fsMwKnoepfe(it,wrap,feld,opt){
+  const o=opt||{},liste=_fsMwWoerter(it&&it.text);
+  if(!liste.length||!wrap||!feld||typeof document==='undefined')return null;
+  const F=(typeof FS_WP_FARBE!=='undefined')?FS_WP_FARBE:'#1a5c3a';
+  const z=document.createElement('div');z.setAttribute('data-wp-mw','1');z.style.cssText='margin-bottom:6px;';
+  const kl=document.createElement('div');kl.style.cssText='font-size:var(--fs11,11px);color:var(--text2);margin-bottom:4px;';kl.textContent='Was ist zu sehen? Antippen, mehrere möglich:';
+  const reihe=document.createElement('div');reihe.style.cssText='display:flex;flex-wrap:wrap;gap:6px;';
+  const knoepfe=liste.map(w=>{
+    const k=document.createElement('button');k.type='button';k.textContent=w;k.setAttribute('data-wp-mw-wort',w);k.setAttribute('data-fs-chip','1');
+    k.onclick=()=>{it.massnahmen=_fsMwUm(it.massnahmen,w,liste);feld.value=it.massnahmen;stand();if(typeof o.speichern==='function')o.speichern();if(typeof o.neu==='function')o.neu();};
+    reihe.appendChild(k);return k;
+  });
+  const stand=()=>{
+    const m=it.status==='mangel'||it.status==='repariert';let da=false;
+    knoepfe.forEach((k,i)=>{
+      const an=_fsMwAn(it.massnahmen,liste[i]);if(m||an)da=true;
+      k.setAttribute('aria-pressed',String(an));
+      k.style.cssText='padding:7px 12px;border-radius:14px;font-size:var(--fs12,12px);cursor:pointer;font-family:inherit;border:1px solid '+(an?F:'var(--border)')+';background:'+(an?'rgba(26,92,58,.12)':'transparent')+';color:'+(an?F:'var(--text2)')+';font-weight:'+(an?'700':'400')+';';
+      k.style.display=(m||an)?'':'none';
+    });
+    kl.style.display=m?'':'none';z.style.display=da?'block':'none';
+  };
+  const davor=feld.oninput;
+  feld.oninput=e=>{if(typeof davor==='function')davor(e);stand();if(typeof o.neu==='function')o.neu();};
+  z.append(kl,reihe);wrap.insertBefore(z,feld);wrap._fsMwStand=stand;stand();
+  return z;
+}
+/* ── 2. Die Mängelliste von selbst ── */
+function _fsMwKurz(b){
+  const n=(typeof _fsWpMaengel==='function')?_fsWpMaengel(b).length:0,erg=!!String((b&&b.maengelEmpfehlungen)||'').trim();
+  return [n?n+(n===1?' Mangel':' Mängel'):'',erg?(n?'Ergänzung':'ausgefüllt'):''].filter(Boolean).join(' + ')||'leer';
+}
+function _fsMwListe(b){
+  const d=document.createElement('div');d.setAttribute('data-wp-maengelliste','1');d.style.cssText='margin-bottom:10px;';d._fsBericht=b;
+  d._fsNeu=()=>{
+    d.textContent='';
+    const l=(typeof _fsWpMaengel==='function')?_fsWpMaengel(b):[];
+    if(!l.length){
+      const e=document.createElement('div');e.setAttribute('data-wp-maengelliste-leer','1');e.style.cssText='font-size:var(--fs13,13px);color:var(--text2);line-height:1.4;';
+      e.textContent='Noch kein Mangel. Was oben auf „Mängel“ oder „Ja“ steht, erscheint hier von selbst.';d.appendChild(e);return;
+    }
+    l.forEach(m=>{
+      const r=document.createElement('div');r.setAttribute('data-wp-maengelzeile','M'+m.nr);r.style.cssText='display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--border);font-size:var(--fs13,13px);color:var(--text);line-height:1.4;';
+      const nr=document.createElement('span');nr.textContent='M'+m.nr;nr.style.cssText='flex-shrink:0;background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;font-weight:700;font-size:var(--fs11,11px);line-height:18px;';
+      const tx=document.createElement('span');tx.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere;';
+      tx.textContent=m.text+(m.frage?' Ja':'')+(m.bem?' – '+m.bem:'')+(m.status==='repariert'?' (Rep. erledigt)':'');
+      r.append(nr,tx);d.appendChild(r);
+    });
+  };
+  d._fsNeu();return d;
+}
+// nach jedem Antippen: Liste neu; ist der Kasten zu, stimmt die Zahl in seiner Kopfzeile wieder
+function _fsMwListeNeu(wurzel){
+  const l=(wurzel&&typeof wurzel.querySelector==='function')?wurzel.querySelector('[data-wp-maengelliste]'):null;
+  if(!l||typeof l._fsNeu!=='function')return false;
+  l._fsNeu();
+  const k=wurzel.querySelector('[data-wp-maengel-kopf]');
+  if(k&&k.getAttribute('data-klapp-zu')==='1')k.textContent='▸ Festgestellte Mängel – '+_fsMwKurz(l._fsBericht);
+  return true;
+}
+function _fsMwErgLabel(){const d=document.createElement('div');d.setAttribute('data-wp-ergaenzung','1');d.style.cssText='font-size:var(--fs12,12px);color:var(--text2);margin-bottom:4px;';d.textContent='Ergänzung (freiwillig)';return d;}
+// vor dem Übernehmen eines getippten Zeichens: war das Feld leer, ist es eine Ergänzung – ein Text aus einem älteren Protokoll behält seine Überschrift
+function _fsMwErgTippen(b){if(b&&!String(b.maengelEmpfehlungen||'').trim())b.maengelErg=true;}
+function _fsMwErgTitel(b){return (b&&b.maengelErg===true)?'Ergänzung zu den Mängeln':'Festgestellte Mängel';}
+/* ── 3. Mehrere Angaben im PV-Protokoll ── */
+const FS_PV_BEF_OFFEN='nicht erkennbar',FS_PV_BEF_FALZ='Falzklemmen';
+function _fsPvReihe(liste,ordnung){
+  const o=Array.isArray(ordnung)?ordnung:[],l=(Array.isArray(liste)?liste:[]).filter(x=>typeof x==='string'&&x),platz=x=>{const i=o.indexOf(x);return i<0?o.length:i;};
+  return l.map((x,i)=>[x,i]).sort((a,c)=>platz(a[0])-platz(c[0])||a[1]-c[1]).map(x=>x[0]);
+}
+function _fsPvBefAuswahl(k){
+  const e=(k&&Array.isArray(k.eindeckung))?k.eindeckung[0]:'',an=((k&&Array.isArray(k.pvBefestigung))?k.pvBefestigung:[]).filter(x=>typeof x==='string'&&x);
+  const l=FS_PV_BEFESTIGUNG.filter(x=>x!==FS_PV_BEF_FALZ||e==='Blech: Stehfalz'||an.indexOf(x)>=0);
+  an.forEach(x=>{if(l.indexOf(x)<0){const i=l.indexOf(FS_PV_BEF_OFFEN);l.splice(i<0?l.length:i,0,x);}}); /* Angabe aus einem älteren Protokoll, die es als Knopf nicht mehr gibt */
+  return l;
+}
+function _fsPvBefUm(liste,x){
+  const an=(Array.isArray(liste)?liste:[]).filter(y=>typeof y==='string'&&y);
+  if(an.indexOf(x)>=0)return an.filter(y=>y!==x);
+  if(x===FS_PV_BEF_OFFEN)return [x];
+  return _fsPvReihe(an.filter(y=>y!==FS_PV_BEF_OFFEN).concat([x]),FS_PV_BEFESTIGUNG);
+}
+/* ── 4. Richtung des Modulfelds von unten ── */
+const FS_PV_UNTEN_RUHIG=8; /* Grad – in der Hand gehalten steht das Gerät nicht so still wie auf dem Modul (dort 4°) */
+function _fsPvVonUnten(f){return !!f&&f.vonUnten===true&&f.gemessen!==true&&!!String(f.richtung||'').trim();}
+// aus einem Sensor-Ereignis: wohin man schaut und wohin das Modul zeigt (Gegenrichtung, wie bei der Außenwand); ohne Kompass null
+function _fsPvUntenLesen(ev){
+  if(!ev||typeof _fsWandRichtung!=='function')return null;
+  let g=null;
+  if(typeof ev.webkitCompassHeading==='number'&&isFinite(ev.webkitCompassHeading))g=Math.round(ev.webkitCompassHeading)%360;
+  else if(ev.absolute===true&&typeof _fsKompassRichtung==='function'){const r=_fsKompassRichtung(ev.alpha,ev.beta,ev.gamma);if(r)g=r.grad;}
+  if(g===null)return null;
+  const w=_fsWandRichtung(g,false);
+  return {neigung:0,bergab:0,blick:Math.round(w.blick)%360,azimut:Math.round(w.wand)%360,zeit:Date.now()};
+}
+function _fsPvUntenMittel(liste,jetzt){
+  const t=(typeof jetzt==='number')?jetzt:Date.now(),m=_fsPvMessMittel(liste,t);if(!m||typeof m.azimut!=='number')return null;
+  const l=liste.filter(x=>x&&t-x.zeit<=FS_PV_MESS_FENSTER_MS),abw=g=>{const d=Math.abs(g-m.azimut)%360;return d>180?360-d:d;};
+  return {azimut:m.azimut,blick:(m.azimut+180)%360,ruhig:l.length>=FS_PV_MESS_MIN&&l.every(x=>abw(x.azimut)<=FS_PV_UNTEN_RUHIG)};
+}
+// übernehmen: nur die Richtung. Eine Neigung, die vorher auf dem Modul gemessen wurde, bleibt als gemessen stehen (neigungGrad), sonst gilt sie als von Hand.
+function _fsPvUntenUebernehmen(f,m){
+  if(!f||typeof f!=='object'||!m||typeof m.azimut!=='number'||!isFinite(m.azimut))return false;
+  const g=((Math.round(m.azimut)%360)+360)%360,behalten=(f.gemessen===true||f.vonUnten===true)&&typeof f.neigungGrad==='number';
+  f.richtung=_fsPvRichtungText(g);f.richtungGrad=g;f.vonUnten=true;f.gemessen=false;if(!behalten)delete f.neigungGrad;
+  return true;
+}
+// nach einer Messung auf dem Modul (F78): mit Kompass gilt sie ganz, ohne Kompass bleibt die Richtung die von unten
+function _fsPvUntenNachLage(f,m){if(!f)return;if(m&&typeof m.azimut==='number'&&isFinite(m.azimut))delete f.vonUnten;else if(f.vonUnten===true)f.gemessen=false;}
+function _fsPvUntenBehalten(o,f){o.vonUnten=true;['richtungGrad','neigungGrad'].forEach(g=>{if(typeof f[g]==='number'&&isFinite(f[g]))o[g]=f[g];});}
+/* P328: das vorhandene Modulfeld (und seine Foto-Liste) weiterverwenden statt eines neuen – das PDF und die Vorschau laufen auch bei offenem Formular
+   durch _fsPvVervollstaendigen, und dessen Eingaben, „✕“ und Fotos hängen am vorhandenen Feld. Vorher ging nach dem PDF alles verloren, was dort noch geändert wurde. */
+function _fsPvFeldBehalten(f,o){
+  if(Array.isArray(f.fotoRefs)){const r=f.fotoRefs;for(let i=r.length-1;i>=0;i--)if(typeof r[i]!=='string')r.splice(i,1);o.fotoRefs=r;}
+  Object.keys(f).forEach(x=>{delete f[x];});
+  return Object.assign(f,o);
+}
+// im PDF hinter der Neigung – die Richtung hat ihren eigenen Vermerk
+function _fsPvUntenNeigung(f){return String((f&&f.neigung)||'').trim()?(typeof f.neigungGrad==='number'?' (mit Handy gemessen)':' (von Hand)'):'';}
+// Vermerk am Modulfeld im Formular
+function _fsPvUntenZeile(f,zeile,huelle){
+  if(!_fsPvVonUnten(f)||!zeile||!huelle)return null;
+  const e=zeile.querySelector('[data-pv-feld-richtung]');if(e){e.style.borderColor=(typeof FS_WP_FARBE!=='undefined')?FS_WP_FARBE:'#1a5c3a';e.title='von unten gemessen (ca.)';}
+  const d=document.createElement('div');d.setAttribute('data-pv-feld-unten','1');d.style.cssText='font-size:var(--fs11,11px);color:var(--text2);margin-top:2px;';d.textContent='Richtung von unten gemessen';
+  huelle.appendChild(d);return d;
+}
+// getippt: eine neue Richtung ist wieder „von Hand“; eine Neigung von Hand ändert am Vermerk der Richtung nichts
+function _fsPvUntenGetippt(f,feld,zeile){
+  if(!f||f.vonUnten!==true||feld==='name')return;
+  delete f.neigungGrad;if(feld!=='richtung')return;
+  delete f.vonUnten;delete f.richtungGrad;
+  const h=zeile&&zeile.parentElement,d=h?h.querySelector('[data-pv-feld-unten]'):null;if(d)d.remove();
+  const e=zeile?zeile.querySelector('[data-pv-feld-richtung]'):null;if(e){e.style.borderColor='var(--border)';e.title='';}
+}
+/* 🧭 am Modulfeld: erst der Weg, dann das Messfeld. Offene Messfelder werden geschlossen (Sensoren aus), es gibt immer nur eines. */
+function _fsPvMessWahl(f,anker,opt){
+  if(!f||!anker||typeof document==='undefined')return null;
+  const wurzel=anker.parentElement||anker;
+  ['[data-pv-mess]','[data-pv-messwahl]'].forEach(s=>{const alt=wurzel.querySelector(s);if(!alt)return;try{if(typeof alt._fsPvStopp==='function')alt._fsPvStopp();}catch(e){}alt.remove();});
+  const F=(typeof FS_WP_FARBE!=='undefined')?FS_WP_FARBE:'#1a5c3a';
+  const p=document.createElement('div');p.setAttribute('data-pv-messwahl','1');p.style.cssText='margin-top:6px;border:1.5px solid '+F+';border-radius:10px;padding:10px;background:var(--bg2,var(--bg3));';
+  const ti=document.createElement('div');ti.style.cssText='font-weight:700;color:'+F+';font-size:var(--fs14,14px);margin-bottom:6px;';ti.textContent='🧭 Modulfeld „'+String(f.name||'').trim()+'“ – wie messen?';
+  p.appendChild(ti);
+  const weg=(titel,unter,attr,fn)=>{
+    const k=document.createElement('button');k.type='button';k.setAttribute(attr,'1');
+    k.style.cssText='display:block;width:100%;text-align:left;margin:0 0 8px;padding:10px 12px;min-height:var(--fsh44,48px);border-radius:10px;border:1.5px solid '+F+';background:transparent;color:var(--text);cursor:pointer;font-family:inherit;';
+    const a=document.createElement('div');a.style.cssText='font-size:var(--fs15,15px);font-weight:700;';a.textContent=titel;
+    const u=document.createElement('div');u.style.cssText='font-size:var(--fs12,12px);color:var(--text2);line-height:1.35;';u.textContent=unter;
+    k.append(a,u);k.onclick=()=>{p.remove();fn();};p.appendChild(k);
+  };
+  weg('Von unten zeigen','Nur die Richtung. Du stehst vor dem Dach.','data-pv-messwahl-unten',()=>_fsPvMessUnten(f,anker,opt));
+  weg('Auf das Modul legen','Richtung und Neigung. Gerät flach auf das Modulglas.','data-pv-messwahl-auflegen',()=>_fsPvMessPanel(f,anker,opt));
+  const ab=document.createElement('button');ab.type='button';ab.setAttribute('data-pv-messwahl-ab','1');ab.textContent='✕ abbrechen';
+  ab.style.cssText='width:100%;min-height:var(--fsh,40px);border-radius:9px;border:1.5px solid var(--border);background:transparent;color:var(--text);font-size:var(--fs14,14px);font-family:inherit;cursor:pointer;';
+  ab.onclick=()=>p.remove();p.appendChild(ab);
+  anker.appendChild(p);return p;
+}
+/* Das Messfeld „von unten“: wie bei F78 (Erlaubnis am iPhone, mitteln, „✓ übernehmen“ erst, wenn der Wert steht), aber nur die Richtung */
+function _fsPvMessUnten(f,anker,opt){
+  if(!f||!anker||typeof window==='undefined'||typeof document==='undefined')return null;
+  const o=opt||{},F=(typeof FS_WP_FARBE!=='undefined')?FS_WP_FARBE:'#1a5c3a';
+  const p=document.createElement('div');p.setAttribute('data-pv-mess','1');p.setAttribute('data-pv-mess-unten','1');p.style.cssText='margin-top:6px;border:1.5px solid '+F+';border-radius:10px;padding:10px;background:var(--bg2,var(--bg3));';
+  const text=(attr,stil,inhalt)=>{const d=document.createElement('div');if(attr)d.setAttribute(attr,'1');d.style.cssText=stil;d.textContent=inhalt;p.appendChild(d);return d;};
+  text('','font-weight:700;color:'+F+';font-size:var(--fs14,14px);margin-bottom:4px;','🧭 Modulfeld „'+String(f.name||'').trim()+'“ – von unten');
+  text('','font-size:var(--fs12,12px);color:var(--text2);line-height:1.4;margin-bottom:6px;','Stell dich gerade vor die Dachseite mit den Modulen und richte das Gerät auf das Modul.');
+  const wR=text('data-pv-mess-richtung','background:var(--bg3);border-radius:8px;padding:8px;text-align:center;font-size:var(--fs20,20px);font-weight:700;color:var(--text);','–');
+  const wB=text('data-pv-mess-blick','font-size:var(--fs11,11px);color:var(--text2);text-align:center;margin-top:2px;','Richtung, in die das Modul zeigt');
+  const st=text('data-pv-mess-status','font-size:var(--fs12,12px);color:var(--text);min-height:18px;margin:6px 0 4px;line-height:1.4;','Kompass sucht …');
+  text('','font-size:var(--fs12,12px);color:var(--text2);line-height:1.4;','Die Neigung trägst du danach von Hand ein.');
+  const fuss=document.createElement('div');fuss.style.cssText='display:flex;gap:8px;margin-top:8px;';
+  const knopf=(attr,titel)=>{const k=document.createElement('button');k.type='button';k.setAttribute(attr,'1');k.textContent=titel;k.style.cssText='flex:1;min-height:var(--fsh,40px);border-radius:9px;border:1.5px solid var(--border);background:transparent;color:var(--text);font-size:var(--fs14,14px);font-family:inherit;cursor:pointer;';fuss.appendChild(k);return k;};
+  const ok=knopf('data-pv-mess-ok','✓ übernehmen'),ab=knopf('data-pv-mess-ab','✕ abbrechen');
+  ok.disabled=true;ok.style.borderColor='#1f7a3a';ok.style.fontWeight='700';ok.style.opacity='.5';
+  p.appendChild(fuss);anker.appendChild(p);
+  const reihe=[];let an=false,wert=false,letztes=null;
+  const h=ev=>{
+    if(!p.isConnected){aus();return;}
+    const m=_fsPvUntenLesen(ev);if(!m)return;
+    wert=true;reihe.push(m);while(reihe.length>40)reihe.shift();
+    const mm=_fsPvUntenMittel(reihe);if(!mm)return;letztes=mm;
+    wR.textContent=_fsPvRichtungText(mm.azimut);wB.textContent='Richtung, in die das Modul zeigt – du schaust nach '+_fsPvRichtungText(mm.blick);
+    st.textContent=mm.ruhig?'✓ Wert steht – übernehmen?':'ruhig halten …';ok.disabled=!mm.ruhig;ok.style.opacity=mm.ruhig?'1':'.5';
+  };
+  const aus=()=>{if(!an)return;an=false;try{window.removeEventListener('deviceorientationabsolute',h,true);window.removeEventListener('deviceorientation',h,true);}catch(e){}};
+  p._fsPvStopp=aus;
+  const ein=async()=>{
+    try{
+      if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+        const r=await DeviceOrientationEvent.requestPermission();
+        if(r!=='granted'){st.textContent='Der Zugriff auf die Bewegungssensoren wurde nicht erlaubt (iPhone: Einstellungen → Safari → Bewegung & Ausrichtung). Trage die Richtung von Hand ein.';return;}
+      }
+    }catch(e){st.textContent='Der Kompass lässt sich nicht einschalten. Trage die Richtung von Hand ein.';return;}
+    if(!p.isConnected)return;an=true;wert=false;
+    window.addEventListener('deviceorientationabsolute',h,true);window.addEventListener('deviceorientation',h,true);
+    setTimeout(()=>{if(an&&!wert)st.textContent='Dieses Gerät meldet keinen Kompass. Trage die Richtung von Hand ein.';},2500);
+  };
+  ok.onclick=()=>{if(!letztes||!letztes.ruhig||!_fsPvUntenUebernehmen(f,letztes))return;
+    aus();p.remove();if(typeof o.speichern==='function')o.speichern();
+    if(typeof toast==='function')toast('✓ '+(String(f.name||'').trim()||'Modulfeld')+': '+f.richtung+' (ca., von unten gemessen)','success',3000);
+    if(typeof o.fertig==='function')o.fertig();
+  };
+  ab.onclick=()=>{aus();p.remove();};
+  ein();return p;
 }
 
 /* ══ F162: DACHPROTOKOLL – DIESELBEN RUHIGEN SEITENWECHSEL IM PDF WIE BEIM PV-PROTOKOLL ═══════════════════════════════════════════════════════
