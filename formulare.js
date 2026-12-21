@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F160';
+const PAM_FORMULARE_VERSION='F162';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -8994,9 +8994,10 @@ function _openPvProtokoll(existingIdx){
 function _fsPvPdfKopf(doc,b,t,y,M,W,farbe,teil){ /* F79: teil 'anlage' = Vor Ort + Anlage, 'rest' = nur vorhanden + Unterlagen, ohne = alles */
   const k=b.kopf||{},lst=a=>(Array.isArray(a)&&a.length?a.join(', '):'–'),tx=s=>(String(s||'').trim()||'–');
   const tab=(titel,rows)=>{
+    if(typeof _fsPkPdfZeilen==='function'){rows=_fsPkPdfZeilen(b,rows);if(!rows.length)return;} /* F161: beim neuen Kopf ohne leere Zeilen */
     if(y>250){doc.addPage();y=M;}
     doc.setTextColor(0,0,0);doc.setFontSize(9);doc.setFont('helvetica','bold');doc.text(titel,M,y);y+=5;
-    doc.autoTable({startY:y,body:rows,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:8,minCellHeight:6},columnStyles:{0:{fontStyle:'bold',cellWidth:55,fillColor:[245,245,245]},1:{cellWidth:127}}});
+    doc.autoTable({startY:y,body:rows,theme:'grid',rowPageBreak:(typeof _fsPkIst==='function'&&_fsPkIst(b))?'avoid':'auto',margin:{left:M,right:M},bodyStyles:{fontSize:8,minCellHeight:6},columnStyles:{0:{fontStyle:'bold',cellWidth:55,fillColor:[245,245,245]},1:{cellWidth:127}}});
     y=doc.lastAutoTable.finalY+4;
   };
   const steil=_fsWpDachart(b)==='steil';
@@ -12865,9 +12866,10 @@ async function _fsWpPdf(bericht,task){
       ['Prüfprotokoll Anschlageinr.',lst(k.pruefprotokollAnschlag)] /* F72 */
     ];
     if(typeof _fsDaPdfZeilen==='function')_fsDaPdfZeilen(dachRows,bericht,t); /* F157: Hersteller / Typ, Rinnen- und Fallrohrgrößen, Sicherheitsausstattung, PV- / Solaranlage */
+    const _puDach=(typeof _fsPuIst==='function'&&_fsPuIst(bericht));if(_puDach&&y>250){doc.addPage();y=M;} /* F162: „Dachaufbau:“ steht nie allein unten */
     if(typeof _fsDaPdfAufraeumen==='function')_fsDaPdfAufraeumen(dachRows,bericht,t); /* F159: Zeilen mit „–“ fallen weg; ist ein Prüfprotokoll verbunden, steht es in seiner Zeile */
     if(dachRows.length){doc.text('Dachaufbau:',M,y);y+=5; /* F159: ohne Zeilen keine Überschrift */
-    doc.autoTable({startY:y,body:dachRows,theme:'grid',margin:{left:M,right:M},
+    doc.autoTable({startY:y,body:dachRows,theme:'grid',rowPageBreak:_puDach?'avoid':'auto',margin:{left:M,right:M},
       bodyStyles:{fontSize:8,minCellHeight:6},
       columnStyles:{0:{fontStyle:'bold',cellWidth:55,fillColor:[245,245,245]},1:{cellWidth:127}}
     });
@@ -12893,6 +12895,8 @@ async function _fsWpPdf(bericht,task){
     if(typeof _fsWpPdfPlan==='function')y=await _fsWpPdfPlan(doc,bericht,y,M,W); /* F85: Plan (Foto) mit Pins nach der Skizze */
 
     /* Zustandsprüfung */
+    const _pkRow=(typeof _fsPuIst==='function'&&_fsPuIst(bericht))?'avoid':'auto'; /* F161: PV-Protokoll mit neuem Kopf – keine Tabellenzeile über zwei Seiten · F162: auch das Dachprotokoll mit neuem Kopf; sonst wie bisher */
+    if(typeof _fsPkPdfUmbruch==='function'&&_fsPkPdfUmbruch(doc,bericht,y,art,(bericht.sektionen||[])[0],true)){doc.addPage();y=M;} /* F161 */
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(0,0,0);
     if(pv){doc.text('Sichtprüfung:',M,y);y+=5;}else{ /* F75 */
     doc.text('Zustandsprüfung:',M,y);y+=5;
@@ -12902,6 +12906,7 @@ async function _fsWpPdf(bericht,task){
     const bildLaden=async f=>{if(!bildCache.has(f)){const d=await _fsFotoFuerPdf(f);bildCache.set(f,(typeof _fsFpEinbrennen==='function')?await _fsFpEinbrennen(d,f):d);} /* F85: Pins daraufgezeichnet */return bildCache.get(f);};
     for(const sek of bericht.sektionen){
       if(y>265){doc.addPage();y=M;}
+      if(typeof _fsPkPdfUmbruch==='function'&&_fsPkPdfUmbruch(doc,bericht,y,art,sek,false)){doc.addPage();y=M;} /* F161 */
       doc.setFillColor(230,244,235);doc.rect(M,y,W-2*M,7,'F');
       doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(26,92,58);
       doc.text(sek.titel,M+2,y+5);y+=9;
@@ -12916,7 +12921,7 @@ async function _fsWpPdf(bericht,task){
             ?[it.text,it.status==='ok'?'✓':'',it.status==='nv'?'✓':'',mg,it.status==='np'?'✓':'',bem]
             :[it.text,it.status==='ok'?'✓':'',it.status==='nv'?'✓':'',mg,it.status==='repariert'?'✓':'',it.status==='np'?'✓':'',bem];
         }),
-        theme:'grid',margin:{left:M,right:M},
+        theme:'grid',rowPageBreak:_pkRow,margin:{left:M,right:M},
         headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold'},
         bodyStyles:{fontSize:8,minCellHeight:7},
         columnStyles:(art==='inspektion')
@@ -12934,7 +12939,7 @@ async function _fsWpPdf(bericht,task){
         const liste=_fsZeilenFotos(fotos,it.fotoRefs).map(z=>z.f);
         if(typeof _fsPdfNurMitHaken==='function')_fsPdfNurMitHaken(liste); /* F102: am Punkt nur Fotos mit ✓ (Antwort 07.11.2026: „nur Fotos mit ✓“) */
         if(!liste.length)continue;
-        if(y>265){doc.addPage();y=M;}
+        if(y>265||(_pkRow==='avoid'&&y>231)){doc.addPage();y=M;} /* F162 */
         doc.setFontSize(8);doc.setFont('helvetica','italic');doc.setTextColor(100,100,100);
         doc.text('Fotos zu: '+it.text,M,y);y+=4;
         let col2=0;
@@ -12959,12 +12964,12 @@ async function _fsWpPdf(bericht,task){
       doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);
     }
     /* F70: Nicht geprüft (mit Grund) – es steht schwarz auf weiß, was nicht beurteilt werden konnte */
-    const kap=txt=>{if(y>255){doc.addPage();y=M;}doc.setFillColor(230,244,235);doc.rect(M,y,W-2*M,7,'F');doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(26,92,58);doc.text(txt,M+2,y+5);y+=10;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);};
+    const kap=txt=>{if(y>255||(_pkRow==='avoid'&&y>240)){doc.addPage();y=M;}doc.setFillColor(230,244,235);doc.rect(M,y,W-2*M,7,'F');doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(26,92,58);doc.text(txt,M+2,y+5);y+=10;doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);};
     { /* F81: nummerierte Mängelliste – dieselben Nummern wie im Formular (und ab F82 auf der Dachskizze); nur Feststellungen */
       const ml=(typeof _fsWpMaengel==='function')?_fsWpMaengel(bericht,doc._fsFotoNr):[]; /* F102: Foto-Nummern wie in der Fotodokumentation */
       kap('Mängel (nummeriert)');
       if(ml.length&&typeof _fsWpMangelZeile==='function'){
-        doc.autoTable({startY:y,head:[['Nr.','Prüfpunkt','Bemerkung','Fotos']],body:ml.map(_fsWpMangelZeile),theme:'grid',margin:{left:M,right:M},headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold'},bodyStyles:{fontSize:8,minCellHeight:7},columnStyles:{0:{cellWidth:12},1:{cellWidth:82},2:{cellWidth:68},3:{cellWidth:20}}});
+        doc.autoTable({startY:y,head:[['Nr.','Prüfpunkt','Bemerkung','Fotos']],body:ml.map(_fsWpMangelZeile),theme:'grid',rowPageBreak:_pkRow,margin:{left:M,right:M},headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold'},bodyStyles:{fontSize:8,minCellHeight:7},columnStyles:{0:{cellWidth:12},1:{cellWidth:82},2:{cellWidth:68},3:{cellWidth:20}}});
         y=doc.lastAutoTable.finalY+6;
       }else{doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0);doc.text('Keine Mängel festgestellt.',M,y+2);y+=8;}
     }
@@ -12972,14 +12977,14 @@ async function _fsWpPdf(bericht,task){
     (bericht.sektionen||[]).forEach(sek=>(sek.items||[]).forEach(it=>{if(it.status==='np')npListe.push([it.text,it.grund||'kein Grund angegeben']);}));
     if(npListe.length){
       kap('Nicht geprüft (mit Grund)');
-      doc.autoTable({startY:y,head:[['Prüfpunkt','Grund']],body:npListe,theme:'grid',margin:{left:M,right:M},headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold'},bodyStyles:{fontSize:8,minCellHeight:7},columnStyles:{0:{cellWidth:90},1:{cellWidth:92}}});
+      doc.autoTable({startY:y,head:[['Prüfpunkt','Grund']],body:npListe,theme:'grid',rowPageBreak:_pkRow,margin:{left:M,right:M},headStyles:{fillColor:farbe,fontSize:7.5,fontStyle:'bold'},bodyStyles:{fontSize:8,minCellHeight:7},columnStyles:{0:{cellWidth:90},1:{cellWidth:92}}});
       y=doc.lastAutoTable.finalY+6;
     }
     /* F70: Wartungsarbeiten ausgeführt – nur bei Wartung, nur was angehakt ist */
     const arbListe=(art==='wartung'&&Array.isArray(bericht.wartArbeiten))?bericht.wartArbeiten.filter(a=>a&&a.ok).map(a=>['• '+a.text+(a.notiz?': '+a.notiz:'')]):[];
     if(arbListe.length){
       kap('Wartungsarbeiten ausgeführt');
-      doc.autoTable({startY:y,body:arbListe,theme:'grid',margin:{left:M,right:M},bodyStyles:{fontSize:8,minCellHeight:7},columnStyles:{0:{cellWidth:182}}});
+      doc.autoTable({startY:y,body:arbListe,theme:'grid',rowPageBreak:_pkRow,margin:{left:M,right:M},bodyStyles:{fontSize:8,minCellHeight:7},columnStyles:{0:{cellWidth:182}}});
       y=doc.lastAutoTable.finalY+6;
     }
 
@@ -13054,6 +13059,36 @@ async function _fsWpPdf(bericht,task){
     toast('PDF-Fehler: '+e.message,'error');
     return null;
   }
+}
+
+/* ══ F162: DACHPROTOKOLL – DIESELBEN RUHIGEN SEITENWECHSEL IM PDF WIE BEIM PV-PROTOKOLL ═══════════════════════════════════════════════════════
+   Bestellt am 21.12.2026 („Ja, auch dort“). Die Regeln aus F161 (Überschrift bleibt bei ihrer Tabelle, kein Prüfpunkt und kein Mangel auf zwei
+   Seiten) gelten jetzt für beide Protokolle mit neuem Kopf. Dazu: „Dachaufbau:“ steht nie allein unten, „Fotos zu: …“ nie ohne das erste Bild.
+   Protokolle mit altem Kopf (ohne die Marke wpKopf 2) zeichnen ihr PDF wie bisher.
+   _fsPuIst(b)   gilt der ruhige Seitenwechsel für dieses Protokoll? (Dachprotokoll oder PV-Protokoll, jeweils mit neuem Kopf)
+   Gebaut mit _bau_f162, geprüft mit test_f162.js. ⛔ Keine Namen, keine Adressen in dieser Datei. */
+function _fsPuIst(b){return (typeof _fsPkIst==='function'&&_fsPkIst(b))||(typeof _fsDkIst==='function'&&_fsDkIst(b));}
+
+/* ══ F161: PV-PROTOKOLL – PDF OHNE LEERE ZEILEN, ÜBERSCHRIFT BLEIBT BEI DER TABELLE, KEIN PRÜFPUNKT GETEILT ═══════════════════════════════════
+   Aus der Browser-Probe zu F160 (21.12.2026), bestellt am selben Tag: „Ja, Name und PDF“. Gilt nur für PV-Protokolle mit neuem Kopf (_fsPkIst) –
+   ältere PV-Protokolle und das Dachprotokoll zeichnen ihr PDF wie bisher. Der eigene Name in der Liste an der Karte ist eine verschobene Zeile
+   in _fsListeZeile. Bausteine:
+   _fsPkPdfZeilen(b,zeilen)              Tabellen „Anlage“, „Nur festgestellt“, „Unterlagen“: Zeilen ohne Eintrag („–“) fallen weg
+   _fsPkPdfUmbruch(doc,b,y,art,sek,mit)  passt die Überschrift mit dem Tabellenkopf und den ersten zwei Prüfpunkten nicht mehr auf die Seite? (mit =
+                                         die Zeile „Sichtprüfung:“ gehört dazu)
+   Gebaut mit _bau_f161, geprüft mit test_f161.js. ⛔ Keine Namen, keine Adressen in dieser Datei. */
+function _fsPkPdfZeilen(b,zeilen){
+  if(!Array.isArray(zeilen)||!_fsPkIst(b))return zeilen;
+  return zeilen.filter(z=>{const w=Array.isArray(z)?_fsPkS(z[1]):'';return !!w&&w!=='–';});
+}
+function _fsPkPdfUmbruch(doc,b,y,art,sek,mit){
+  if(!_fsPuIst(b)||!sek||!Array.isArray(sek.items)||!sek.items.length)return false; /* F162: auch das Dachprotokoll */
+  const insp=(art==='inspektion'),rand=3.53,zeile=3.25; /* mm: Innenrand der Zelle oben + unten bzw. links + rechts · eine Zeile Text in 8 pt */
+  doc.setFontSize(8);doc.setFont('helvetica','normal');
+  const zahl=(text,breite)=>{const l=doc.splitTextToSize(String(text||''),breite-rand);return Array.isArray(l)?Math.max(1,l.length):1;};
+  const hoch=it=>Math.max(7,rand+zeile*Math.max(zahl(it.text,insp?80:66),zahl([it.status==='np'?'nicht prüfbar: '+(it.grund||'kein Grund angegeben'):(/\?\s*$/.test(String(it.text||''))?'Nein':''),it.massnahmen].filter(Boolean).join(' · '),insp?57:63)));
+  const braucht=(mit?5:0)+9+9.7+sek.items.slice(0,2).reduce((s,it)=>s+hoch(it||{}),0);
+  return y>30&&y+Math.min(braucht,200)>282;
 }
 
 /* ══ F160: PV-PROTOKOLL – NEUER KOPF (wie beim Dachprotokoll seit F155) ═══════════════════════════════════════════════════════════════
@@ -13227,7 +13262,7 @@ function _fsPkAuftragZeilen(zeilen,b){
 function _fsPkHinweis(b,dazu){
   if(!_fsPkIst(b)||typeof dazu!=='function')return;
   const art=(b.kopf&&Array.isArray(b.kopf.pvArt))?b.kopf.pvArt.filter(x=>_fsPkS(x)):[];
-  if(!art.length)dazu('anlage','Art der Anlage nicht gewählt','Im PDF steht dann bei „Art der Anlage“ ein Strich.');
+  if(!art.length)dazu('anlage','Art der Anlage nicht gewählt','Die Zeile „Art der Anlage“ fehlt dann im PDF.');
 }
 
 /* ══ F159: KRÄFTIGER KONTRAST · ZUGEKLAPPT STARTEN UND DIE STELLE MERKEN · PDF „DACHAUFBAU“ OHNE LEERE ZEILEN · FOTO „NUR FÜR DICH“ ═══════════════
@@ -25111,12 +25146,12 @@ function _fsListeZeile(b,t){
     const gw={frei:'freigegeben',gesperrt:'nicht freigegeben',teilweise:'teilweise'};
     return {kurz:'PP-ANSCHLAG',lang:'Prüfprotokoll Anschlageinrichtung',name:kartenname||String(k.objektAdresse||'').trim()||'Prüfprotokoll Anschlageinrichtung',sub:[k.hersteller?String(k.hersteller):'',tot?tot+' Punkte · '+frei+' freigegeben'+(ges?' · '+ges+' gesperrt':''):'',b.gesamt?(gw[b.gesamt]||b.gesamt):''].filter(Boolean).join(' · ')};
   }
+  if(b.vorlage==='wartungsprotokoll'&&typeof _fsDkListeZeile==='function'){const dkZeile=_fsDkListeZeile(b,kartenname);if(dkZeile)return dkZeile;} /* F161: vor dem Zweig des PV-Protokolls, sonst fehlt dort der eigene Name · F155: neuer Kopf – der eigene Name des Protokolls steht klein vor der Straße */
   if(b.vorlage==='wartungsprotokoll'&&b.art==='pv'){ /* F75: PV-Protokoll – Kürzel PV-W-FLADA · PV-I-FLADA · PV-W-STEIL · PV-I-STEIL, klein: Haus, Hersteller */
     const steil=/^steil$/i.test(String(b.dachart||'')),insp=/^inspektion$/i.test(String(b.wpArt||'')),k=b.kopf||{};
     const adr=String(k.objektAdresse||'').trim(),name=kartenname||adr||String(b.titel||'PV-Protokoll');
     return {kurz:'PV-'+(insp?'I-':'W-')+(steil ? 'STEIL' : 'FLADA'),lang:'PV-Protokoll – '+(insp?'Inspektion ':'Wartung ')+(steil?'Steildach':'Flachdach'),name,sub:[(adr&&adr!==name)?adr:'',(typeof _fsHausText==='function'?_fsHausText(k.haus):''),String(k.pvHersteller||'').trim()].filter(Boolean).join(' · ')};
   }
-  if(b.vorlage==='wartungsprotokoll'&&typeof _fsDkListeZeile==='function'){const dkZeile=_fsDkListeZeile(b,kartenname);if(dkZeile)return dkZeile;} /* F155: neuer Kopf – der eigene Name des Protokolls steht klein vor der Straße */
   if(b.vorlage==='wartungsprotokoll'){
     const steil=String(b.dachart||'').toLowerCase()==='steil',insp=String(b.wpArt||'').toLowerCase()==='inspektion'; /* F70: Dachinspektion */
     const adr=String((b.kopf&&(b.kopf.objektAdresse||b.kopf.adresse))||'').trim();
