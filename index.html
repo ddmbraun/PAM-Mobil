@@ -35,6 +35,12 @@ body.light #heuteList{--border:#000000;--accent2:#2b5fd0}
    dieselbe --border, also reicht wieder die Variable am Fenster. */
 #detailScreen{--border:#6e6e7a}
 body.light #detailScreen{--border:#000000;--accent2:#2b5fd0}
+/* Karte: Trennstriche der Knopfleiste, leere Kacheln, laufende Uhr und der Kasten
+   „Schadensmeldung / Beschreibung" (--mi-…). Der Kasten war in der dunklen Ansicht fast weiß
+   und damit das Hellste auf dem Bildschirm; der gelbe Streifen links bleibt in beiden. */
+#detailScreen{--m-trenn:#4a4a54;--m-leer-bg:#111113;--m-leer-rand:#4a4a54;--m-uhr:var(--orange);--mi-bg:var(--bg2);--mi-rand:var(--border);--mi-kopf:var(--text);--mi-text:var(--text2);--mi-feld:var(--text);--mi-hilfe:#a9a9b5}
+body.light #detailScreen{--m-trenn:#8e8e9a;--m-leer-bg:#ffffff;--m-leer-rand:#8e8e9a;--m-uhr:#a34f00;--mi-bg:#FFFBF0;--mi-rand:#EAB308;--mi-kopf:#633806;--mi-text:#78350F;--mi-feld:#412402;--mi-hilfe:#757575}
+#mCockpit textarea::placeholder{color:var(--mi-hilfe)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:17px;height:100%;overflow:hidden}
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
@@ -168,6 +174,12 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:
      stehen max-width und margin nicht inline. */
   #gtbMini{left:max(16px, calc(50% - 320px)) !important}
 }
+/* In der geöffneten Karte steht die Uhr schon in der Knopfleiste. Der runde Knopf links unten lag dort
+   nur über den Kacheln – er bleibt deshalb unsichtbar, solange keine Uhr läuft. Läuft eine, setzt
+   _updateGlobalTimerBar visibility:visible direkt am Knopf, und das geht vor.
+   ⛔ Mit Absicht visibility und nicht display: die Höhe bleibt messbar (_pamUntenFrei), die Luft unten
+   in Liste und Heute hängt also weiter nicht davon ab, welche Ansicht gerade offen ist. */
+#detailScreen:not(.hidden) ~ #gtbMini{visibility:hidden}
 /* v141: Panel schwebt jetzt ÜBER der Liste (vorher schob es alles nach unten – bei 7 Boards
    wurde der Status-Teil abgeschnitten und Umschalter/Karten klebten darunter, Befund Frank). */
 .mk-panel{display:none;position:absolute;left:8px;right:8px;z-index:900;background:var(--bg2);border:1px solid var(--border);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.55);padding:12px;max-height:70vh;overflow-y:auto}
@@ -360,13 +372,18 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:
    Deshalb bleiben alle onclick-Handler, alle IDs (fotoGrid, attachListMob,
    mCkList, …) und das Nachladen der Foto-/Anhang-Vorschauen unangetastet. Wer
    hier Blöcke verschiebt, muss nur den Umschlag mitnehmen, nicht den Inhalt. */
-.m-akt-leiste{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
-.m-akt{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:9px 2px;text-align:center;color:var(--text);cursor:pointer;font-family:inherit;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.m-akt.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.m-akt.laeuft{border-color:var(--orange);border-width:2px}
-.m-akt-ico{display:block;font-size:calc(20px * var(--m-scale,1));line-height:1.15}
-.m-akt-lbl{display:block;font-size:calc(11px * var(--m-scale,1));margin-top:3px;font-weight:700}
-.m-akt-sub{display:block;font-size:calc(10px * var(--m-scale,1));margin-top:1px;color:var(--orange);font-family:'SF Mono',Consolas,monospace;font-weight:700}
+/* Knopfleiste: EIN gemeinsamer Rahmen in der Farbe der Kacheln, dünne Striche dazwischen. Vier
+   einzelne, farbige Kästen wirkten bei großer Schrift wuchtig und passten nicht zum Rest (Frank).
+   Symbol und Wort wachsen mit dem Aa-Regler nur bis zu einer Grenze, die Höhe bleibt gleich. */
+.m-akt-leiste{display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg2);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:10px 0}
+.m-akt{background:transparent;border:0;border-left:1px solid var(--m-trenn);border-radius:0;margin:0;padding:6px 2px;min-width:0;text-align:center;color:var(--text);cursor:pointer;font-family:inherit;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.m-akt:first-child{border-left:0}
+.m-akt:active{background:var(--bg3)}
+/* Läuft die Uhr, steht die Zeit an der Stelle des Wortes „Uhr" – die Leiste wird dabei nicht höher. */
+.m-akt.laeuft .m-akt-lbl,.m-akt:not(.laeuft) .m-akt-sub{display:none}
+.m-akt-ico{display:block;font-size:20px;line-height:1.15}
+.m-akt-lbl{display:block;font-size:clamp(11px, calc(12px * var(--m-scale,1)), 14px);line-height:1.2;margin-top:4px;font-weight:600;white-space:nowrap}
+.m-akt-sub{display:block;font-size:clamp(11px, calc(12px * var(--m-scale,1)), 14px);line-height:1.2;margin-top:4px;color:var(--m-uhr);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* v276: Adressblock in der Übersicht (siehe _mAdrBlockHtml) – EINMAL die Adresse, umbrechend,
    antippbar, mit Navigationsknopf; das Erstell-Datum klein darunter. Ersetzt dort das
    einzeilige Eingabefeld und die graue Zeile unter den Reitern. */
@@ -374,18 +391,23 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:
 .m-adr-txt{flex:1;min-width:0;font-size:calc(15px * var(--m-scale,1));font-weight:600;line-height:1.3;overflow-wrap:anywhere;color:var(--text)}
 .m-adr-stift{font-size:calc(12px * var(--m-scale,1));opacity:.55}
 .m-adr-sub{font-size:calc(11.5px * var(--m-scale,1));color:var(--text2);margin-top:3px;font-weight:400}
-.m-adr-nav{flex-shrink:0;width:42px;height:42px;border-radius:9px;border:1px solid var(--border);background:var(--bg3);color:var(--text);font-size:18px;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.m-adr-nav{flex-shrink:0;width:56px;height:50px;border-radius:9px;border:1px solid var(--border);background:var(--bg3);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none}
+.m-adr-nav-ico{font-size:20px;line-height:1.1}
+.m-adr-nav-lbl{font-size:12px;line-height:1.2;margin-top:2px;font-weight:600}
 .m-adr-nav.aus{opacity:.35;pointer-events:none}
 .m-kacheln{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .m-kachel{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;text-align:left;color:var(--text);cursor:pointer;font-family:inherit;min-height:60px;display:flex;flex-direction:column;justify-content:space-between}
 /* Leere Bereiche bleiben da und antippbar – sie werden nur leiser, damit die
-   gefüllten aus dem Raster herausstechen. Genau das war Franks Problem. */
-.m-kachel.leer{opacity:.55}
+   gefüllten aus dem Raster herausstechen. Genau das war Franks Problem.
+   Leiser werden nur Grund, Rand und Zahl, nicht die Schrift: halb durchsichtig war das Wort
+   bei Sonne nicht mehr zu lesen (nachgerechnet 2,1 : 1 in der hellen Ansicht). */
+.m-kachel.leer{background:var(--m-leer-bg);border-color:var(--m-leer-rand)}
 .m-kachel-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:calc(20px * var(--m-scale,1))}
 .m-kachel-ico{font-size:calc(18px * var(--m-scale,1));line-height:1}
 .m-kachel-zahl{font-size:calc(17px * var(--m-scale,1));font-weight:700;color:var(--accent2)}
 .m-kachel-lbl{font-size:calc(12.5px * var(--m-scale,1));margin-top:5px;font-weight:600;color:var(--text2);line-height:1.25}
 .m-kachel.voll .m-kachel-lbl{color:var(--text)}
+.m-kachel.leer .m-kachel-zahl{color:var(--text2)}
 .m-zurueck{display:flex;align-items:center;gap:9px;width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;cursor:pointer;color:var(--text);font-family:inherit;font-size:calc(14px * var(--m-scale,1));font-weight:700;text-align:left}
 .m-zurueck-sub{font-size:calc(11px * var(--m-scale,1));font-weight:400;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Übersicht: alle Bereiche weg. Bereichsseite: genau einer da – und der zeigt
@@ -4529,8 +4551,9 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
            (Speicher-Anzeige rechts hielt 80 px frei, auch wenn leer) – von einem Titel mit
            50 Zeichen waren 15 zu sehen. Die Speicher-Anzeige liegt jetzt absolut unten
            rechts (CSS .save-indicator), die Reiter darunter wurden 7 px niedriger, Kopf und
-           Reiter zusammen sind also nicht höher als vorher (die Sorge aus v197). -->
-      <div class="hdr-title" id="detailTitle" onclick="_editTaskTitleMob()" title="Antippen zum Umbenennen" style="font-size:16px;font-weight:700;line-height:1.25;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;cursor:pointer;"></div>
+           Reiter zusammen sind also nicht höher als vorher (die Sorge aus v197).
+           Später auf drei Zeilen erweitert: lange Namen aus dem Auftrag endeten sonst mit „…". -->
+      <div class="hdr-title" id="detailTitle" onclick="_editTaskTitleMob()" title="Antippen zum Umbenennen" style="font-size:16px;font-weight:700;line-height:1.25;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;cursor:pointer;"></div>
       <div id="hdrKstChip" style="font-size:12px;margin-top:3px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none;"></div>
     </div>
     <button class="hdr-btn" onclick="toggleMSizeBar()" title="Schrift und Helligkeit" style="font-weight:700;flex-shrink:0;">Aa</button>
@@ -5022,7 +5045,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v528';
+const MOB_VERSION='v529';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -6159,13 +6182,14 @@ function _bauSektionZeigen(key){
 //    Uhr-Knopf der Dreierzeile – die gibt es nicht mehr, die ID zog mit um.
 //    Sie wird immer gerendert, auch wenn die Uhr steht, sonst greift der Loop
 //    beim Starten ins Leere, bis das nächste renderDetail() zufällig vorbeikommt.
+//    Steht die Uhr, blendet nur das CSS sie aus (.m-akt ohne .laeuft).
 function _mAktionsleiste(t){
   const laeuft=isTimerRunningForTask(t.id);
   return '<div class="m-akt-leiste">'
-    +'<button class="m-akt primary" onclick="document.getElementById(\'fotoInputCamera\').click()"><span class="m-akt-ico">📷</span><span class="m-akt-lbl">Foto</span></button>'
+    +'<button class="m-akt" onclick="document.getElementById(\'fotoInputCamera\').click()"><span class="m-akt-ico">📷</span><span class="m-akt-lbl">Foto</span></button>'
     +'<button class="m-akt" onclick="_mAktNotiz()"><span class="m-akt-ico">📝</span><span class="m-akt-lbl">Notiz</span></button>'
     +'<button class="m-akt'+(laeuft?' laeuft':'')+'" onclick="toggleTimerCollapse()"><span class="m-akt-ico">⏱</span><span class="m-akt-lbl">Uhr</span>'
-      +'<span class="m-akt-sub" id="timerDisplayMini"'+(laeuft?'':' style="color:var(--text2)"')+'>'+formatTimerFor(t.id)+'</span></button>'
+      +'<span class="m-akt-sub" id="timerDisplayMini">'+formatTimerFor(t.id)+'</span></button>'
     +'<button class="m-akt" onclick="_captureStandort()"><span class="m-akt-ico">📍</span><span class="m-akt-lbl">Standort</span></button>'
   +'</div>';
 }
@@ -6191,7 +6215,7 @@ function _mAdrBlockHtml(t){
     +'<div class="m-adr-txt"><span id="mAdrText">'+(adr?'📍 '+esc(adr):'📍 Adresse eintragen …')+'</span> <span class="m-adr-stift">✏️</span>'
     +(erst?'<div class="m-adr-sub">📅 Erstellt '+esc(erst)+'</div>':'')
     +'</div>'
-    +'<a id="mAdrNav" class="m-adr-nav'+(adr?'':' aus')+'" href="'+escAttr(_mAdrNavHref(adr))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Navigation starten">🧭</a>'
+    +'<a id="mAdrNav" class="m-adr-nav'+(adr?'':' aus')+'" href="'+escAttr(_mAdrNavHref(adr))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Navigation starten"><span class="m-adr-nav-ico">🧭</span><span class="m-adr-nav-lbl">Route</span></a>'
   +'</div>';
 }
 // Dasselbe Ziel wie der Navi-Knopf auf der Seite „Objektadresse" (updateNavBtn).
@@ -14757,22 +14781,25 @@ function renderDetail(t){
         const infoOpen=_isInfoBaustelleOpen();
         const infoName=isEmail?'📧 Mail-Info':(((boardTypes[_tBoard]||'baustelle')==='immobilie'&&!t.objektId)?'📋 Beschreibung':'📋 Schadensmeldung / Beschreibung');
         /* v276: nur der erste Absatz (bis zur ersten Leerzeile) – der Import-Block aus der
-           E-Mail, der oft dahinter steht, fraß sonst die Vorschau („… [E-Mail-I…"). */
-        const preview=((t.desc||'').split(/\n[ \t]*\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean)[0])||'';
+           E-Mail, der oft dahinter steht, fraß sonst die Vorschau („… [E-Mail-I…").
+           „(noch offen)" setzt das Programm ein, das den Auftrag anlegt – ein Platzhalter, kein Text.
+           Er zählt hier wie leer; steht dahinter etwas, wird das gezeigt. Gespeichertes bleibt, wie es ist. */
+        const nurPlatzhalter=/^\s*\(noch offen\)\s*$/i.test(t.desc||'');
+        const preview=((t.desc||'').split(/\n[ \t]*\n/).map(s=>s.replace(/\s+/g,' ').trim().replace(/^\(noch offen\) ?/i,'')).filter(Boolean)[0])||'';
         if(infoOpen){
-          h+='<div style="background:#FFFBF0;border:0.5px solid #EAB308;border-left:4px solid #CA8A04;border-radius:10px;padding:10px 12px;margin-bottom:10px;">'
+          h+='<div style="background:var(--mi-bg);border:1px solid var(--mi-rand);border-left:4px solid #CA8A04;border-radius:10px;padding:10px 12px;margin-bottom:10px;">'
             +'<div onclick="toggleInfoBaustelle()" style="display:flex;align-items:center;gap:8px;cursor:pointer;">'
-              +'<span style="'+fsc(12)+'font-weight:700;color:#633806;text-transform:uppercase;letter-spacing:.06em;flex:1;">'+infoName+'</span>'
-              +'<span style="color:#633806;font-size:14px;">▾</span>'
+              +'<span style="'+fsc(12)+'font-weight:700;color:var(--mi-kopf);text-transform:uppercase;letter-spacing:.06em;flex:1;">'+infoName+'</span>'
+              +'<span style="color:var(--mi-kopf);font-size:20px;line-height:1;">▾</span>'
             +'</div>'
-            +'<textarea rows="2" style="width:100%;resize:none;background:transparent;border:none;border-bottom:0.5px solid #EAB308;padding:4px 0;'+fsc(16)+'color:#412402;font-family:inherit;outline:none;margin-top:4px;" placeholder="Was wurde gemeldet? Worum geht es?" oninput="updateField(\'desc\',this.value);this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,200)+\'px\';" onfocus="this.style.borderBottomColor=\'#CA8A04\'" onblur="this.style.borderBottomColor=\'#EAB308\'" autocomplete="off">'+esc(t.desc||'')+'</textarea>'
+            +'<textarea rows="2" style="width:100%;resize:none;background:transparent;border:none;border-bottom:0.5px solid #EAB308;padding:4px 0;'+fsc(16)+'color:var(--mi-feld);font-family:inherit;outline:none;margin-top:4px;" placeholder="Was wurde gemeldet? Worum geht es?" oninput="updateField(\'desc\',this.value);this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,200)+\'px\';" onfocus="this.style.borderBottomColor=\'#CA8A04\'" onblur="this.style.borderBottomColor=\'#EAB308\'" autocomplete="off">'+esc(nurPlatzhalter?'':(t.desc||''))+'</textarea>'
           +'</div>';
         }else{
-          h+='<div onclick="toggleInfoBaustelle()" style="display:flex;align-items:center;gap:8px;background:#FFFBF0;border:0.5px solid #EAB308;border-left:4px solid #CA8A04;border-radius:10px;padding:10px 12px;margin-bottom:10px;cursor:pointer;'+(preview?'':'opacity:.75;')+'">'
+          h+='<div onclick="toggleInfoBaustelle()" style="display:flex;align-items:center;gap:8px;background:var(--mi-bg);border:1px solid var(--mi-rand);border-left:4px solid #CA8A04;border-radius:10px;padding:10px 12px;margin-bottom:10px;cursor:pointer;">'
             /* Der Name ist lang: er steht über dem Text, sonst bliebe am Handy für die Vorschau kaum Platz. */
-            +'<span style="flex:1;min-width:0;"><span style="display:block;'+fsc(13)+'font-weight:700;color:#633806;">'+infoName+'</span>'
-            +'<span style="'+fsc(13)+'color:#78350F;overflow:hidden;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3;margin-top:2px;">'+(preview?esc(preview):'Antippen zum Ausfüllen…')+'</span></span>'
-            +'<span style="color:#633806;font-size:14px;">▸</span>'
+            +'<span style="flex:1;min-width:0;"><span style="display:block;'+fsc(13)+'font-weight:700;color:var(--mi-kopf);">'+infoName+'</span>'
+            +'<span style="'+fsc(13)+'color:var(--mi-text);overflow:hidden;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3;margin-top:2px;">'+(preview?esc(preview):'Antippen zum Ausfüllen…')+'</span></span>'
+            +'<span style="color:var(--mi-kopf);font-size:28px;line-height:1;flex-shrink:0;">›</span>'
           +'</div>';
         }
       }
@@ -14942,7 +14969,7 @@ function renderDetail(t){
       +'<div id="notizList">'+renderNotizen(notizVerlauf)+'</div>'
     +'</div></div>')
     // ── CHECKLISTE ──
-    +br('Checkliste','☑','Checkliste',_ckGes?(_ckFertig+'/'+_ckGes):'',!_ckGes,
+    +br('Checkliste','☑️','Checkliste',_ckGes?(_ckFertig+'/'+_ckGes):'0',!_ckGes,
      '<div class="sect'+oc('Checkliste')+'" data-sect="Checkliste"><div class="sect-head" onclick="toggleMSect(this.parentElement)" id="mCkHead">'+_mCkTitle()+'</div><div class="sect-body">'
       +'<div id="mCkList">'+_renderMCkItems()+'</div>'
       +'<div style="display:flex;gap:8px;margin-top:6px;">'
@@ -15828,6 +15855,7 @@ function _updateGlobalTimerBar(){
       mini.style.display=gibtsWas?'inline-flex':'none';
       mini.style.background=laeuft?'var(--accent)':'var(--bg2)';
       mini.style.color=laeuft?'#fff':'var(--text)';
+      mini.style.visibility=laeuft?'visible':''; // leer = das CSS entscheidet (in der geöffneten Karte unsichtbar)
       const mz=document.getElementById('gtbMiniZeit');
       if(mz){mz.style.display=laeuft?'inline':'none';if(laeuft)mz.textContent=formatTimerFor(s.taskId);}
     }
@@ -17297,6 +17325,15 @@ function _saveMCk(){
   scheduleSave();
   // Titel-Badge aktualisieren
   const h=document.getElementById('mCkHead');if(h)h.innerHTML=_mCkTitle();
+  _mCkKachelNeu();
+}
+// Die Kachel in der Übersicht zieht mit: zurück aus dem Bereich wird nicht neu gezeichnet, sonst stünde dort
+// weiter „0“, obwohl gerade etwas eingetragen wurde (dieselbe Idee wie _mDzAnzeigeNeu beim Dachzugang).
+function _mCkKachelNeu(){
+  const k=document.querySelector('.m-kachel[onclick*="\'Checkliste\'"]');if(!k)return;
+  const ges=(mTaskCheckliste||[]).length,fertig=(mTaskCheckliste||[]).filter(x=>x&&x.done).length;
+  const z=k.querySelector('.m-kachel-zahl');if(z)z.textContent=ges?(fertig+'/'+ges):'0';
+  k.classList.toggle('leer',!ges);k.classList.toggle('voll',!!ges);
 }
 function addMCkItem(){
   const inp=document.getElementById('mNewCkInput');
