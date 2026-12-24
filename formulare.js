@@ -1,7 +1,7 @@
 // PAM – Formulare: gemeinsame Datei für PAM Mobil und PAM Desktop.
 // ⛔ Nicht in einer App-Kopie ändern – beim Bau wird diese Datei in die Apps kopiert und muss dort gleich sein.
 // Inhalt: Feuchte- und Schimmelprotokoll (auch Keller). Wird von index.html VOR dem Hauptprogramm geladen.
-const PAM_FORMULARE_VERSION='F163';
+const PAM_FORMULARE_VERSION='F165';
 // F9: Handy und Tablet erfassen, der PC prüft und erstellt das PDF. PAM Desktop setzt window._FS_AM_PC=true (Block „FORMULAR-UMGEBUNG PC").
 function _fsAmPc(){return typeof window!=='undefined'&&window._FS_AM_PC===true;}
 /* ── F69: WO STEHT DAS FORMULAR? ───────────────────────────────────────────────────────────────────────────────────
@@ -7771,7 +7771,15 @@ async function _fsMobPdfBg(bericht,task){
       const vbs=(vorab&&typeof _fsVbStellenGefuellt==='function')?_fsVbStellenGefuellt(bericht):[]; // F21
       const mzl=(vorab||_fsGemeinsamerKopf(bericht))?_fsVbMeldungZeile(bericht):'',erg=vorab?_fsVbErgebnisZeilen(bericht):[]; // F22 · F52: „Gemeldet … vorgefunden“ auch im Begehungsprotokoll
       const bgs=(_fsGemeinsamerKopf(bericht)&&!vorab&&Array.isArray(bericht.bgStellen))?bericht.bgStellen.filter(_fsBgFeuchtStelleGefuellt):[]; /* F54: Stellen */
-      if(gruppen.length||sbText||vbs.length||mzl||erg.length||bgs.length){
+      const skz=[]; /* F165: die Skizzen, die gedruckt werden – auch wenn keine Stelle ausgefüllt ist. F33: nur, wenn etwas eingezeichnet ist; F36: innen zuerst, dann außen; ein ausgeblendeter Teil fehlt */
+      if(vorab&&bericht.schlank){
+        for(const sk of _fsAsListe(bericht).slice().sort((p,q)=>(_fsAsTyp(p)==='innen'?0:1)-(_fsAsTyp(q)==='innen'?0:1))){
+          if(!_fsAsBenutzt(bericht,sk)||!_fsB2Sichtbar(bericht,_fsAsTyp(sk)))continue;
+          const url=_fsBgSkizzeBild(bericht,_fsAsPseudoRaum(sk));
+          if(url)skz.push({sk:sk,url:url});
+        }
+      }
+      if(gruppen.length||sbText||vbs.length||mzl||erg.length||bgs.length||skz.length){
         abschnitt('Feststellungen vor Ort');
         if(mzl){absatz(mzl,{abstand:3});y+=1;} // F22
         if(bgs.length){const fnr=(typeof _fsBgFeuchtNummern==='function')?_fsBgFeuchtNummern(bericht):null;unterTitel('Stellen');bgs.forEach((s,i)=>absatz(((fnr&&fnr.get(s))||(i+1))+' · '+_fsBgFeuchtStelleSatz(bericht,s)+fotoHinweis(s.fotoRefs)+_otAm(s),{einzug:3,abstand:1.5}));y+=3;} /* F54 · F103: Nummer wie an der Karte und unter dem Foto */
@@ -7804,24 +7812,20 @@ async function _fsMobPdfBg(bericht,task){
               absatz('Von außen markiert (Luftbild, im PDF nicht abgebildet): '+lbp.map(q=>q.n+' = '+q.label+' ('+q.lat.toFixed(5)+' N, '+q.lon.toFixed(5)+' O)').join(' · ')+'.',{groesse:8,farbe:[70,70,70],abstand:4});
             }
           }
-          if(bericht.schlank){ /* F33: Skizzen – nur, wenn etwas eingezeichnet ist; F36: innen zuerst, dann außen; ein ausgeblendeter Teil fehlt */
-            for(const sk of _fsAsListe(bericht).slice().sort((p,q)=>(_fsAsTyp(p)==='innen'?0:1)-(_fsAsTyp(q)==='innen'?0:1))){
-              if(!_fsAsBenutzt(bericht,sk)||!_fsB2Sichtbar(bericht,_fsAsTyp(sk)))continue;
-              const url=_fsBgSkizzeBild(bericht,_fsAsPseudoRaum(sk));
-              if(!url)continue;
-              const skM=_fsSkMasse(sk),sw=skM.hoch?84:120,sh=sw*skM.H/skM.W; /* F50: hoch schmaler, damit es auf die Seite passt */
-              if(y+sh+18>285){doc.addPage();y=M;}
-              unterTitel('Skizze '+(_fsAsTyp(sk)==='innen'?'innen':'außen')+' – '+(hat(sk.name)?String(sk.name).trim():(_fsAsTyp(sk)==='innen'?'Raum':'Außen')));
-              try{doc.addImage(url,'JPEG',M,y,sw,sh);}catch(e){console.warn('[Skizze außen]',e);}
-              y+=sh+2;
-              const mk=_fsAsMarken(bericht,sk);
-              mk.forEach(q=>symbolZeile([217,72,15],q.kurz,hat(_fsVbWo(q.s))?_fsVbWo(q.s):'(ohne Beschreibung)')); /* F49: je Nummer eine Zeile · F99: Symbol wie in der Skizze statt „1 = Außen – Terrasse, Stelle 1 – …“ */
-              if(typeof _fsSkPinEintraege==='function')_fsSkPinEintraege(sk).forEach(e=>symbolZeile([31,95,139],e.k,e.t||'ohne Text')); /* F98: freie Pins (A, B, C …) · F99: mit Symbol */
-              if(_fsUmZeile(sk))absatz((typeof _fsPdfOhneUngefaehr==='function')?_fsPdfOhneUngefaehr(_fsUmZeile(sk)):_fsUmZeile(sk),{groesse:9,einzug:3,abstand:0.8}); /* F62: Fläche und Umfang des Umrisses · F88: „≈“ → „ca.“ – die PDF-Schrift kennt das Zeichen nicht (P79) */
-              absatz('Nicht maßstäblich, Ansicht '+_fsAsAnsicht(sk)+'.',{groesse:7.5,farbe:[100,100,100],abstand:4});
-            }
-          }
         } // F21, F24
+        for(const x of skz){ /* F33 · F165: steht nicht mehr in „if(vbs.length)“ – eine Skizze kommt auch ohne ausgefüllte Stelle ins PDF */
+          const sk=x.sk,url=x.url;
+          const skM=_fsSkMasse(sk),sw=skM.hoch?84:120,sh=sw*skM.H/skM.W; /* F50: hoch schmaler, damit es auf die Seite passt */
+          if(y+sh+18>285){doc.addPage();y=M;}
+          unterTitel('Skizze '+(_fsAsTyp(sk)==='innen'?'innen':'außen')+' – '+(hat(sk.name)?String(sk.name).trim():(_fsAsTyp(sk)==='innen'?'Raum':'Außen')));
+          try{doc.addImage(url,'JPEG',M,y,sw,sh);}catch(e){console.warn('[Skizze außen]',e);}
+          y+=sh+2;
+          const mk=_fsAsMarken(bericht,sk);
+          mk.forEach(q=>symbolZeile([217,72,15],q.kurz,hat(_fsVbWo(q.s))?_fsVbWo(q.s):'(ohne Beschreibung)')); /* F49: je Nummer eine Zeile · F99: Symbol wie in der Skizze statt „1 = Außen – Terrasse, Stelle 1 – …“ */
+          if(typeof _fsSkPinEintraege==='function')_fsSkPinEintraege(sk).forEach(e=>symbolZeile([31,95,139],e.k,e.t||'ohne Text')); /* F98: freie Pins (A, B, C …) · F99: mit Symbol */
+          if(_fsUmZeile(sk))absatz((typeof _fsPdfOhneUngefaehr==='function')?_fsPdfOhneUngefaehr(_fsUmZeile(sk)):_fsUmZeile(sk),{groesse:9,einzug:3,abstand:0.8}); /* F62: Fläche und Umfang des Umrisses · F88: „≈“ → „ca.“ – die PDF-Schrift kennt das Zeichen nicht (P79) */
+          absatz('Nicht maßstäblich, Ansicht '+_fsAsAnsicht(sk)+'.',{groesse:7.5,farbe:[100,100,100],abstand:4});
+        }
         if(erg.length&&bericht.schlank){unterTitel('Umgebung');erg.forEach(z=>absatz(z,{einzug:3,abstand:1.5}));y+=3;} // F23: Besichtigung 2: erst die Stellen, dann die Umgebung
         gruppen.forEach(g=>{
           unterTitel(g.titel);
@@ -24109,6 +24113,13 @@ function _fsBnSkizzeFuerStelle(ui,r,s){
   },{name:'bnskizzewahl'});
 }
 /* Im Raum, unter den Stellen: die Skizzen als Zeilen mit kleinem Bild */
+/* F164: Text der Pins (A, B, C …) – „A = Text“, ohne Text „A = ohne Text“; dieselben Zeilen wie in der Besichtigung. Im Formular unter der Skizze und im PDF. */
+function _fsBnSkizzeLegende(sk){return (typeof _fsBsSkizzeLegende==='function')?_fsBsSkizzeLegende(sk):[];}
+function _fsBnAufbauSkizze(r,sk){
+  const o={sk:sk,r:r,titel:'Skizze – '+_fsBnSkizzeTitel(r,sk)},leg=_fsBnSkizzeLegende(sk);
+  if(leg.length)o.legende=leg;
+  return o;
+}
 function _fsBnTeilSkizzen(ui,inn,w,r){
   const b=ui.bericht,l=_fsBnSkizzen(r);
   const box=ui.el('div','margin:10px 0 0;');box.setAttribute('data-fs-bn-skizzen',r.id);
@@ -24128,6 +24139,12 @@ function _fsBnTeilSkizzen(ui,inn,w,r){
     });
     weg.setAttribute('aria-label','Skizze löschen');weg.title='Skizze löschen';
     z.appendChild(weg);
+    const leg=_fsBnSkizzeLegende(sk); /* F164: was die Buchstaben in der Skizze bedeuten */
+    if(leg.length){
+      const lg=ui.el('div','flex:1 1 100%;min-width:0;overflow-wrap:anywhere;font-size:var(--fs14,14px);line-height:1.45;');lg.setAttribute('data-fs-bn-skizze-legende',sk.id);
+      leg.forEach(t=>lg.appendChild(ui.el('div','',t)));
+      z.appendChild(lg);
+    }
     box.appendChild(z);
   });
   if(l.length<FS_BN_SKIZZE_MAX)box.appendChild(ui.knopf('＋ Skizze',['data-fs-bn-skizze-neu',r.id],'',()=>_fsBnSkizzeFenster(ui,r,null)));
@@ -25026,7 +25043,7 @@ function _fsBnAufbauBlock(b,w,fotos,wahl,alle,reihen){
     const benutzt=FS_BN_WAENDE.filter(k=>_fsBnRaumStellen(r).some(s=>s&&s.wo===k)&&_fsBnWandArt(r,k));
     const raum={r:r,titel:aussen?'':(_fsBsKurz(r.name)||'Raum'),stellen:st,
       zeilen:aussen?[]:voll([['Raumklima',klima],['Wände',benutzt.map(k=>k+' '+_fsBnWandArt(r,k)).join(' · ')],['Bedingungen',r.bedingung]]),
-      skizzen:wahl.skizzen?_fsBnSkizzen(r).filter(sk=>sk&&!_fsBnSkizzeLeer(r,sk)).map(sk=>({sk:sk,r:r,titel:'Skizze – '+_fsBnSkizzeTitel(r,sk)})):[],
+      skizzen:wahl.skizzen?_fsBnSkizzen(r).filter(sk=>sk&&!_fsBnSkizzeLeer(r,sk)).map(sk=>_fsBnAufbauSkizze(r,sk)):[],
       reihen:reihen.filter(x=>x.r===r)};
     if(st.length||(!aussen&&klima)||raum.skizzen.length)block.raeume.push(raum);
   });
@@ -25270,6 +25287,7 @@ async function _fsBnPdfDoc(bericht,task){
         unter(sk.titel);
         if(skizzeBild(url,masse,masse.hoch?150:108))klein('Nicht maßstäblich. Die Nummern sind die Nummern der Stellen.');
         else klein('Die Skizze ließ sich hier nicht zeichnen.');
+        (sk.legende||[]).forEach(z=>text(z)); /* F164: was die Buchstaben bedeuten – auch wenn sich die Skizze nicht zeichnen ließ */
       }
     }
     if(block.umgebung.length){unter('Umgebung der Stellen');paarTabelle(block.umgebung);}
