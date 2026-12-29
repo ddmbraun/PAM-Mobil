@@ -5045,7 +5045,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v533';
+const MOB_VERSION='v534';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -5341,8 +5341,67 @@ function _mobOfflineBannerWeg(){try{const b=document.getElementById('mobOfflineB
 function _mobOfflineEditWarnung(){
   if(!_mobOfflineActive||_mobOfflineEditGewarnt)return;
   _mobOfflineEditGewarnt=true;
-  try{alert('📴 Du bist OHNE Netz gestartet.\n\nDiese Änderung geht beim nächsten Verbinden verloren – gerettet werden nur Notizen, Zeiten, Termine und NEU angelegte Aufträge.');}catch(e){}
+  try{alert('📴 Du bist ohne Netz gestartet.\n\nNeue Notizen, Zeiten, Termine und neu angelegte Aufträge bleiben erhalten. Alles andere geht beim nächsten Verbinden verloren.');}catch(e){}
 }
+// ── Ohne Empfang gestartet ──
+// Beim Verbinden kommen nur neue Notizen, neue Zeiten, Termine und neu angelegte Aufträge mit. Alles andere wird gar nicht
+// erst angenommen, statt später still zu verschwinden.
+function _mobOffGilt(t){try{return !!_mobOfflineActive&&!(t&&t._offlineNeu);}catch(e){return false;}}
+// Mit Empfang gestartet, der frische Stand ist aber noch unterwegs: das dauert nur Augenblicke.
+function _mobOffVerbindet(){return navigator.onLine!==false&&!document.getElementById('mobOfflineBanner');}
+// Sagt nein und warum. true heißt: nichts ändern.
+function _mobOffNein(t){
+  if(!_mobOffGilt(t))return false;
+  if(_mobOffVerbindet())toast('Noch nicht verbunden. Bitte gleich noch einmal tippen.','info',4000);
+  else toast('Geht gerade nicht: Du hast ohne Empfang gestartet, das ginge später verloren. Neue Notizen, Zeiten und Termine gehen.','info',7000);
+  setTimeout(_mobOffZurueck,0);
+  return true;
+}
+// Haken und Felder auf den gespeicherten Stand zurückstellen. Was in einem Eingabefeld noch nicht gesichert ist, bleibt stehen.
+function _mobOffZurueck(){
+  try{
+    const t=currentTask();if(!t)return;
+    const alt=['newNotizInput','mNewCkInput','bauNotizQuick','schnellNotizQuick','mtbNotizInput','bauMaschInput'].map(function(f){const e=document.getElementById(f);return [f,e?e.value:''];});
+    renderDetail(t);
+    alt.forEach(function(x){const e=x[1]?document.getElementById(x[0]):null;if(e&&!e.value)e.value=x[1];});
+  }catch(e){console.warn('[Offline] zurückstellen:',e);}
+}
+// Was nach dem Start ohne Empfang entstanden ist, kommt beim Verbinden mit und lässt sich auch noch ändern.
+let _mobOffListe=[];
+function _mobOffMerken(x){if(x&&_mobOffGilt(null))_mobOffListe.push(x);}
+function _mobOffNeu(x){
+  if(!x)return false;
+  if(_mobOffListe.indexOf(x)>=0)return true;
+  const start=new Date(_mobOfflineStandTs||'').getTime();
+  // Alte Notizen tragen ein deutsches Datum. Das liest nur der Helfer richtig, sonst gälte der 8. Januar als 1. August.
+  const d=_mtbParseTs(x.ts),wann=(typeof x.uhrStart==='number')?x.uhrStart:(d?d.getTime():NaN);
+  return start>0&&wann>start;
+}
+// Formulare und Dachplan lassen sich ansehen. Vorher wird einmal je Auftrag gesagt, was mit Änderungen passiert.
+let _mobOffGefragt=new Set();
+function _mobOffAnsehen(t,wort){
+  if(!_mobOffGilt(t))return true;
+  const id=t&&t.id;
+  if(_mobOffGefragt.has(id+wort))return true;
+  if(!confirm((_mobOffVerbindet()?'Die Verbindung steht noch nicht. ':'Du hast ohne Empfang gestartet. ')+wort+' kannst du ansehen. Was du darin änderst, geht beim Verbinden verloren.\n\nNur ansehen?'))return false;
+  _mobOffGefragt.add(id+wort);
+  return true;
+}
+// Neue Formulare gehen dann nur in einem Auftrag, der selbst ohne Empfang angelegt wurde.
+try{
+  ['_openPruefformular','_openWartungsprotokollMobil','_openFeuchteprotokollMobil','_openBesichtigung','_openBegehung'].forEach(function(n){
+    const f=window[n];if(typeof f!=='function')return;
+    window[n]=function(nr){
+      const t=currentTask();
+      if(typeof nr==='number'?!_mobOffAnsehen(t,'Das Formular'):_mobOffNein(t))return;
+      return f.apply(this,arguments);
+    };
+  });
+  ['_fsProtokollUmbenennen','_fsVbEndeNachtragen'].forEach(function(n){
+    const f=window[n];if(typeof f!=='function')return;
+    window[n]=function(){if(_mobOffNein(currentTask()))return;return f.apply(this,arguments);};
+  });
+}catch(e){console.warn('[Offline] Formulare:',e);}
 
 // ── JSON-Replacer: localUrl (data:/blob:) und _uploading aus Fotos heraushalten ──
 // Hält die Drive-JSON klein; Fotos werden über IndexedDB (localKey) wiederhergestellt.
@@ -5959,7 +6018,44 @@ function _mobSnapAusStand(stand){
 let _mobZeigenId=null;
 // Eine nur leer angelegte Liste zählt nicht als Neues.
 function _mobZeigenMerken(id,ziel,lt){if(Object.keys(Object.assign({},lt,ziel)).some(function(k){return k.charAt(0)!=='_'&&!_mobFeldGleich(ziel[k],lt[k]);}))_mobZeigenId=id;}
+// Hat der PC einen Auftrag in ein Board geschoben, das am Handy ausgeblendet ist, wird das hier Geänderte DORT eingerechnet.
+// Die Kennung bleibt gemerkt: Bis die Seite zu ist, muss gerade Getipptes und ein noch ladendes Foto seinen Auftrag finden.
+let _mobWegIds=new Set();
+function _mobTopfMit(id,sichtbar,verborgen){
+  const hat=function(topf){return Object.keys(topf||{}).some(function(bn){return Array.isArray(topf[bn])&&topf[bn].some(function(t){return t&&t.id===id;});});};
+  if(hat(sichtbar)||!hat(verborgen)){_mobWegIds.delete(id);return sichtbar;}
+  _mobWegIds.add(id);
+  return verborgen;
+}
+function _mobWegListe(){
+  const l=[];
+  if(_mobWegIds.size)Object.keys(hiddenBoards||{}).forEach(function(bn){(Array.isArray(hiddenBoards[bn])?hiddenBoards[bn]:[]).forEach(function(t){if(t&&_mobWegIds.has(t.id))l.push(t);});});
+  return l;
+}
+function _mobWegKarte(id){return (id&&_mobWegIds.has(id))?(_mobWegListe().find(function(t){return t.id===id;})||null):null;}
+// Liegt ein Fenster über der Seite (Formular, Dachplan, Skizze, Vollbild), oder steht Ungesichertes in einem Eingabefeld?
+function _mobSeiteBelegt(){
+  try{
+    if(['newNotizInput','mNewCkInput','bauNotizQuick','schnellNotizQuick','mtbNotizInput','bauMaschInput'].some(function(f){const e=document.getElementById(f);return !!(e&&String(e.value||'').trim());}))return true;
+    if(typeof document.elementFromPoint!=='function')return false;
+    return [0.3,0.5].some(function(h){const e=document.elementFromPoint(window.innerWidth/2,window.innerHeight*h);return !!(e&&e!==document.body&&e!==document.documentElement&&e.closest&&!e.closest('.screen'));});
+  }catch(e){return false;}
+}
+// Die offene Seite schließen, sobald alles gespeichert ist und niemand mehr etwas eingibt.
+function _mobWegSchliessen(){
+  if(!currentTaskId||!_mobWegKarte(currentTaskId))return false;
+  if(dirty||_fotoUploadInFlight>0||document.visibilityState==='hidden')return false;
+  const ae=document.activeElement;
+  if(ae&&['INPUT','TEXTAREA','SELECT'].includes(ae.tagName))return false;
+  if(_mobSeiteBelegt())return false;
+  if(!boards[currentBoard]){currentBoard=_mobDefaultBoard();currentStatus=_mobSpalteFuer(currentBoard);}
+  const zu=closeDetail();
+  if(zu&&zu.catch)zu.catch(function(e){console.warn('[Abgleich] Seite schließen:',e);});
+  toast('Der Auftrag liegt jetzt in einem Board, das am Handy ausgeblendet ist. Deine Änderung ist gespeichert.','info',8000);
+  return true;
+}
 function _mobNachAbgleichZeigen(){
+  if(typeof _mobWegSchliessen==='function'&&_mobWegSchliessen())return false;
   if(!_mobZeigenId)return false;
   if(_mobZeigenId!==currentTaskId){_mobZeigenId=null;return false;}
   if(dirty||_fotoUploadInFlight>0||document.visibilityState==='hidden')return false;
@@ -7222,6 +7318,7 @@ function _heuteZuToggle(key){
 }
 function _tuMobErledigt(taskId,lId){
   var t=findTaskById(taskId); if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   var l=(t.turnusListe||[]).find(function(x){return x&&x.id===lId;}); if(!l)return;
   var heute=_tuHeute();
   if(!Array.isArray(l.eintraege))l.eintraege=[];
@@ -7273,6 +7370,7 @@ function _tuMobNotizZeile(l,gross){
 }
 function _tuMobNotiz(taskId,lId,datum){
   var t=findTaskById(taskId); if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   var l=(t.turnusListe||[]).find(function(x){return x&&x.id===lId;}); if(!l)return;
   /* v201: `datum` wählt den Termin aus. OHNE Angabe bleibt alles wie bisher — der
      jüngste Termin, sonst vorab. Genau so rufen die Knöpfe an der Karte und in Baudoku
@@ -8109,6 +8207,7 @@ function _tuVorabNotizWandern(){
 function _tuFotoZuordnen(taskId,fotos,lId){
   var t=(typeof _fotoTaskById==='function'?_fotoTaskById(taskId):null)||findTaskById(taskId);
   if(!t)return 0;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return 0;
   var l=lId?((t.turnusListe||[]).find(function(x){return x&&x.id===lId;})):null;
   if(lId&&!l)return 0;
   var n=0;
@@ -8743,6 +8842,7 @@ function _applyMobileFilter(data){
   }
   if(_m)console.info('[PTPm] boardTypes ergänzt ('+_m+' Boards):',boardTypes);}
   boards={};hiddenBoards={};_mobileFilteredOut={};
+  if(typeof _mobWegIds!=='undefined')_mobWegIds.clear();
   const hasWhitelist=mobileWhitelist.length>0;
   for(const[k,v]of Object.entries(data)){
     if(k.startsWith('_'))continue;
@@ -9275,16 +9375,18 @@ async function saveFile(){
             // Lokale Änderung der gerade offenen Task in die sichtbaren Remote-Boards mergen – und ebenso jede andere hier geänderte.
             // In der Schleife heißt der jeweilige Auftrag wieder _savingTaskId; _offeneId bleibt der wirklich offene.
             const _offeneId=_savingTaskId;
-            const _hierGeaendert=(typeof _mobHierGeaendert==='function')?_mobHierGeaendert([boards,_mobileFilteredOut],_offeneId):[_offeneId];
+            const _hierGeaendert=(typeof _mobHierGeaendert==='function')?_mobHierGeaendert([boards,_mobileFilteredOut].concat(typeof _mobWegListe==='function'?[{weg:_mobWegListe()}]:[]),_offeneId):[_offeneId];
             for(const _savingTaskId of _hierGeaendert){
             if(_savingTaskId){
               const localTask=findTaskById(_savingTaskId);
               if(localTask){
                 let placed=false;
-                for(const bn of Object.keys(remoteVisible)){
-                  const idx=remoteVisible[bn].findIndex(t=>t&&t.id===_savingTaskId);
+                // Liegt er drüben in einem hier ausgeblendeten Board, wird er dort zusammengeführt – sonst stünde er danach zweimal da.
+                const _topf=(typeof _mobTopfMit==='function')?_mobTopfMit(_savingTaskId,remoteVisible,remoteHidden):remoteVisible;
+                for(const bn of Object.keys(_topf)){
+                  const idx=_topf[bn].findIndex(t=>t&&t.id===_savingTaskId);
                   if(idx>=0){
-                    const rt=remoteVisible[bn][idx];
+                    const rt=_topf[bn][idx];
                     // Scalars: localTask gewinnt – ABER nicht wenn localTask leer ist und Remote etwas hat
                     const mergedTask={...rt,...localTask};
                     const scalarFields=['ausführungsdatum','due','title','desc','adresse','hausverwaltung','schadensbild','owner','status','ampel','source','gdrive','nas','tags','aktivitaet','ausfuehrungstermin','createdAt','objektId','objektName']; // Fix: tags, aktivitaet, ausfuehrungstermin ergänzt · v150: createdAt
@@ -9351,12 +9453,13 @@ async function saveFile(){
                     // Zum Schluss Feld für Feld: was hier nicht geändert wurde, gilt so, wie es drüben steht.
                     if(typeof _mobKarteDrei==='function')_mobKarteDrei(_savingTaskId,rt,localTask,mergedTask,_pcOnly);
                     if(typeof _mobZeigenMerken==='function'&&typeof _offeneId!=='undefined'&&_savingTaskId===_offeneId)_mobZeigenMerken(_savingTaskId,mergedTask,localTask);
-                    remoteVisible[bn][idx]=mergedTask;
+                    _topf[bn][idx]=mergedTask;
                     placed=true;break;
                   }
                 }
                 if(!placed){
-                  const target=currentBoard&&remoteVisible[currentBoard]?currentBoard:Object.keys(remoteVisible)[0];
+                  const _eigenes=(typeof findBoardByTaskId==='function')?findBoardByTaskId(_savingTaskId):null; // sein eigenes Board, nicht das gerade angezeigte
+                  const target=(_eigenes&&remoteVisible[_eigenes])?_eigenes:(currentBoard&&remoteVisible[currentBoard]?currentBoard:Object.keys(remoteVisible)[0]);
                   // Nur der offene Auftrag kommt zurück, wenn es ihn drüben nicht mehr gibt.
                   if(target&&(typeof _offeneId==='undefined'||_savingTaskId===_offeneId)){if(!remoteVisible[target])remoteVisible[target]=[];remoteVisible[target].push(localTask);}
                 }
@@ -9374,6 +9477,9 @@ async function saveFile(){
             // (Der offene Task selbst wurde oben bereits in remoteVisible gemerged.)
             {
               const merged={};
+              // Was es drüben schon irgendwo gibt – auch in einem anderen oder hier ausgeblendeten Board –, ist hier nicht mehr neu.
+              const _drueben=new Set();
+              for(const _g of [remoteVisible,remoteHidden])for(const _v of Object.values(_g))for(const _t of _v)if(_t&&_t.id)_drueben.add(_t.id);
               for(const bn of Object.keys(remoteVisible)){
                 const localArr=boards[bn]||[];
                 const remoteArr=remoteVisible[bn]||[];
@@ -9385,7 +9491,7 @@ async function saveFile(){
                 // Dadurch werden auf dem Desktop gelöschte Tasks nicht wieder hinzugefügt.
                 for(const lt of localArr){
                   if(!lt||!lt.id)continue;
-                  if(!remoteIds.has(lt.id)&&!_remoteSeenIds.has(lt.id)){
+                  if(!remoteIds.has(lt.id)&&!_drueben.has(lt.id)&&!_remoteSeenIds.has(lt.id)){
                     mergedArr.push(lt);
                   } else if(remoteIds.has(lt.id)&&_qaInFlightIds.has(lt.id)){
                     // v74: gerade angelegte Foto-Schnellnotiz – frische Foto-/Ordner-Daten bewahren,
@@ -9406,6 +9512,9 @@ async function saveFile(){
               for(const bn of Object.keys(boards||{})){
                 if(!merged[bn]&&!_remoteSeenBoards.has(bn))merged[bn]=(boards[bn]||[]).slice();
               }
+              // Der geladene Stand enthält auch die Aufträge aus hier nicht gezeigten Spalten. Die alten Fassungen dürfen beim Hochladen
+              // nicht mehr dazukommen: am PC Verschobenes stünde sonst doppelt da, dort Gelöschtes käme zurück.
+              _mobileFilteredOut={};
               boards=merged;
               // v198: auch nach dem Zusammenführen – der Poll bringt fremde Objekte mit.
               try{_tuHerkunftReparieren();}catch(e){console.warn('[TU] Reparatur (Poll):',e);}
@@ -9777,6 +9886,7 @@ function _mobFormWegWarten(n){
 // Führt die Wahl aus: art 'behalten' | 'papierkorb'. Karte und Formular werden nach dem Warten NEU gesucht – ein Abgleich
 // kann sie inzwischen durch neue Objekte ersetzt haben (Lehre v301).
 async function _mobFormWegAusfuehren(tid,b,art,mitPdf){
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return false;
   const karte=function(){return (typeof currentTaskId!=='undefined'&&String(currentTaskId||'')===tid)?currentTask():null;};
   const platz=function(t){const l=(t&&Array.isArray(t.pruefberichte))?t.pruefberichte:[];let i=l.indexOf(b);if(i<0&&b&&b.id!=null)i=l.findIndex(function(x){return x&&String(x.id)===String(b.id);});return i;};
   let t=karte(),i=platz(t);
@@ -9845,6 +9955,7 @@ async function _mobFormWegAusfuehren(tid,b,art,mitPdf){
 }
 function _deletePruefbericht(idx){
   const t=currentTask();if(!t||!t.pruefberichte)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   const frei=!!t.pruefberichte[idx]&&_mobFormWegFrei===t.pruefberichte[idx];_mobFormWegFrei=null; // v393: das Fenster hat schon gefragt
   if(!frei&&_mobFormWegFotos(t.pruefberichte[idx]).length){_mobFormWegFenster(t,t.pruefberichte[idx]);return;} // v393: Fotos im Formular → erst fragen
   const b0=t.pruefberichte[idx],lz0=(b0&&typeof _fsListeZeile==='function')?_fsListeZeile(b0,t):null; /* v389: das richtige Wort statt immer „Prüfbericht“ (Formular-Prüfung 09.10., Fehler 13) */
@@ -11155,7 +11266,7 @@ function _mobSpaltenBoard(id){
   }catch(e){}
   return null;
 }
-function findTaskById(id){for(const k of Object.keys(boards)){const f=(boards[k]||[]).find(t=>t.id===id);if(f)return f;}const _sp=(typeof _mobSpaltenKarte==='function')?_mobSpaltenKarte(id):null;if(_sp)return _sp;console.warn('Task nicht gefunden:',id);return null;} // Spalten-Karten 06.11.2026: danach Spalten-Karten (typeof: Prüfsuiten schneiden die Funktion einzeln aus)
+function findTaskById(id){for(const k of Object.keys(boards)){const f=(boards[k]||[]).find(t=>t.id===id);if(f)return f;}const _sp=(typeof _mobSpaltenKarte==='function')?_mobSpaltenKarte(id):null;if(_sp)return _sp;const _weg=(typeof _mobWegKarte==='function')?_mobWegKarte(id):null;if(_weg)return _weg;console.warn('Task nicht gefunden:',id);return null;} // Spalten-Karten 06.11.2026: danach Spalten-Karten (typeof: Prüfsuiten schneiden die Funktion einzeln aus)
 function findBoardByTaskId(id){for(const k of Object.keys(boards)){if((boards[k]||[]).some(t=>t.id===id))return k;}return (typeof _mobSpaltenBoard==='function')?_mobSpaltenBoard(id):null;} // Spalten-Karten 06.11.2026: Board einer Spalten-Karte (gleicher Schlüssel)
 // Deep-Link aus Outlook: wartet bis die (freigegebenen) Boards geladen sind, öffnet dann den Task
 function _pamTryOpenPendingTaskMobile(){
@@ -14185,6 +14296,7 @@ function _renderBauPersonal(t){
 
 function toggleBauPersonal(name){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!t.baudokuPersonal)t.baudokuPersonal=[];
   const idx=t.baudokuPersonal.indexOf(name);
   if(idx>=0)t.baudokuPersonal.splice(idx,1);
@@ -14230,6 +14342,7 @@ function _renderBauMaterial(t){
 
 function updateBauMaterialVerbrauch(name,menge,einheit){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!t.materialVerbrauch)t.materialVerbrauch=[];
   const idx=t.materialVerbrauch.findIndex(v=>v.name===name);
   const val=menge===''?null:parseFloat(menge);
@@ -14264,6 +14377,7 @@ async function _ladeArtikel(){
 function openBauMaterialSuche(){
   const modal=document.getElementById('matSuchModal');
   if(!modal)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return;
   modal.style.display='flex';
   _matAktiveGruppe='';
   document.getElementById('matSuchInput').value='';
@@ -14353,6 +14467,7 @@ async function _bauEanMatch(ean){
     return;
   }
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!t.materialGeplant)t.materialGeplant=[];
   const exists=t.materialGeplant.some(m=>m.name===artikel[0]);
   if(!exists){
@@ -14417,6 +14532,7 @@ function _matArtikelWaehlen(idx){
   const a=liste._matResults[idx];
   if(!a)return;
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   // Zur materialGeplant hinzufügen (falls noch nicht vorhanden)
   if(!t.materialGeplant)t.materialGeplant=[];
   const exists=t.materialGeplant.some(m=>m.name===a[0]);
@@ -14494,6 +14610,7 @@ function addBauMaschine(){
   const inp=document.getElementById('bauMaschInput');
   if(!inp||!inp.value.trim())return;
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!t.baudokuMaschinen)t.baudokuMaschinen=[];
   t.baudokuMaschinen.push({name:inp.value.trim()});
   inp.value='';
@@ -14504,6 +14621,7 @@ function addBauMaschine(){
 
 function removeBauMaschine(idx){
   const t=currentTask();if(!t||!t.baudokuMaschinen)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t.baudokuMaschinen.splice(idx,1);
   scheduleSave();
   renderBaudokuTab(t);
@@ -14540,6 +14658,7 @@ function _renderBauWetter(t){
 
 function setBauWetter(val){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t.wetter=val;
   scheduleSave();
   renderBaudokuTab(t);
@@ -14560,6 +14679,7 @@ function _wmoToWetter(code,temp){
 
 async function ladeBauWetter(){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!navigator.geolocation){toast('GPS nicht verfügbar','error');return;}
   toast('📍 Standort wird ermittelt…','info');
   navigator.geolocation.getCurrentPosition(async pos=>{
@@ -14596,6 +14716,7 @@ async function ladeBauWetter(){
 // ── Baudoku: Allgemeines Feld updaten ──
 function updateBaudokuField(field,value){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t[field]=value;
   scheduleSave();
 }
@@ -14705,6 +14826,7 @@ function startDiktatNotiz(){
 // ── Akte nachtragen (Mobile) ──
 function loadAkteNachtragen(e){
   const file=e.target.files[0];if(!file)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask())){e.target.value='';return;}
   const reader=new FileReader();
   reader.onerror=()=>toast('Fehler beim Lesen der Akte','error');
   reader.onload=ev=>{
@@ -14789,6 +14911,7 @@ var _qaPanelOpen=false;
 // v78: Titel auf Mobil umbenennen – bisher gab es dafür keinerlei Eingabemöglichkeit
 function _editTaskTitleMob(){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   const neu=prompt('Titel/Name ändern:',t.title||'');
   if(neu===null)return; // Abbrechen
   const v=neu.trim();
@@ -14845,6 +14968,8 @@ function renderDetail(t){
   const notizVerlauf=t.notizVerlauf||[];
   mTaskCheckliste=JSON.parse(JSON.stringify(t.checkliste||[]));
   mTaskDachzugang=JSON.parse(JSON.stringify(t.dachzugang||[])); // v400
+  // Schon jetzt nachsehen, welche Dateien auf dem Gerät liegen: beim Antippen ist dafür keine Zeit mehr.
+  if(typeof _mobKopienVorab==='function')_mobKopienVorab([].concat(t.attachments||[],t.emailPdfs||[],t.emailOriginals||[])).catch(function(e){console.warn('[Dateien] Kopien auf dem Gerät:',e);});
   const fotos=t.fotos||[];
   const attachments=t.attachments||[];
   // v188: Zähler für die Kacheln. Beide Quellen liegen außerhalb dieser Funktion,
@@ -15264,11 +15389,13 @@ function renderDetail(t){
 function currentTask(){return currentTaskId?findTaskById(currentTaskId):null;}
 function updateField(field,value){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t[field]=value;scheduleSave();
 }
 // v69: Adresse an EINER Datenquelle halten und alle sichtbaren Adressfelder live spiegeln
 // (Standort-Zeile + Objektadresse), ohne die Detailansicht neu zu rendern.
 function _syncAddrField(el){
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return;
   const v=el.value;
   const t=currentTask();if(t){t.adresse=v;scheduleSave();}
   document.querySelectorAll('input.addr-field').forEach(inp=>{ if(inp!==el && inp.value!==v) inp.value=v; });
@@ -15299,6 +15426,7 @@ function _openAdrPopup(mode){
   setTimeout(()=>{const ta=document.getElementById('adrPopupTA');if(ta)ta.focus();},120);
 }
 function _adrPopupApply(){
+  if(_adrPopupMode!=='quickadd'&&typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return; // der Text bleibt im Fenster stehen
   const ta=document.getElementById('adrPopupTA');
   // Zeilenumbrüche zu ", " – Adresse wird überall einzeilig gespeichert/angezeigt
   const v=(ta?ta.value:'').replace(/\s*\n+\s*/g,', ').replace(/,\s*,/g,',').trim();
@@ -15326,6 +15454,7 @@ function _saveSbOrdnerForAdr(){
 }
 function _autoFillSbOrdner(){
   var t=currentTask(); if(!t) return;
+  if(typeof _mobOffGilt==='function'&&_mobOffGilt(t))return;
   if((t.sbPdfOrdner||'').trim()) return;
   var adr=(t.adresse||'').trim();
   if(!adr) return;
@@ -15348,6 +15477,7 @@ function _openStammblattMob(){
 // ──────────────────────────────────────────────────────────────────────────
 function updateTags(value){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t.tags=value.split(',').map(s=>s.trim()).filter(Boolean);
   scheduleSave();
 }
@@ -15378,6 +15508,7 @@ function renderKontakt(k,i){
 }
 function addKontakt(){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!t.kontakte)t.kontakte=[];
   t.kontakte.push({rolle:'mieter',name:'',tel:'',email:''});
   _mOpenSections['Kontakte']=true;
@@ -15386,10 +15517,12 @@ function addKontakt(){
 }
 function removeKontakt(i){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t.kontakte.splice(i,1);forceSave();renderDetail(t);
 }
 function updateKontakt(i,f,v){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!t.kontakte||!t.kontakte[i])return;
   t.kontakte[i][f]=v;scheduleSave();
   // Lage im Haus gibt es nur bei Mieter und Eigentuemer (Regel wie am PC, _kLageSync): wechselt die Rolle weg, wird der
@@ -15700,6 +15833,7 @@ function addTermin(){
   const t=currentTask();if(!t)return;
   if(!t.ausserhausTermine)t.ausserhausTermine=[];
   t.ausserhausTermine.push({date:'',von:'',bis:'',beschreibung:'',_pamDirty:true}); // v378: Outlook-Merker wie am PC (addAusserhausTermin) – der PC schreibt markierte Termine nach Outlook
+  if(typeof _mobOffMerken==='function')_mobOffMerken(t.ausserhausTermine[t.ausserhausTermine.length-1]);
   if(typeof _ahTidNeu==='function')t.ausserhausTermine[t.ausserhausTermine.length-1].tid=_ahTidNeu(); // v379: feste Kennung sofort (Zufall – ein leerer Termin am PC darf nicht dieselbe bekommen)
   if(typeof _mtOffenSetzen==='function')_mtOffenSetzen(t.id,'ah:'+(t.ausserhausTermine.length-1)); // v377: neuer Termin steht gleich aufgeklappt da
   _mOpenSections['Termine']=true;
@@ -15708,6 +15842,7 @@ function addTermin(){
 }
 function removeTermin(i){
   const t=currentTask();if(!t)return;
+  {const x=(t.ausserhausTermine||[])[i];if(!(x&&x.outlookEventId)&&typeof _mobOffNein==='function'&&!_mobOffNeu(x)&&_mobOffNein(t))return;}
   const _weg=t.ausserhausTermine.splice(i,1)[0];
   if(typeof _ahGrabstein==='function')_ahGrabstein(t,_weg); // v379: steht er in Outlook, löscht ihn der PC dort (Löschvermerk)
   forceSave();renderDetail(t);
@@ -16590,6 +16725,7 @@ function addZeit(){
   const today=new Date().toISOString().split('T')[0];
   // v278: von Hand angelegt – Herkunft ja, Art NICHT
   t.zeitEntries.push({date:today,von:'',bis:'',beschreibung:'',art:'',quelle:ZEIT_QUELLE_HANDY});
+  if(typeof _mobOffMerken==='function')_mobOffMerken(t.zeitEntries[t.zeitEntries.length-1]);
   _mOpenSections['Zeiterfassung']=true;
   _mBereichZeigenWennUebersicht('Zeiterfassung'); // v188
   _mOpenSections['bau_Aufwand']=true; // v188: Sammelkasten mit aufmachen
@@ -16599,6 +16735,7 @@ function addZeit(){
 }
 function removeZeit(i){
   const t=currentTask();if(!t)return;
+  {const z=(t.zeitEntries||[])[i];if(!(z&&z.uhrStart!=null)&&typeof _mobOffNein==='function'&&!_mobOffNeu(z)&&_mobOffNein(t))return;}
   const _weg=t.zeitEntries.splice(i,1)[0];if(typeof _zeitGrabstein==='function')_zeitGrabstein(t,_weg); // v289: Löschvermerk
   forceSave();
   if(_currentDetailTab==='bau')renderBaudokuTab(t);else if(_currentDetailTab==='schnell')renderSchnellTab(t);else renderDetail(t);
@@ -16606,6 +16743,7 @@ function removeZeit(i){
 function updateZeit(i,f,v){
   const t=currentTask();if(!t)return;
   if(!t.zeitEntries||!t.zeitEntries[i])return;
+  if(typeof _mobOffNein==='function'&&!_mobOffNeu(t.zeitEntries[i])&&_mobOffNein(t))return;
   t.zeitEntries[i][f]=v;scheduleSave();
 }
 
@@ -17022,6 +17160,7 @@ function _tagZeileLoeschen(idx){
   const p=_tagAktuell[idx];if(!p||!p.sichtbar)return;
   const t=findTaskById(p.t.id);if(!t)return;
   const z=p.z;
+  if(!(z&&z.uhrStart!=null)&&typeof _mobOffNein==='function'&&!_mobOffNeu(z)&&_mobOffNein(t))return;
   const was=(z.date?String(z.date).split('-').reverse().join('.'):'')+' '+(z.von||'')+'–'+(z.bis||'');
   if(!confirm('Zeitzeile '+was+' an „'+(t.title||'')+'“ löschen?\n\nZeit UND Standort sind danach weg.'))return;
   const L=Array.isArray(t.zeitEntries)?t.zeitEntries:[];
@@ -17354,6 +17493,7 @@ function addNotiz(textParam){
 }
 function removeNotiz(i){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&!_mobOffNeu((t.notizVerlauf||[])[i])&&_mobOffNein(t))return;
   t.notizVerlauf.splice(i,1);forceSave();
   const nl=document.getElementById('notizList');if(nl)nl.innerHTML=renderNotizen(t.notizVerlauf);
   const bnl=document.getElementById('bauNotizList');if(bnl)bnl.innerHTML=renderNotizen(t.notizVerlauf);
@@ -17362,6 +17502,7 @@ function removeNotiz(i){
 function toggleNotizDone(idx){
   const t=currentTask();if(!t||!t.notizVerlauf)return;
   const n=t.notizVerlauf[idx];if(!n)return;
+  if(typeof _mobOffNein==='function'&&!_mobOffNeu(n)&&_mobOffNein(t))return;
   if(n.done){n.done=false;delete n.doneTs;}
   else{n.done=true;n.doneTs=new Date().toISOString();} // Fix v59: ISO, Anzeige via _fmtNotizTs
   scheduleSave();
@@ -17409,6 +17550,7 @@ function _notizPopupSave(idx){
   const ta=document.getElementById('notizPopupTA');if(!ta)return;
   const txt=ta.value.trim();
   if(!txt){toast('Notiz ist leer – nicht gespeichert','error');return;}
+  if(typeof _mobOffNein==='function'&&!_mobOffNeu(t.notizVerlauf[idx])&&_mobOffNein(t))return; // der Text bleibt im Fenster stehen
   t.notizVerlauf[idx].text=txt;
   forceSave();
   const el=document.getElementById('notizList');if(el)el.innerHTML=renderNotizen(t.notizVerlauf);
@@ -17434,6 +17576,7 @@ function _renderMCkItems(){
 }
 function _saveMCk(){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t.checkliste=JSON.parse(JSON.stringify(mTaskCheckliste));
   scheduleSave();
   // Titel-Badge aktualisieren
@@ -17449,6 +17592,7 @@ function _mCkKachelNeu(){
   k.classList.toggle('leer',!ges);k.classList.toggle('voll',!!ges);
 }
 function addMCkItem(){
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return;
   const inp=document.getElementById('mNewCkInput');
   const text=(inp?inp.value.trim():'');
   mTaskCheckliste.push({text,done:false});
@@ -17461,6 +17605,7 @@ function addMCkItem(){
   if(sect&&!sect.classList.contains('open'))sect.classList.add('open');
 }
 function removeMCkItem(i){
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return;
   mTaskCheckliste.splice(i,1);
   const el=document.getElementById('mCkList');
   if(el)el.innerHTML=_renderMCkItems();
@@ -17550,6 +17695,7 @@ function _mDzAnzeigeNeu(){
 }
 function _mDzSpeichern(sofort){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   t.dachzugang=JSON.parse(JSON.stringify(mTaskDachzugang||[]));
   if(sofort)forceSave();else scheduleSave();
   _mDzAnzeigeNeu();
@@ -17571,6 +17717,7 @@ function _mDzNeuZeichnen(){
   if(el)el.innerHTML=_mDzListeHtml(_mDzModus(currentTask()));
 }
 function _mDzAdd(){
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return;
   if(!Array.isArray(mTaskDachzugang))mTaskDachzugang=[];
   const e={id:_mDzId(),haus:'',text:'',done:false};
   mTaskDachzugang.push(e);
@@ -17581,6 +17728,7 @@ function _mDzAdd(){
   const fo=document.getElementById('mdz_h_'+e.id);if(fo)fo.focus(); // direkt im Antippen: die Handy-Tastatur öffnet sich nur aus einer Berührung heraus, nicht aus einem Zeitgeber
 }
 function _mDzDel(i){
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return;
   const e=(mTaskDachzugang||[])[i];if(!e)return;
   if(((e.haus||'')+(e.text||'')).trim()&&!confirm('Zeile entfernen?'))return;
   mTaskDachzugang.splice(i,1);
@@ -18645,6 +18793,23 @@ function _renderMailSektion(t,oc){
     +(ordner?'<a href="'+escAttr(ordner)+'" target="_blank" class="add-btn" style="display:block;text-align:center;text-decoration:none;margin-top:10px;">📂 Mail-Ordner in Drive</a>':'')
   +'</div></div>';
 }
+// ── Dateien öffnen, ohne dass das iPhone sperrt ──
+// Safari lässt ein neues Fenster nur im Augenblick des Tippens aufgehen. Wer erst danach im
+// Gerätespeicher nachsieht, bekommt kein Fenster und auch keine Meldung. Deshalb wird vorher
+// nachgesehen, welche Dateien auf dem Gerät liegen: Kennung → Datei, oder null für „nichts da“.
+let _mobKopien={};
+function _mobKopienVorab(dateien){
+  const ids=[];
+  (Array.isArray(dateien)?dateien:[]).forEach(d=>{const id=d&&(d.driveId||d.fileId);if(id&&ids.indexOf(id)<0)ids.push(id);});
+  return Promise.all(ids.map(id=>_mobOfflineGet(id).then(e=>{_mobKopien[id]=(e&&e.blob)||null;},()=>{_mobKopien[id]=null;})));
+}
+function _mobOhneEmpfang(){return typeof navigator!=='undefined'&&navigator.onLine===false;}
+function _mobDateiAdresse(a){
+  if(!a)return '';
+  const fid=a.driveId||a.fileId||'';
+  return _mobWebLinkSicher(a.url)||(fid?'https://drive.google.com/file/d/'+encodeURIComponent(fid)+'/view':'');
+}
+const _MOB_DATEI_FEHLT='Kein Empfang, und diese Datei liegt nicht auf dem Gerät. Mit Empfang „Offline mitnehmen“ antippen.';
 // Mail-PDF bzw. .eml öffnen – gleicher Weg wie bei den Dokumenten: erst die offline
 // mitgenommene Kopie, dann Drive, und ohne Empfang eine klare Ansage.
 async function _mailDateiOeffnen(i,art){
@@ -18655,18 +18820,16 @@ async function _mailDateiOeffnen(i,art){
   if(!datei){toast('Zu dieser Mail ist keine Datei gespeichert','error');return;}
   const fileId=datei.driveId||datei.fileId||'';
   const name=datei.name||(art==='pdf'?'Mail.pdf':'Mail.eml');
-  const url=datei.url||'';
-  if(!fileId&&url){window.open(url,'_blank');return;}
-  if(!fileId){toast('Datei nicht verfügbar','error');return;}
+  const ziel=_mobDateiAdresse(datei);
+  if(!ziel){toast('Datei nicht verfügbar','error');return;}
+  if(fileId&&_mobKopien[fileId]){_dateiBlobOeffnen(_mobKopien[fileId],name);return;}
+  // Mit Empfang sofort öffnen, vor jedem Warten
+  if(!_mobOhneEmpfang()){window.open(ziel,'_blank');return;}
   try{
-    const off=await _mobOfflineGet(fileId);
-    if(off&&off.blob){_dateiBlobOeffnen(off.blob,name||'mail');return;}
+    const off=fileId?await _mobOfflineGet(fileId):null;
+    if(off&&off.blob){_dateiBlobOeffnen(off.blob,name);return;}
   }catch(e){console.warn('[Mail] Offline-Kopie',e);}
-  if((typeof navigator!=='undefined'&&navigator.onLine===false)||!tokenValid()){
-    toast('Diese Mail ist nicht offline gespeichert – bitte mit Empfang „📴 Offline mitnehmen"','error');
-    return;
-  }
-  window.open(url||('https://drive.google.com/file/d/'+fileId+'/view'),'_blank');
+  toast(_MOB_DATEI_FEHLT,'error',5000);
 }
 // ── Anhang öffnen/anzeigen ────────────────────────────────────────────────────
 async function _openAttachGalleryMob(i){
@@ -18676,6 +18839,15 @@ async function _openAttachGalleryMob(i){
   const name=a.name||'Datei';
   const isImg=_attachIstBildMob(a); // v156: erkennt Bilder auch ohne a.type (E-Mail-Anhänge)
   const isPdf=(_attachTypMob(a)==='application/pdf')||(name.toLowerCase().endsWith('.pdf'));
+  // Alles außer Bildern öffnet das Gerät selbst. Das muss vor dem ersten Warten geschehen.
+  if(!isImg){
+    let da=(fid&&_mobKopien[fid])||null;
+    if(!da&&a.data){try{da=_dataUrlToBlob(a.data);}catch(e){console.warn('[MobOffline] data→blob',e);}}
+    if(da){_dateiBlobOeffnen(da,name);return;}
+    const ziel=_mobDateiAdresse(a);
+    if(!ziel){toast('Datei nicht verfügbar','error');return;}
+    if(!_mobOhneEmpfang()){window.open(ziel,'_blank');return;}
+  }
   // Offline-Ablage zuerst: „mitgenommene" Datei ohne Netz/Token öffnen
   const _off=fid?await _mobOfflineGet(fid):null;
 
@@ -18703,21 +18875,10 @@ async function _openAttachGalleryMob(i){
     }
     return;
   }
-  // PDF/Datei: lokale Kopie bevorzugen (Offline-Blob ODER Base64). Öffnen per Download-Link –
-  // auf iOS zeigt das die PDF-Vorschau zuverlässig; window.open(blob) blieb dort weiß.
-  let _docBlob=null;
-  if(_off&&_off.blob)_docBlob=_off.blob;
-  else if(a.data){try{_docBlob=_dataUrlToBlob(a.data);}catch(e){console.warn('[MobOffline] data→blob',e);}}
-  if(_docBlob){_dateiBlobOeffnen(_docBlob,name);return;}
-  // Keine lokale Kopie: offline klare Meldung statt Google-Login/weißer Seite
-  if((typeof navigator!=='undefined'&&navigator.onLine===false)||!tokenValid()){
-    toast('Dokument ist nicht offline gespeichert – bitte mit Empfang „📴 Offline mitnehmen"','error');
-    return;
-  }
-  // Online: PDF/Drive-Datei in neuem Tab öffnen
-  const driveUrl=a.url||(fid?'https://drive.google.com/file/d/'+fid+'/view':'');
-  if(driveUrl){window.open(driveUrl,'_blank');return;}
-  toast('Datei nicht verfügbar','error');
+  // Kein Bild und kein Empfang: nur eine Kopie auf dem Gerät hilft. Geöffnet wird sie als
+  // Datei – auf iOS zeigt das die PDF-Vorschau zuverlässig; window.open(blob) blieb dort weiß.
+  if(_off&&_off.blob){_dateiBlobOeffnen(_off.blob,name);return;}
+  toast(_MOB_DATEI_FEHLT,'error',5000);
 }
 // v165: aus _openAttachGalleryMob herausgelöst, weil die Mail-PDFs denselben Weg
 // brauchen. iOS: window.open(blob) bleibt weiß → Download-/Vorschau-Link.
@@ -18769,26 +18930,22 @@ async function downloadAttachMob(i){
     document.body.appendChild(link);link.click();
     setTimeout(()=>{try{link.remove();}catch(_e){}},1500);
   };
+  const ausKopie=blob=>{
+    const url=URL.createObjectURL(blob);
+    speichern(url);
+    setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(_e){}},120000);
+  };
   if(a.data){speichern(a.data);return;}
-  if(fid){
-    try{
-      const off=await _mobOfflineGet(fid);
-      if(off&&off.blob){
-        const url=URL.createObjectURL(off.blob);
-        speichern(url);
-        setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(_e){}},120000);
-        return;
-      }
-    }catch(e){console.warn('[MobOffline] Herunterladen',e);}
-  }
-  // Keine lokale Kopie: ohne Empfang klar sagen, statt eine weiße Seite zu öffnen
-  if((typeof navigator!=='undefined'&&navigator.onLine===false)||!tokenValid()){
-    toast('Datei ist nicht offline gespeichert – bitte mit Empfang „📴 Offline mitnehmen"','error');
-    return;
-  }
-  if(fid){window.open('https://drive.google.com/file/d/'+fid+'/view','_blank');return;}
-  if(a.url){window.open(a.url,'_blank');return;}
-  toast('Keine Datei verfügbar','error');
+  if(fid&&_mobKopien[fid]){ausKopie(_mobKopien[fid]);return;}
+  const ziel=_mobDateiAdresse(a);
+  if(!ziel){toast('Keine Datei verfügbar','error');return;}
+  // Mit Empfang sofort öffnen, vor jedem Warten
+  if(!_mobOhneEmpfang()){window.open(ziel,'_blank');return;}
+  try{
+    const off=fid?await _mobOfflineGet(fid):null;
+    if(off&&off.blob){ausKopie(off.blob);return;}
+  }catch(e){console.warn('[MobOffline] Herunterladen',e);}
+  toast(_MOB_DATEI_FEHLT,'error',5000);
 }
 // ── E-Mail Originale ─────────────────────────────────────────────────────────
 // v163: Hier stand ein Verweis auf `_mobOpenEmailPreview`, `_mobDownloadEml` und
@@ -18982,6 +19139,7 @@ function _mfpConfirm(){
   if(!overlay)return;
   const task=findTaskById(currentTaskId);
   if(!task)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(task))return;
   if(!task.fotos)task.fotos=[];
   const selected=[...overlay.querySelectorAll('.mfp-item[data-selected="1"]')];
   const allIds=new Set([...overlay.querySelectorAll('.mfp-item')].map(el=>el.dataset.id));
@@ -19993,7 +20151,11 @@ async function _driveThumbLinkHolen(id){
       _thumbLinkCache.set(id,l);
       return l;
     }
-  }catch(e){console.warn('[Vorschau] thumbnailLink:',e);}
+  }catch(e){
+    // Kein Netz ist keine Antwort: nicht merken, sonst bliebe das kleine Bild auch mit Empfang weg.
+    console.warn('[Vorschau] thumbnailLink:',e);
+    return '';
+  }
   _thumbLinkCache.set(id,''); // nicht bei jedem Neuaufbau erneut fragen
   return '';
 }
@@ -20087,6 +20249,9 @@ function _fotoVorschauLaden(f,img,opts){
   // v156: der HV-Bilder-Cache (gleiche Herkunft, kennt zu manchen Drive-Ids bereits eine
   // fertige Vorschau-Adresse) hing bisher nur am alten renderFotos-Weg.
   if(id){const _hv=_hvBildCacheLookupMob(id);if(_hv)quellen.push({name:'HV-Adresse',holen:()=>_hv,bauen:true});}
+  // Die frische Vorschau-Adresse von Drive, wie bei den Dokumenten: anzeigen darf der Browser sie,
+  // auslesen nicht. Ohne diese Stufe holt die nächste Zeile für ein kleines Bild das ganze Foto.
+  if(id&&!_lokalBearbeitet)quellen.push({name:'Drive (Vorschau-Adresse)',holen:()=>_driveThumbLink(id),bauen:true});
   // letzte Not: der alte Weg inkl. Vollbild-Rückfall (selten, z.B. Datei ohne Thumbnail).
   // Das Ergebnis ist ein EIGENER Abruf (blob:) und damit auslesbar – daraus lässt sich das
   // Vorschaubild bauen, das über die fremde Adresse nicht zu bekommen war.
@@ -20106,8 +20271,9 @@ function _fotoVorschauLaden(f,img,opts){
       if(s&&(f.thumbnail===s||f.thumbnailLink===s)){
         if(f.thumbnail===s)f.thumbnail=null;
         if(f.thumbnailLink===s)f.thumbnailLink=null;
-        _thumbLinkCache.delete(id);
       }
+      // Nur vergessen, was wirklich tot ist. Eine eben erst geholte Adresse bleibt, die nächste Stufe zeigt sie.
+      if(s&&_thumbLinkCache.get(id)===s)_thumbLinkCache.delete(id);
     }
   });
 }
@@ -20188,6 +20354,7 @@ function _vorschauKetteStarten(img,quellen,opts){
 let _feAuswahl=null;
 function _feImportOeffnen(){
   const ziel=currentTask();if(!ziel)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(ziel))return;
   const alle=_feAlleFotos();
   if(!alle.length){toast('Foto-Eingang ist leer','info');return;}
   _feAuswahl=new Set();
@@ -20781,6 +20948,7 @@ async function openFotoFullscreen(i){
 async function removeFoto(i){
   const t=currentTask();if(!t||!t.fotos||!t.fotos[i])return;
   const f=t.fotos[i];
+  if(typeof _mobOffNein==='function'&&!_mobOffNeu(f)&&_mobOffNein(t))return;
   const hasDrive=!!f.driveId;
   const msg=hasDrive
     ? 'Foto entfernen?\n\nOK = nur den Verweis hier entfernen (Datei in Drive bleibt)\nAbbrechen = nichts tun\n\nLöschung AUCH in Drive: erst Verweis entfernen, danach in Drive manuell löschen.'
@@ -21178,6 +21346,7 @@ function renderSkizzeTab(t){
 
 function _skizzeOpen(){
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   _skizzeEditingTaskId=t.id;
   const overlay=document.getElementById('skizzeOverlay');
   overlay.style.display='flex';
@@ -21374,7 +21543,7 @@ async function _skizzeSave(){
   const canvas=document.getElementById('skizzeCanvas');
   const dataUrl=canvas.toDataURL('image/jpeg',0.85);
   const bn=findBoardByTaskId(_skizzeEditingTaskId);
-  if(!bn){toast('Task nicht gefunden','error');return;}
+  if(!bn&&!(typeof _mobWegKarte==='function'&&_mobWegKarte(_skizzeEditingTaskId))){toast('Task nicht gefunden','error');return;}
   const t=(boards[bn]||[]).find(x=>x.id===_skizzeEditingTaskId)||findTaskById(_skizzeEditingTaskId); // Spalten-Karten 06.11.2026: auch Spalten-Karte
   if(!t){toast('Task nicht gefunden','error');return;}
   if(!t.skizzen)t.skizzen=[];
@@ -21426,6 +21595,7 @@ function _skizzeClose(){
 function _skizzeDelete(idx){
   if(!confirm('Skizze löschen?'))return;
   const t=currentTask();if(!t)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!t.skizzen)return;
   t.skizzen.splice(idx,1);
   scheduleSave();
@@ -22218,7 +22388,6 @@ async function _ztlSync(){
   const _ztlSchlecht=(typeof _ztlSyncSchlecht==='function')?_ztlSyncSchlecht:function(e){console.warn('[Zettel] Abgleich:',e);};
   const tokOk=(typeof gdriveTokenValid==='function')?gdriveTokenValid():!!(typeof gdriveToken!=='undefined'&&gdriveToken);
   if(!tokOk)return;
-  if(!zettelFileId&&!_ztlZeilen.length)return;
   _ztlSyncLaeuft=true;
   try{
     if(!zettelFileId){
@@ -22230,6 +22399,9 @@ async function _ztlSync(){
       const d=await r.json();
       if(d.files&&d.files.length)zettelFileId=d.files[0].id;
     }
+    // Erst NACH der Suche aufhoeren: ein leeres Geraet muss die Zettel-Datei in Drive finden duerfen.
+    // Gibt es dort keine und hier keine Zeilen, wird nichts angelegt.
+    if(!zettelFileId&&!_ztlZeilen.length)return;
     let fern=[],fernRoh='[]';
     if(zettelFileId){
       const r=await fetch('https://www.googleapis.com/drive/v3/files/'+zettelFileId+'?alt=media&_='+Date.now(),
@@ -22763,6 +22935,7 @@ async function _captureStandortQuickAdd(){
 // v62: 📍-Button in der Detailansicht (Task existiert)
 async function _captureStandort(){
   const t=currentTask();if(!t){toast('Keine Notiz geöffnet','error');return;}
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!navigator.geolocation){toast('GPS nicht verfügbar','error');return;}
   toast('📍 Standort wird ermittelt… (genauer GPS-Fix, bis 12 s)','info',4000);
   let pos;
@@ -23024,6 +23197,7 @@ function _objNeuAusTaskSchliessen(){
 function _objNeuAusTask(taskId){
   var t=findTaskById(taskId);
   if(!t){toast("Auftrag nicht gefunden","error");return;}
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   var adr=String(t.adresse||"").trim();
   if(!adr){toast("Im Auftrag steht keine Adresse – zuerst eintragen","error",6000);return;}
   var brd=_objNeuAusTaskBoards();
@@ -23049,6 +23223,7 @@ function _objNeuAusTask(taskId){
 async function _objNeuAusTaskAnlegen(taskId,board){
   var t=findTaskById(taskId);
   if(!t){toast("Auftrag nicht gefunden","error");return;}
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   var titel=((document.getElementById("objNeuTitel")||{}).value||"").trim()||String(t.adresse||"").trim();
   if(!titel){toast("Bitte einen Namen eingeben","error");return;}
   if(!Array.isArray(boards[board])){toast("Board nicht gefunden","error");return;}
@@ -23076,6 +23251,7 @@ async function _objNeuAusTaskAnlegen(taskId,board){
 function _objZuordnenMobOeffnen(taskId){
   var t=findTaskById(taskId);
   if(!t){toast("Auftrag nicht gefunden","error");return;}
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(!_qaObjektSammle().length){
     toast("Kein Objekt vorhanden - Objektkarte zuerst am PC anlegen","error",5000);
     return;
@@ -23089,6 +23265,7 @@ async function _objZuordnenMobSetzen(objektId,taskId){
   var t=findTaskById(taskId||_objZuordnenMobTaskId);
   _objZuordnenMobTaskId="";
   if(!t){toast("Auftrag nicht gefunden","error");return;}
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   if(t.id===objektId){toast("Eine Karte kann sich nicht selbst zugeordnet werden","error",5000);return;}
   var obj=findTaskById(objektId);
   if(!obj){toast("Objekt nicht gefunden","error");return;}
@@ -23112,6 +23289,7 @@ async function _objZuordnenMobSetzen(objektId,taskId){
 async function _objZuordnenMobLoesen(taskId){
   var t=findTaskById(taskId);
   if(!t||!t.objektId){toast("Kein Objekt zugeordnet","error");return;}
+  if(typeof _mobOffNein==='function'&&_mobOffNein(t))return;
   var _o=findTaskById(t.objektId); // v250: aktueller Titel, Kopie nur als Rueckfall
   var name=(_o&&_o.title)||t.objektName||"diesem Objekt";
   if(!confirm("Verbindung zu „"+name+"“ aufheben?\n\nDer Auftrag selbst bleibt unverändert."))return;
@@ -25299,6 +25477,7 @@ let _capDiktatRec=null;
 let _capPopupKey=''; // v144: Ziel-Foto DIESES Popups – bleibt korrekt, auch wenn das Vollbild inzwischen weiterblättert
 let _capQueue=null;  // v144: geführte Text-Runde {keys:[],idx}
 function lbEditCaption(){
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask())){_capQueue=null;return;}
   const lbl=document.getElementById('lbTextViewLabel');
   const cur=lbl?lbl.textContent:'';
   _capPopupClose(true,true); // v144: halb geschriebenen Text des VORIGEN Fotos retten statt kommentarlos wegwerfen
@@ -25366,6 +25545,7 @@ function _capPopupSave(){
     if(_key)f=t.fotos.find(x=>x&&(x.localKey===_key||x.driveId===_key||x.id===_key));
     if(!f&&!_key&&_lbFotoIdx>=0)f=t.fotos[_lbFotoIdx]||null;
   }
+  if(f&&typeof _mobOffNein==='function'&&_mobOffNein(t))return; // der Text bleibt im Fenster stehen
   if(f){
     f.caption=text;
     _lbShowCaption(text);
@@ -25640,6 +25820,7 @@ function lbSetMode(mode,btn){
 function lbStartDraw(){
   const img=document.getElementById('lbImg');if(!img||!img.src||img.style.display==='none')return;
   const canvas=document.getElementById('drawCanvas');if(!canvas)return;
+  if(typeof _mobOffNein==='function'&&_mobOffNein(currentTask()))return;
   _lbResetZoom(); // v100: gezoomt malen würde die Striche versetzt speichern → immer in Gesamtansicht malen
   const lb=document.getElementById('lightbox');
   canvas.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;';
@@ -27364,6 +27545,11 @@ window.Dachplan=(function(){
   }
   return {open,close,openPin,rebind};
 })();
+// Ohne Empfang gestartet: vor dem Öffnen sagen, dass Änderungen am Dachplan nicht bleiben.
+['open','openPin'].forEach(function(n){
+  const f=window.Dachplan[n];
+  window.Dachplan[n]=function(){if(typeof _mobOffAnsehen==='function'&&!_mobOffAnsehen(currentTask(),'Den Dachplan'))return;return f.apply(this,arguments);};
+});
 </script>
 </body>
 </html>
