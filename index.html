@@ -5045,7 +5045,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v532';
+const MOB_VERSION='v533';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -5874,6 +5874,102 @@ function _mobListenDreiAnwenden(taskId,rt,localTask,mergedTask){
     const n=_mobListeDrei(f,rt[f],localTask[f],_mobSnapListe(taskId,f));
     if(n)mergedTask[f]=n;
   });
+}
+// ── Je Feld gilt vom Handy nur, was hier seit dem letzten Abgleich geändert wurde ─────────────
+// Verglichen werden drei Stände: hier, drüben und der letzte gemeinsame (_mobSnap). Hier unverändert → der Stand von
+// drüben gilt, auch wenn dort etwas geleert oder entfernt wurde. Hier geändert → der hiesige gilt, auch ein geleertes Feld.
+// Beide geändert → der hiesige, Listen Zeile für Zeile. Ohne gemeinsamen Stand bleibt alles beim bisherigen Weg.
+const _MOB_EIGENER_WEG=['id','fotos','attachments','checkliste','kontakte','dachzugang','pruefberichte','pruefberichteGeloescht','zeitEntries','zeitGeloescht','ausserhausTermine','ausserhausGeloescht','anrufWahlen','gdrive','dokOrdner','nas'];
+const _MOB_ZEILEN_LISTEN=['materialGeplant','materialVerbrauch','baudokuMaschinen','baudokuPersonal','baudokuPersonalListe','skizzen'];
+const _MOB_LAUF_LISTEN={
+  notizVerlauf: n=>(n&&((n.ts||'')+'|'+(n.text||'')))||'',
+  timeEntries:  e=>(e&&String(e.start||''))||''
+};
+function _mobFeldLeer(v){return v===undefined||v===null||v===''||v===false||(Array.isArray(v)&&!v.length)||(typeof v==='object'&&!Array.isArray(v)&&!Object.keys(v).length);}
+function _mobFeldGleich(a,b){return (_mobFeldLeer(a)&&_mobFeldLeer(b))||_lz3Gleich(a,b,_mobSaveReplacer);}
+// Zeilen ohne feste Nummer an ihrem Namen wiedererkennen; gleiche Namen werden durchgezählt, damit keine Zeile verschwindet.
+function _mobZeilenDrei(drueben,hier,basis){
+  const nr=new Map();
+  const listen=[drueben,hier,basis].map(function(l){
+    const n={};
+    return (Array.isArray(l)?l:[]).filter(function(x){return x!=null;}).map(function(x){
+      const z=(typeof x==='object')?x:{_text:x};
+      const name=(typeof x==='object')?String(x.id||x.name||JSON.stringify(x)):String(x);
+      n[name]=(n[name]||0)+1;nr.set(z,name+'#'+n[name]);
+      return z;
+    });
+  });
+  const aus=_liste3Wege(listen[0],listen[1],listen[2],function(x){return nr.get(x)||'';},_mobSaveReplacer);
+  return aus?aus.map(function(x){return ('_text' in x)?x._text:x;}):null;
+}
+function _mobFelderDrei(basis,rt,lt,ziel,nurPc){
+  if(!basis||!rt||!lt||!ziel)return;
+  const liste=function(v){return Array.isArray(v)?v:[];};
+  new Set(Object.keys(rt).concat(Object.keys(lt),Object.keys(basis))).forEach(function(k){
+    if(k.charAt(0)==='_'||_MOB_EIGENER_WEG.indexOf(k)>=0)return;
+    if(_MOB_LAUF_LISTEN[k]){
+      const n=_liste3Wege(liste(rt[k]),liste(lt[k]),liste(basis[k]),_MOB_LAUF_LISTEN[k],_mobSaveReplacer);
+      if(n)ziel[k]=n;
+      return;
+    }
+    const dortNeu=!_mobFeldGleich(rt[k],basis[k]);
+    if(_mobFeldGleich(lt[k],basis[k])){
+      if(k in rt)ziel[k]=rt[k];else if(dortNeu)delete ziel[k];
+      return;
+    }
+    if(k==='dachplan')return;                                     // hat seinen eigenen Abgleich je Punkt
+    if(dortNeu&&(nurPc||[]).indexOf(k)>=0)return;                 // Felder, die sonst nur der PC setzt: dort zuletzt geändert gilt
+    if(dortNeu&&_MOB_ZEILEN_LISTEN.indexOf(k)>=0){const n=_mobZeilenDrei(rt[k],lt[k],basis[k]);if(n){ziel[k]=n;return;}}
+    if(k in lt)ziel[k]=lt[k];else delete ziel[k];
+  });
+}
+function _mobKarteDrei(id,rt,lt,ziel,nurPc){
+  let basis=null;
+  try{basis=(_mobSnap&&_mobSnap.has(id))?JSON.parse(_mobSnap.get(id)):null;}catch(e){basis=null;}
+  _mobFelderDrei(basis,rt,lt,ziel,nurPc);
+}
+// Welche Aufträge wurden hier seit dem letzten Abgleich geändert? Der offene steht vorn und ist immer dabei. Eine Notiz oder
+// ein Foto kann auch an einen Auftrag gehen, der gerade nicht offen ist; ohne diese Liste ging das beim Zusammenführen verloren.
+function _mobHierGeaendert(toepfe,offen){
+  const ids=offen?[offen]:[];
+  if(!_mobSnap)return ids;
+  const da=new Set(ids);
+  (toepfe||[]).forEach(function(topf){
+    Object.keys(topf||{}).forEach(function(bn){
+      (Array.isArray(topf[bn])?topf[bn]:[]).forEach(function(t){
+        if(!t||!t.id||da.has(t.id)||!_mobSnap.has(t.id))return;
+        if(JSON.stringify(t,_mobSaveReplacer)===_mobSnap.get(t.id))return;
+        da.add(t.id);ids.push(t.id);
+      });
+    });
+  });
+  return ids;
+}
+// Nach dem Zusammenführen ist der eben geladene Stand der gemeinsame. Scheitert danach das Hochladen, vergleicht der nächste
+// Versuch damit und hält Übernommenes nicht für hier getippt.
+function _mobSnapAusStand(stand){
+  const k={};
+  Object.keys(stand||{}).forEach(function(n){if(n.charAt(0)!=='_'&&Array.isArray(stand[n]))k[n]=stand[n];});
+  const o=JSON.parse(JSON.stringify(k));
+  if(typeof _ahTidDaten==='function')_ahTidDaten(o);
+  return _mobSnapAusInhalt(JSON.stringify(o));
+}
+// Kam beim Zusammenführen etwas von drüben in den offenen Auftrag, zeigt die Seite noch das Alte. Neu gezeichnet wird, sobald
+// niemand tippt und alles gespeichert ist.
+let _mobZeigenId=null;
+// Eine nur leer angelegte Liste zählt nicht als Neues.
+function _mobZeigenMerken(id,ziel,lt){if(Object.keys(Object.assign({},lt,ziel)).some(function(k){return k.charAt(0)!=='_'&&!_mobFeldGleich(ziel[k],lt[k]);}))_mobZeigenId=id;}
+function _mobNachAbgleichZeigen(){
+  if(!_mobZeigenId)return false;
+  if(_mobZeigenId!==currentTaskId){_mobZeigenId=null;return false;}
+  if(dirty||_fotoUploadInFlight>0||document.visibilityState==='hidden')return false;
+  const ae=document.activeElement;
+  if(ae&&['INPUT','TEXTAREA','SELECT'].includes(ae.tagName))return false;
+  _mobZeigenId=null;
+  const t=findTaskById(currentTaskId);
+  if(!t)return false;
+  renderDetail(t);
+  return true;
 }
 // ══ b1140 / v379 (Befund Termine B2 + B3, Frank 08.10.2026 „1,2,3 … baue“): feste Kennung je Außer-Haus-Termin + Löschvermerk für Outlook ══
 // B2: bis b1139/v378 erkannten PC und Handy einen Termin beim Zusammenführen an Tag|Von|Bis|Text – änderte ein Gerät die Uhrzeit,
@@ -8743,6 +8839,7 @@ async function pollForChanges(){
   // die Rückkehr aus der Kamera feuert visibilitychange→poll, und der Board-Ersatz
   // warf die frisch aufgenommenen (noch ungespeicherten) Fotos aus dem Speicher.
   if(_fotoUploadInFlight>0)return;
+  try{if(typeof _mobNachAbgleichZeigen==='function')_mobNachAbgleichZeigen();}catch(e){console.warn('[Abgleich] Anzeige:',e);}
   // Fix: Bei dirty NIE den Remote-Stand über lokale Änderungen laden (Datenverlust!).
   // Stattdessen nach 60s einen Save-Versuch anstoßen – saveFile() enthält den
   // Konflikt-Merge und holt danach den Remote-Stand konsistent nach.
@@ -9146,6 +9243,8 @@ async function saveFile(){
                Überschreiber, der am 20.08. frische Pin-Fotos auslöschte. */
             const _frETag=fr.headers.get('ETag')||fr.headers.get('etag');
             const remote=await fr.json();
+            // Der geladene Stand als künftiger Vergleichsstand – festgehalten, bevor hier etwas hineingerechnet wird.
+            let _snapDort=null;try{if(typeof _mobSnapAusStand==='function')_snapDort=_mobSnapAusStand(remote);}catch(e){console.warn('[Abgleich] Vergleichsstand:',e);}
             const remoteStatuses=Array.isArray(remote._statuses)?remote._statuses:statuses;
             // Remote-Whitelist auslesen — überschreibt lokale (Desktop ist Quelle der Wahrheit)
             const rWhite=Array.isArray(remote._mobileBoards)?remote._mobileBoards.slice():[];
@@ -9173,7 +9272,11 @@ async function saveFile(){
             const _fotoKennHier=(typeof _fotoKennSammeln==='function')?_fotoKennSammeln([boards,hiddenBoards,_mobileFilteredOut]):null;
             // v306: Formulare an ALLEN Karten einsammeln – zurückgelegt wird unten nach v300.
             const _pbHier=(typeof _pbHierSammeln==='function')?_pbHierSammeln([boards,hiddenBoards,_mobileFilteredOut]):null;
-            // Lokale Änderung der gerade offenen Task in die sichtbaren Remote-Boards mergen
+            // Lokale Änderung der gerade offenen Task in die sichtbaren Remote-Boards mergen – und ebenso jede andere hier geänderte.
+            // In der Schleife heißt der jeweilige Auftrag wieder _savingTaskId; _offeneId bleibt der wirklich offene.
+            const _offeneId=_savingTaskId;
+            const _hierGeaendert=(typeof _mobHierGeaendert==='function')?_mobHierGeaendert([boards,_mobileFilteredOut],_offeneId):[_offeneId];
+            for(const _savingTaskId of _hierGeaendert){
             if(_savingTaskId){
               const localTask=findTaskById(_savingTaskId);
               if(localTask){
@@ -9245,15 +9348,20 @@ async function saveFile(){
                     // v211: Dachplan – stand auf keiner der Listen, die lokale Fassung
                     // ersetzte das Feld komplett (siehe _dachplanKonfliktMerge)
                     {const _dpM=_dachplanKonfliktMerge(rt.dachplan,localTask.dachplan);if(_dpM)mergedTask.dachplan=_dpM;}
+                    // Zum Schluss Feld für Feld: was hier nicht geändert wurde, gilt so, wie es drüben steht.
+                    if(typeof _mobKarteDrei==='function')_mobKarteDrei(_savingTaskId,rt,localTask,mergedTask,_pcOnly);
+                    if(typeof _mobZeigenMerken==='function'&&typeof _offeneId!=='undefined'&&_savingTaskId===_offeneId)_mobZeigenMerken(_savingTaskId,mergedTask,localTask);
                     remoteVisible[bn][idx]=mergedTask;
                     placed=true;break;
                   }
                 }
                 if(!placed){
                   const target=currentBoard&&remoteVisible[currentBoard]?currentBoard:Object.keys(remoteVisible)[0];
-                  if(target){if(!remoteVisible[target])remoteVisible[target]=[];remoteVisible[target].push(localTask);}
+                  // Nur der offene Auftrag kommt zurück, wenn es ihn drüben nicht mehr gibt.
+                  if(target&&(typeof _offeneId==='undefined'||_savingTaskId===_offeneId)){if(!remoteVisible[target])remoteVisible[target]=[];remoteVisible[target].push(localTask);}
                 }
               }
+            }
             }
             statuses=remoteStatuses;
             mobileWhitelist=rWhite;
@@ -9331,6 +9439,7 @@ async function saveFile(){
             // Spaltenfilter aus Remote übernehmen (Desktop ist Quelle der Wahrheit)
             if(remote._mobileStatusFilter&&typeof remote._mobileStatusFilter==='object')
               mobileStatusFilter={...remote._mobileStatusFilter};
+            if(_snapDort)_mobSnap=_snapDort;
             if(_frETag)mobETag=_frETag; // v220 (Loch A): ERST JETZT – das Zusammenführen ist vollständig durch
           }
           else throw new Error('Fremd-Stand nicht ladbar: HTTP '+fr.status); // v220 (Loch B): nie ungeprüft weiterschreiben
@@ -9446,7 +9555,8 @@ async function saveFile(){
         // Änderungen hier verworfen (dirty=false) → Schnellnotizen gingen verloren.
         // Nach Neu-Login speichert afterLogin() die ausstehenden Änderungen nach.
         const _ls2=_saveMobileBackup(); // v242: Erfolg prüfen – Meldung darf nicht lügen
-        _mobSnapshotSetzen(); // v257: auch der Notfall-Weg hat gespeichert – Momentaufnahme nachziehen
+        // Hier wurde NICHT gespeichert: der Vergleichsstand bleibt, wie er ist. Sonst gälte das Ungespeicherte als schon drüben
+        // und ein neues Foto fiele beim nächsten Zusammenführen weg.
         // v120 (Geduld-Paket): Nur bei wirklich fehlendem Dauer-Ticket zum Login
         // schicken – bei Netz-/Serverproblem lokal gesichert lassen + weiterprobieren.
         if(localStorage.getItem('pam_gdrive_refresh_token')||localStorage.getItem(HANDOFF_CODE_KEY)){
@@ -9482,6 +9592,7 @@ async function saveFile(){
     // (Nicht renderDetail – das würde Fokus/Felder zurücksetzen während der Nutzer tippt)
     try{renderBoardBar();}catch(e){}
     if(!currentTaskId){try{renderList();}catch(e){}}
+    try{if(typeof _mobNachAbgleichZeigen==='function')_mobNachAbgleichZeigen();}catch(e){console.warn('[Abgleich] Anzeige:',e);}
   }catch(e){
     _saveMobileBackup(); // Lokal sichern wenn Drive nicht erreichbar
     _saveRetryCount=(_saveRetryCount||0)+1;
@@ -15166,11 +15277,13 @@ function _syncAddrField(el){
 }
 // v79: Adress-Popup – großes, mehrzeiliges Bearbeitungsfeld (Wunsch: einzeiliges Feld zu klein)
 let _adrPopupMode='task';
+let _adrPopupAlt=''; // Adresse beim Öffnen des Fensters
 function _openAdrPopup(mode){
   _adrPopupMode=mode||'task';
   let cur='';
   if(_adrPopupMode==='quickadd'){const qi=document.getElementById('quickAddAdresse');cur=(qi&&qi.value)||'';}
   else{const t=currentTask();cur=(t&&t.adresse)||'';}
+  _adrPopupAlt=cur;
   const ov=document.createElement('div');
   ov.id='adrPopupOverlay';
   ov.style.cssText='position:fixed;inset:0;z-index:9600;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;';
@@ -15195,8 +15308,8 @@ function _adrPopupApply(){
     return;
   }
   const t=currentTask();if(!t)return;
-  t.adresse=v;scheduleSave();
-  document.querySelectorAll('input.addr-field').forEach(i=>{i.value=v;});
+  if(v!==String(_adrPopupAlt||'').trim()){t.adresse=v;scheduleSave();} // unverändert bestätigt: der Stand am Auftrag bleibt
+  document.querySelectorAll('input.addr-field').forEach(i=>{i.value=t.adresse||'';});
   try{updateNavBtn();}catch(e){}
   try{_mAdrBlockAktualisieren();}catch(e){} // v276: Adressblock in der Übersicht
   toast('✓ Adresse übernommen','success');
