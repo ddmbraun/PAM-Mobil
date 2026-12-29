@@ -5045,7 +5045,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v531';
+const MOB_VERSION='v532';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -19162,7 +19162,9 @@ async function uploadFoto(files,_zielTaskId,_tuZiel){
      Foto von einer Leistung, MUSS es das Leistungs-Feld sein — sonst landet die zweite
      Aufnahme am Objekt statt an derselben Leistung, und zwar lautlos. `_tuFotoZiel`
      steht dabei noch, es wird erst von der nächsten Anhäng-Leiste überschrieben. */
-  const _weiterFeld = (_tuZiel&&_tuZiel.lId) ? 'tuFotoKamera' : 'fotoInputCamera';
+  // Beim Foto ohne Auftrag ist meist keiner offen: das Feld des Auftrags hätte das nächste Bild abgewiesen.
+  const _weiterFeld = (_tuZiel&&_tuZiel.lId) ? 'tuFotoKamera'
+    : ((String(_zielTaskId||'').indexOf('fe_')===0) ? 'blitzFotoInput' : 'fotoInputCamera');
   /* ⛔ v191: EIN Dialog nach jeder frischen Aufnahme — überall derselbe.
 
      Bis v190 entschied hier nicht der Weg, sondern „Anzahl × Reiter":
