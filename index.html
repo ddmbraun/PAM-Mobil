@@ -5045,7 +5045,7 @@ let mobETag = null;  // ETag für Optimistic Locking
    Wirft künftig ein Gerät fremde Daten weg, steht der Täter in der Datei.
    MOB_VERSION bei jedem Build zusammen mit sw.js CACHE_NAME hochzählen –
    die Prüf-Suite vergleicht beide. */
-const MOB_VERSION='v534';
+const MOB_VERSION='v535';
 // v240: Zustands-Variablen des Zettels (die Funktionen stehen beim ZETTEL-Block weiter
 // unten). Bewusst var statt const/let und bewusst HIER, weit vor jedem Zeichen-Aufruf:
 // am Desktop (b802) standen sie HINTER dem INIT – der allererste render()-Lauf traf die
@@ -5907,6 +5907,49 @@ function _liste3Wege(remoteList,localList,basisList,kennung,ers,uebernehmen){
   });
   return out;
 }
+// ── Leistungen beim Abgleich zusammenführen ──
+// Bis hierher ersetzte im Konflikt eine Seite die ganze Liste: Bekam ein Haus am PC feste Monate, während am Handy dort etwas
+// abgehakt wurde, war eines von beiden weg. Jetzt gilt je Leistung und je Termin (an seinem Tag erkannt) Feld für Feld: hier
+// unverändert → der Stand von drüben, hier geändert → der hiesige. Die Angaben zur Rechnung bleiben dabei zusammen, die
+// Monate mit ihrem Beginn auch. Haken beide am selben Tag ab, wird es ein Termin; „erledigt“ schlägt „übersprungen“.
+// ⛔ Ohne gemeinsamen Stand kommt null zurück, dann bleibt es beim bisherigen Weg.
+// ⛔ Steht bis „Ende Leistungen beim Abgleich“ ZEICHENGLEICH in PAM Desktop, PAM Mobil und PAM Mobil 2, die Prüfungen vergleichen ihn.
+function _tuListeDrei(drueben,hier,basis,ers,art){
+  const kenn=art==='termin'?function(x){return (x&&x.datum)||'';}:function(x){return (x&&(x.id||(art==='datei'&&x.name)))||'';};
+  const aus=_liste3Wege(drueben,hier,basis,kenn,ers);
+  if(!aus)return null;
+  const mit=function(l,k){return l.filter(function(x){return kenn(x)===k;});};
+  const neu=aus.map(function(x){
+    const k=kenn(x);if(!k||art==='datei')return x;
+    const r=mit(drueben,k),h=mit(hier,k),b=mit(basis,k);
+    if(r.length!==1||h.length!==1||b.length>1)return x;
+    const n=_tuFelderDrei(r[0],h[0],b[0]||{},ers);
+    if(art==='termin'&&!b.length&&(!r[0].skip||!h[0].skip))n.skip=false;
+    return n;
+  });
+  if(art==='termin')neu.sort(function(a,b){return String((b&&b.datum)||'').localeCompare(String((a&&a.datum)||''));});
+  return neu;
+}
+function _tuFelderDrei(r,h,b,ers){
+  const gruppe=function(k){return /^rg(?!Pflicht)/.test(k)?'rg':(/^monate/.test(k)?'monate':k);};
+  const namen=Array.from(new Set(Object.keys(h).concat(Object.keys(r),Object.keys(b))));
+  const teil=function(o,g){const t={};namen.forEach(function(k){if(gruppe(k)===g&&o[k]!==undefined)t[k]=o[k];});return t;};
+  const voll=function(o){const t={};Object.keys(o).forEach(function(k){if(o[k]!==''&&o[k]!==null)t[k]=o[k];});return t;};
+  const aus={};
+  Array.from(new Set(namen.map(gruppe))).forEach(function(g){
+    const R=teil(r,g),H=teil(h,g),B=teil(b,g);
+    if(_lz3Gleich(H,B,ers)){Object.assign(aus,R);return;}
+    if(_lz3Gleich(voll(H),voll(B),ers)){Object.assign(aus,H,R);return;}   // hier nur leer angelegt
+    if((g==='eintraege'||g==='dateien')&&!_lz3Gleich(R,B,ers)){
+      const l=function(o){return Array.isArray(o[g])?o[g]:[];};
+      const n=_tuListeDrei(l(R),l(H),l(B),ers,g==='dateien'?'datei':'termin');
+      if(n){if(n.length||g==='eintraege')aus[g]=n;return;}
+    }
+    Object.assign(aus,H);
+  });
+  return aus;
+}
+// ── Ende Leistungen beim Abgleich ──
 // v308: Kennungen der vier Listen fuer das dreiseitige Zusammenfuehren – dieselben wie am Desktop (_LISTEN_KENNUNG b772 / _fotoKennung);
 // die Fotos wie in der Zeile mit _mobListeGerichtet im Speicherkonflikt. Ein geaendertes Kennungsfeld (Text, Name) ist fuer die Funktion
 // „alt entfernt + neu dazu“ – auch das geht ohne Verlust.
@@ -5979,6 +6022,7 @@ function _mobFelderDrei(basis,rt,lt,ziel,nurPc){
     if(k==='dachplan')return;                                     // hat seinen eigenen Abgleich je Punkt
     if(dortNeu&&(nurPc||[]).indexOf(k)>=0)return;                 // Felder, die sonst nur der PC setzt: dort zuletzt geändert gilt
     if(dortNeu&&_MOB_ZEILEN_LISTEN.indexOf(k)>=0){const n=_mobZeilenDrei(rt[k],lt[k],basis[k]);if(n){ziel[k]=n;return;}}
+    if(dortNeu&&k==='turnusListe'&&typeof _tuListeDrei==='function'){const n=_tuListeDrei(liste(rt[k]),liste(lt[k]),liste(basis[k]),_mobSaveReplacer);if(n){ziel[k]=n;return;}}
     if(k in lt)ziel[k]=lt[k];else delete ziel[k];
   });
 }
@@ -7202,7 +7246,7 @@ function switchMobView(view){
 // (12 Monatsspalten sind auf dem Handy unlesbar) – das bleibt am Desktop.
 //
 // Datenform am Task (vom Desktop angelegt):
-//   task.turnusListe = [{id,name,intervall,nichtHeute?,eintraege:[{datum,notiz,skip}]}]
+//   task.turnusListe = [{id,name,intervall,nichtHeute?,monate?,monateAb?,eintraege:[{datum,notiz,skip}]}]
 // Die Mobil-App speichert Tasks unverändert durch – das Feld überlebt hier
 // automatisch, es braucht keinen Eintrag in einer Feldliste wie am Desktop.
 //
@@ -7214,7 +7258,7 @@ function switchMobView(view){
 // ══════════════════════════════════════════════════════════════════════════
 var TU_INTERVALLE={woechentlich:{label:'wöchentlich',tage:7},monatlich:{label:'monatlich',tage:30},
   zweimonatlich:{label:'2-monatlich',tage:61},quartal:{label:'vierteljährlich',tage:91},
-  halbjahr:{label:'halbjährlich',tage:182},jaehrlich:{label:'jährlich',tage:365}};
+  halbjahr:{label:'halbjährlich',tage:182},jaehrlich:{label:'jährlich',tage:365},zweijaehrlich:{label:'2-jährlich',tage:730}};
 var TU_FARBE={gruen:'#4CAF50',gelb:'#EF9F27',rot:'#E24B4A'};
 // ── v171: HELLE FARBTÖNE FÜR DEN SONNEN-MODUS ────────────────────────────────
 // Die Tagansicht mischt Farben aus dem CSS mit fest eingetragenen Farbwerten hier
@@ -7245,7 +7289,61 @@ function _tuTageSeit(iso){
   a.setHours(0,0,0,0); var h=new Date(); h.setHours(0,0,0,0);
   return Math.round((h-a)/86400000);
 }
+// ── Feste Monate je Leistung ──
+// `monate:[6,12]` = jedes Jahr im Juni und im Dezember, egal wann zuletzt gearbeitet wurde. `monateAb` = ab wann das gilt,
+// sonst wäre eine Leistung, die gerade erst Monate bekommt, für längst Vergangenes überfällig. Leere Liste oder kein Feld:
+// es gilt weiter der Abstand. ⛔ Zurücknehmen heißt leeren, nicht das Feld löschen. Eingestellt wird nur am PC.
+//   · dran ab dem 1. des Monats, überfällig ab dem 1. des Folgemonats, bis ein Eintrag da ist
+//   · „übersprungen“ beruhigt den Punkt wie eine Erledigung
+//   · höchstens ein Monat vorher erledigt zählt mit. Ausnahmen bei dicht liegenden Monaten: Ist der Vormonat selbst
+//     angehakt oder der Termin davor noch offen, gehört die Arbeit dorthin und zählt nicht auch noch für den nächsten.
+// ⛔ Dieser Block (bis „Ende feste Monate“) steht ZEICHENGLEICH in PAM Desktop, PAM Mobil und PAM Mobil 2, die Prüfungen vergleichen ihn.
+const TU_MONATE=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+function _tuMonate(l){
+  const a=(l&&Array.isArray(l.monate))?l.monate.map(Number):[];
+  return a.filter(function(m,i){return m>=1&&m<=12&&m===Math.floor(m)&&a.indexOf(m)===i;}).sort(function(x,y){return x-y;});
+}
+// Monate werden durchgezählt (Jahr × 12 + Monat), damit der Jahreswechsel keine Sonderregel braucht.
+function _tuMonZahl(iso){
+  const p=/^(\d{4})-(\d{2})/.exec(String(iso||''));
+  return p?(+p[1])*12+(+p[2])-1:null;
+}
+function _tuMonatFrueh(ms,ks,s){
+  const soll=function(k){return ms.indexOf(k%12+1)>=0;},da=function(k){return ks.filter(function(x){return x===k;}).length;};
+  const n=da(s-1);
+  if(!n||soll(s-1))return false;
+  return !soll(s-2)||da(s-2)>0||n>1||_tuMonatFrueh(ms,ks,s-2);
+}
+// null = keine festen Monate. offen = ältester Monat, der noch aussteht (null = nichts), naechst = der nächste, der kommt.
+function _tuMonatStand(l){
+  const ms=_tuMonate(l);
+  if(!ms.length)return null;
+  const h=new Date(),jetzt=h.getFullYear()*12+h.getMonth(),ab=_tuMonZahl(l.monateAb);
+  const ks=(l.eintraege||[]).map(function(e){return e?_tuMonZahl(e.datum):null;}).filter(function(k){return k!==null;});
+  const soll=function(k){return ms.indexOf(k%12+1)>=0;};
+  const davor=function(k){while(!soll(k))k--;return k;};
+  const fertig=function(s){return ks.some(function(k){return k>=s;})||_tuMonatFrueh(ms,ks,s);};
+  let offen=null,s=davor(jetzt),n=jetzt+1;
+  while((ab===null||s>=ab)&&!fertig(s)){offen=s;if(ab===null)break;s=davor(s-1);}
+  while(!soll(n)||_tuMonatFrueh(ms,ks,n))n++;
+  return {ampel:offen===null?'gruen':(offen<jetzt?'rot':'gelb'),offen:offen,naechst:n};
+}
+function _tuMonateText(l){
+  const ms=_tuMonate(l);
+  if(ms.length===12)return 'jeden Monat';
+  return ms.map(function(m){return ms.length>2?TU_MONATE[m-1].slice(0,3):TU_MONATE[m-1];}).join(', ');
+}
+// Der Satz zum Punkt. Leer = keine festen Monate.
+function _tuDranText(l){
+  const s=_tuMonatStand(l);if(!s)return '';
+  const wort=function(k){return TU_MONATE[k%12]+' '+Math.floor(k/12);};
+  if(s.offen===null)return 'wieder dran im '+wort(s.naechst);
+  return s.ampel==='rot'?'überfällig, dran war '+wort(s.offen):'dran im '+wort(s.offen);
+}
+// ── Ende feste Monate ──
 function _tuAmpel(l){
+  const m=(typeof _tuMonatStand==='function')?_tuMonatStand(l):null;
+  if(m)return m.ampel;
   var t=_tuTageSeit(_tuBezug(l)); if(t===null)return 'gelb';
   var soll=_tuIntervall(l&&l.intervall).tage;
   if(t<soll)return 'gruen';
@@ -7534,7 +7632,8 @@ function _tuMobObjektZeilen(t,gross,schlank){
          Damit steht die Angabe an beiden Orten – Baudoku gewinnt sie dazu.
          ⚠ Der Notiz-TEXT kommt bewusst nicht mit: er steht in der Info-Zeile als
          Marke „📝 Notiz" und im Verlauf dahinter vollständig. */
-      var _stand='<div class="bau-karte-stand">'+esc(_tuStatusText(l))+'</div>';
+      var _dran=(typeof _tuDranText==='function')?_tuDranText(l):''; // nur bei festen Monaten
+      var _stand='<div class="bau-karte-stand">'+esc(_tuStatusText(l)+(_dran?' · '+_dran:''))+'</div>';
       return '<div class="bau-karte">'
         + '<div class="bau-karte-kopf">'
         +   '<span class="bau-karte-punkt" style="background:'+farbe+';"></span>'
